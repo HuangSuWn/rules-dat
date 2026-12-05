@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Convert the already-built sing-box JSON rule sets into Honk geodata."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import ipaddress
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+spec = importlib.util.spec_from_file_location("honk_build_geo", HERE / "build-geo.py")
+geo = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(geo)
+
+
+def category_code(filename: str, prefix: str) -> str:
+    name = filename[len(prefix):-5]
+    name = name.replace("@!cn", "-NOT-CN").replace("@cn", "-CN")
+    code = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-").upper()
+    if not code:
+        raise ValueError(f"Cannot derive a Honk category from {filename}")
+    return code
+
+
+def read_rule_files(directory: Path, prefix: str) -> list[tuple[str, dict]]:
+    files = sorted(directory.glob(f"{prefix}*.json"))
+    if not files:
+        raise FileNotFoundError(f"No {prefix}*.json files found in {directory}")
+    result = []
+    for path in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+            raise ValueError(f"Invalid sing-box rule-set JSON: {path}")
+        result.append((category_code(path.name, prefix), data))
+    return result
+
+
+def convert_geosite(directory: Path, output: Path) -> dict:
+    merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
+    stats = {"files": 0, "entries": 0}
+    for code, data in read_rule_files(directory, "geosite-"):
+        entries: list[tuple[int, str]] = []
+        for rule in data["rules"]:
+            if not isinstance(rule, dict):
+                continue
+            for value in rule.get("domain", []) or []:
+                entries.append((geo.T_FULL, str(value).strip().lower().rstrip(".")))
+            for value in rule.get("domain_suffix", []) or []:
+                entries.append((geo.T_DOMAIN, str(value).strip().lower().lstrip(".").rstrip(".")))
+            for value in rule.get("domain_keyword", []) or []:
+                entries.append((geo.T_KEYWORD, str(value).strip().lower()))
+            for value in rule.get("domain_regex", []) or []:
+                cleaned = geo.clean_regex(str(value))
+                if cleaned:
+                    entries.append((geo.T_REGEX, cleaned))
+        cleaned, _ = geo.dedup_domains(entries)
+        if not cleaned:
+            raise ValueError(f"{code}: no supported domain entries found")
+        merged[code] = [(kind, value, []) for kind, value in cleaned]
+        stats["files"] += 1
+        stats["entries"] += len(cleaned)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    geo.write_geosite(output, dict(sorted(merged.items())))
+    return stats
+
+
+def convert_geoip(directory: Path, output: Path) -> dict:
+    merged: dict[str, list[tuple[bytes, int]]] = {}
+    stats = {"files": 0, "entries": 0}
+    for code, data in read_rule_files(directory, "geoip-"):
+        networks = []
+        for rule in data["rules"]:
+            if not isinstance(rule, dict):
+                continue
+            if rule.get("geoip"):
+                raise ValueError(
+                    f"{code}: sing-box geoip country-code selectors cannot be converted "
+                    "to Honk CIDRs without an IP database; provide ip_cidr rules"
+                )
+            for value in rule.get("ip_cidr", []) or []:
+                networks.append(ipaddress.ip_network(str(value), strict=False))
+        if not networks:
+            raise ValueError(f"{code}: no ip_cidr entries found")
+        collapsed = ipaddress.collapse_addresses(networks)
+        merged[code] = [(net.network_address.packed, net.prefixlen) for net in collapsed]
+        stats["files"] += 1
+        stats["entries"] += len(merged[code])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    geo.write_geoip(output, dict(sorted(merged.items())))
+    return stats
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--singbox-dist", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
+    args = parser.parse_args()
+    geosite = args.out_dir / "geosite.dat"
+    geoip = args.out_dir / "geoip.dat"
+    site_stats = convert_geosite(args.singbox_dist, geosite)
+    ip_stats = convert_geoip(args.singbox_dist, geoip)
+    summary = [
+        "source_mode: sing-box",
+        f"sing-box source: {args.singbox_dist}",
+        f"geosite.dat: {site_stats['files']} files, {site_stats['entries']} entries, sha256={sha256(geosite)}",
+        f"geoip.dat: {ip_stats['files']} files, {ip_stats['entries']} entries, sha256={sha256(geoip)}",
+    ]
+    (args.out_dir / "BUILD.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
+    print("\n".join(summary))
+
+
+if __name__ == "__main__":
+    main()
