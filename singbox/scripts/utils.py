@@ -10,6 +10,13 @@ import logging
 
 from config import config
 
+import sys
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from shared.rule_engine import deduplicate_rule_mapping
+
 
 
 def merge_rules(existing_data, new_data):
@@ -215,62 +222,9 @@ def save_json(data, filepath):
 
 
 def deduplicate_json(data):
-    """
-    对输入的 JSON 数据进行三轮去重操作：
-    1. 第一轮去重：检查 process_name, domain, domain_suffix, ip_cidr, domain_regex 中是否有完全一致的条目。
-    2. 第二轮去重：使用 domain_regex 清洗 domain 和 domain_suffix。
-    3. 第三轮去重：使用 domain_suffix 去重 domain，基于 Trie 进行去重。
-    """
-
-    # 第一轮去重：初始化合并规则
-    merged_rules = {
-        "process_name": set(),
-        "domain": set(),
-        "domain_suffix": set(),
-        "ip_cidr": set(),
-        "domain_regex": set()
-    }
-
-    # 遍历输入列表，逐一合并规则
-    for rule in data:
-        if isinstance(rule, dict):  # 确保条目是字典
-            for category, values in rule.items():
-                if category in merged_rules:
-                    if isinstance(values, list):
-                        merged_rules[category].update(values)
-                    elif isinstance(values, str):
-                        merged_rules[category].add(values)
-
-    # 第二轮去重：使用 domain_regex 清洗 domain 和 domain_suffix
-    final_domains = merged_rules["domain"].copy()
-    domain_suffix = merged_rules["domain_suffix"]
-    domain_regex = merged_rules["domain_regex"]
-
-    # 用 domain_regex 去重 domain 和 domain_suffix
-    if domain_regex:
-        # 清洗 domain
-        for regex in domain_regex:
-            final_domains = {domain for domain in final_domains if not match_domain_regex(domain, regex)}
-
-        # 清洗 domain_suffix
-        for regex in domain_regex:
-            domain_suffix = {suffix for suffix in domain_suffix if not match_domain_suffix_regex(suffix, regex)}
-
-    merged_rules["domain"] = final_domains
-    merged_rules["domain_suffix"] = domain_suffix
-
-    # 第三轮去重：使用 Trie 对 domain_suffix 去重，并清洗 domain
-    final_domains, _ = filter_domains_with_trie(merged_rules["domain"], merged_rules["domain_suffix"])
-    merged_rules["domain"] = final_domains
-
-    # 构造最终的输出列表
-    final_rules = []
-    for category, values in merged_rules.items():
-        if values:
-            final_rules.append({category: list(values)})
-
-    return final_rules
-
+    """使用 Honk / sing-box 共用的规范化、Trie 与 CIDR 融合去重引擎。"""
+    cleaned = deduplicate_rule_mapping(data)
+    return [{category: values} for category, values in cleaned.items()]
 
 def convert_sets_to_lists(data):
     """递归地将字典中的所有 set 转换为 list"""

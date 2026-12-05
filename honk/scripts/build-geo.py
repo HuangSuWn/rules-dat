@@ -32,8 +32,14 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT))
 import pbmini as pb  # noqa: E402
+from shared.rule_engine import (  # noqa: E402
+    collapse_networks,
+    deduplicate_domain_entries,
+)
 
 # honk crates/honk-core/src/routing/geo.rs 编码：
 #   0 = Keyword, 1 = Regex, 2 = Domain(后缀), 3 = Full(完整域名)
@@ -370,60 +376,16 @@ def dedup_domains(
     exclude_domains: set[tuple[int, str]] | None = None,
     exclude_trie: SuffixTrie | None = None,
 ) -> tuple[list[tuple[int, str]], dict[str, int]]:
-    """对域名集合执行精确去重 + Trie 后缀覆盖去重 + 可选冲突扣减。"""
-    stats = {"raw": len(raw_items), "exact": 0, "excluded": 0, "subsumed": 0, "final": 0}
-
-    # 1. 精确去重
-    unique: set[tuple[int, str]] = set()
-    for t, v in raw_items:
-        v = v.strip().lower()
-        if not v:
-            continue
-        if t in (T_DOMAIN, T_FULL):
-            v = v.lstrip("+.").rstrip(".")
-            if not v or not DOMAIN_VALID_RE.match(v):
-                continue
-        elif t == T_REGEX:
-            rx = clean_regex(v)
-            if not rx:
-                continue
-            v = rx
-        unique.add((t, v))
-    stats["exact"] = len(unique)
-
-    # 2. 冲突/已有覆盖扣减
-    filtered: set[tuple[int, str]] = set()
-    for t, v in unique:
-        if exclude_domains and (t, v) in exclude_domains:
-            stats["excluded"] += 1
-            continue
-        if exclude_trie and t in (T_DOMAIN, T_FULL) and exclude_trie.covered_by(v, strict_parent=False):
-            stats["excluded"] += 1
-            continue
-        filtered.add((t, v))
-
-    # 3. 组内后缀 Trie 覆盖去重（短后缀优先插入）
-    dom_suffixes = sorted((v for t, v in filtered if t == T_DOMAIN), key=lambda d: (d.count("."), len(d), d))
-    trie = SuffixTrie()
-    kept_domains: list[str] = []
-    for d in dom_suffixes:
-        if trie.covered_by(d, strict_parent=True):
-            stats["subsumed"] += 1
-            continue
-        trie.insert(d)
-        kept_domains.append(d)
-
-    out: list[tuple[int, str]] = [(T_DOMAIN, d) for d in kept_domains]
-    for t, v in sorted(filtered):
-        if t == T_DOMAIN:
-            continue
-        if t == T_FULL and trie.covered_by(v, strict_parent=False):
-            stats["subsumed"] += 1
-            continue
-        out.append((t, v))
-
-    stats["final"] = len(out)
-    return out, stats
+    """调用共享规则引擎：精确去重、域名规范化与后缀 Trie 覆盖消除。"""
+    return deduplicate_domain_entries(
+        raw_items,
+        exclude_domains=exclude_domains,
+        exclude_trie=exclude_trie,
+        keyword_type=T_KEYWORD,
+        regex_type=T_REGEX,
+        suffix_type=T_DOMAIN,
+        full_type=T_FULL,
+    )
 
 
 # ── IP/CIDR 去重与超网聚合 ──────────────────────────────────────────────
@@ -510,8 +472,8 @@ def collapse_cidrs(
             v6.append(n)
 
     raw_v4, raw_v6 = len(v4), len(v6)
-    col_v4 = list(ipaddress.collapse_addresses(v4)) if v4 else []
-    col_v6 = list(ipaddress.collapse_addresses(v6)) if v6 else []
+    col_v4 = [net for net in collapse_networks(v4) if net.version == 4]
+    col_v6 = [net for net in collapse_networks(v6) if net.version == 6]
 
     ex_hits = 0
     if exclude_v4 and col_v4:

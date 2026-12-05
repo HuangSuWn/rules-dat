@@ -350,23 +350,15 @@ class RuleParser:
             except Exception as e:
                 logging.error(f"解析 JSON 数据时出错: {e}")
 
-        # 基于 domain_suffix 的 Trie 去重
+        # 使用与 Honk 相同的域名 Trie 与 CIDR 聚合引擎。
         original_domain_count = len(merged_rules.get("domain", set()))
-        filtered_count = 0
-        final_domains = set()
-
-        if enable_trie_filtering and merged_rules.get("domain_suffix"):
-            if merged_rules.get("domain"):
-                final_domains, filtered_count = filter_domains_with_trie(
-                    merged_rules["domain"], merged_rules["domain_suffix"]
-                )
-            else:
-                final_domains = merged_rules.get("domain", set())
-        else:
-            final_domains = merged_rules.get("domain", set())
-
-        # 更新合并后的 domain 规则
-        merged_rules["domain"] = final_domains
+        rule_items = [{category: list(values)} for category, values in merged_rules.items() if values]
+        cleaned_rules = deduplicate_rule_mapping(rule_items)
+        merged_rules = {
+            category: set(cleaned_rules.get(category, []))
+            for category in merged_rules
+        }
+        filtered_count = original_domain_count - len(merged_rules.get("domain", set()))
 
         # 检查是否为 geoip 文件，如果是则完全移除 domain 字段
         if "geoip" in output_file:
