@@ -29,10 +29,16 @@ class SingBoxImportTests(unittest.TestCase):
                 "version": 4,
                 "rules": [{"domain": ["combined.example.org"]}]
             }), encoding="utf-8")
+            (root / "geosite-geosite-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_suffix": ["cn.example"]}]
+            }), encoding="utf-8")
             output = root / "geosite.dat"
             stats = builder.convert_geosite(root, output)
             parsed = builder.geo.read_geosite(output)
-            self.assertEqual(stats["files"], 2)
+            self.assertEqual(stats["files"], 3)
+            self.assertIn("CN", parsed)
+            self.assertNotIn("GEOSITE-CN", parsed)
             self.assertIn("TEST", parsed)
             self.assertEqual(
                 {kind for kind, _, _ in parsed["AI"]},
@@ -50,12 +56,18 @@ class SingBoxImportTests(unittest.TestCase):
                 "version": 4,
                 "rules": [{"ip_cidr": ["198.51.100.0/24"]}]
             }), encoding="utf-8")
+            (root / "geoip-geoip-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["203.0.113.0/24"]}]
+            }), encoding="utf-8")
             output = root / "geoip.dat"
             stats = builder.convert_geoip(root, output)
             parsed = builder.geo.read_geoip(output)
-            self.assertEqual(stats["files"], 2)
+            self.assertEqual(stats["files"], 3)
+            self.assertIn("CN", parsed)
+            self.assertNotIn("GEOIP-CN", parsed)
             self.assertIn("TEST", parsed)
-            self.assertEqual(len(parsed["CN"]), 2)
+            self.assertEqual(len(parsed["CN"]), 3)
             self.assertEqual({prefix for _, prefix in parsed["CN"]}, {24, 32})
 
     def test_missing_geosite_input_fails_closed(self):
