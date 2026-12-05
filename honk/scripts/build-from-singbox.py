@@ -20,7 +20,10 @@ assert spec and spec.loader
 spec.loader.exec_module(geo)
 
 
-def category_code(filename: str, prefix: str) -> str:
+def category_code(filename: str, prefixes: tuple[str, ...]) -> str:
+    prefix = next((item for item in prefixes if filename.startswith(item)), None)
+    if prefix is None:
+        raise ValueError(f"Unexpected rule-set filename: {filename}")
     name = filename[len(prefix):-5]
     name = name.replace("@!cn", "-NOT-CN").replace("@cn", "-CN")
     code = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-").upper()
@@ -29,8 +32,11 @@ def category_code(filename: str, prefix: str) -> str:
     return code
 
 
-def read_rule_files(directory: Path, prefix: str) -> list[tuple[str, dict]]:
-    files = sorted(directory.glob(f"{prefix}*.json"))
+def read_rule_files(directory: Path, prefixes: tuple[str, ...]) -> list[tuple[str, dict]]:
+    files = sorted(
+        path for path in directory.glob("*.json")
+        if any(path.name.startswith(prefix) for prefix in prefixes)
+    )
     if not files:
         raise FileNotFoundError(f"No {prefix}*.json files found in {directory}")
     result = []
@@ -38,14 +44,14 @@ def read_rule_files(directory: Path, prefix: str) -> list[tuple[str, dict]]:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
             raise ValueError(f"Invalid sing-box rule-set JSON: {path}")
-        result.append((category_code(path.name, prefix), data))
+        result.append((category_code(path.name, prefixes), data))
     return result
 
 
 def convert_geosite(directory: Path, output: Path) -> dict:
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     stats = {"files": 0, "entries": 0}
-    for code, data in read_rule_files(directory, "geosite-"):
+    for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
         entries: list[tuple[int, str]] = []
         for rule in data["rules"]:
             if not isinstance(rule, dict):
@@ -74,7 +80,7 @@ def convert_geosite(directory: Path, output: Path) -> dict:
 def convert_geoip(directory: Path, output: Path) -> dict:
     merged: dict[str, list[tuple[bytes, int]]] = {}
     stats = {"files": 0, "entries": 0}
-    for code, data in read_rule_files(directory, "geoip-"):
+    for code, data in read_rule_files(directory, ("geositeip-", "geoip-")):
         networks = []
         for rule in data["rules"]:
             if not isinstance(rule, dict):
