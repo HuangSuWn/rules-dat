@@ -15,7 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test-shared-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: singbox/requirements.txt
+
+      - name: Install sing-box Python dependencies
+        run: python -m pip install -r singbox/requirements.txt
+
+      - name: Run shared engine and sing-box regression tests
+        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate -v
+
   build-singbox:
+    needs: test-shared-engine
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -62,6 +85,7 @@ jobs:
           retention-days: 1
 
   build-honk-geodata:
+    needs: test-shared-engine
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
