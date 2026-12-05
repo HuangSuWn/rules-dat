@@ -37,6 +37,30 @@ jobs:
       - name: Run shared engine and sing-box regression tests
         run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate -v
 
+  prepare-honk-mode:
+    needs: test-shared-engine
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.config.outputs.mode }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Read Honk source mode
+        id: config
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          mode = json.loads(Path("honk/config.json").read_text()).get("source_mode", "native")
+          if mode not in ("native", "sing-box"):
+              raise SystemExit(f"Unsupported honk source_mode: {mode}")
+          with open("${GITHUB_OUTPUT}", "a", encoding="utf-8") as output:
+              output.write(f"mode={mode}\\n")
+          print(f"Honk source mode: {mode}")
+          PY
+
   build-singbox:
     needs: test-shared-engine
     runs-on: ubuntu-latest
@@ -85,7 +109,10 @@ jobs:
           retention-days: 1
 
   build-honk-geodata:
-    needs: test-shared-engine
+    needs:
+      - test-shared-engine
+      - prepare-honk-mode
+    if: needs.prepare-honk-mode.outputs.mode == 'native'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -187,11 +214,58 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-honk-from-singbox:
+    needs:
+      - test-shared-engine
+      - build-singbox
+      - prepare-honk-mode
+    if: needs.prepare-honk-mode.outputs.mode == 'sing-box'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download sing-box JSON and SRS build
+        uses: actions/download-artifact@v4
+        with:
+          name: singbox-dist
+          path: singbox/dist/
+      - name: Convert sing-box geosite and geoip rule sets to Honk dat
+        run: |
+          set -Eeuo pipefail
+          mkdir -p honk/dist
+          python3 honk/scripts/build-from-singbox.py --singbox-dist singbox/dist --out-dir honk/dist
+      - name: Verify imported geodata and generate sha256sum
+        run: |
+          set -Eeuo pipefail
+          python3 honk/scripts/verify-singbox-import.py honk/dist
+          (
+            cd honk/dist
+            sha256sum geosite.dat > geosite.dat.sha256sum
+            sha256sum geoip.dat > geoip.dat.sha256sum
+            ls -lh
+            cat geosite.dat.sha256sum geoip.dat.sha256sum
+          )
+      - name: Upload Honk geodata build
+        uses: actions/upload-artifact@v4
+        with:
+          name: honk-dist
+          path: honk/dist/
+          if-no-files-found: error
+          retention-days: 1
+
   publish-combined:
     needs:
       - build-singbox
       - build-honk-geodata
-    if: always() && needs.build-singbox.result == 'success'
+      - build-honk-from-singbox
+    if: always() && needs.build-singbox.result == 'success' && (needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -208,7 +282,7 @@ jobs:
           path: singbox/dist/
 
       - name: Download Honk geodata build
-        if: needs.build-honk-geodata.result == 'success'
+        if: needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: honk-dist
@@ -216,7 +290,7 @@ jobs:
 
       - name: Publish both rule sets in one release-branch update
         env:
-          HAS_HONK: ${{ needs.build-honk-geodata.result == 'success' }}
+          HAS_HONK: ${{ needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success' }}
         run: |
           set -Eeuo pipefail
           git config user.name "github-actions[bot]"
@@ -265,6 +339,7 @@ jobs:
     needs:
       - build-singbox
       - build-honk-geodata
+      - build-honk-from-singbox
       - publish-combined
     if: always()
     runs-on: ubuntu-latest
