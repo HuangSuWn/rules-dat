@@ -261,12 +261,61 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  verify-honk-dat:
+    needs:
+      - build-honk-geodata
+      - build-honk-from-singbox
+    if: always() && (needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout rules-dat
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download generated Honk GeoData
+        uses: actions/download-artifact@v4
+        with:
+          name: honk-dist
+          path: honk/dist/
+
+      - name: Install Honk v1.0.13 Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Fetch the exact Honk Android v1.0.13 source
+        env:
+          HONK_COMMIT: 90a790a7c333708e168ac4e5c4b48628ee4f6317
+        run: |
+          set -Eeuo pipefail
+          git init /tmp/honk-android
+          git -C /tmp/honk-android remote add origin https://github.com/Wcoom/honk-android.git
+          git -C /tmp/honk-android fetch --depth=1 origin refs/tags/v1.0.13:refs/tags/v1.0.13
+          TAG_COMMIT="$(git -C /tmp/honk-android rev-parse 'refs/tags/v1.0.13^{commit}')"
+          test "$TAG_COMMIT" = "$HONK_COMMIT"
+          git -C /tmp/honk-android checkout --detach "$HONK_COMMIT"
+          echo "Pinned Honk source: $TAG_COMMIT"
+
+      - name: Build the v1.0.13 GeoData parser
+        run: |
+          set -Eeuo pipefail
+          cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
+            -p honk-tool --no-default-features --jobs 2
+
+      - name: Parse and verify both generated dat files with Honk v1.0.13
+        run: |
+          set -Eeuo pipefail
+          python3 honk/scripts/verify-honk-v1.0.13.py \
+            --tool /tmp/honk-android/src/target/debug/honk-tool \
+            --dat-dir honk/dist
+
   publish-combined:
     needs:
       - build-singbox
       - build-honk-geodata
       - build-honk-from-singbox
-    if: always() && needs.build-singbox.result == 'success' && (needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success')
+      - verify-honk-dat
+    if: always() && needs.build-singbox.result == 'success' && (needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success') && needs.verify-honk-dat.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -341,6 +390,7 @@ jobs:
       - build-singbox
       - build-honk-geodata
       - build-honk-from-singbox
+      - verify-honk-dat
       - publish-combined
     if: always()
     runs-on: ubuntu-latest
