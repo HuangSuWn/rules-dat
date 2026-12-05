@@ -17,7 +17,6 @@ class Config:
         self.singbox_output_directory = os.path.join('singbox', 'dist')
 
         self.trust_upstream = False
-        self.enable_trie_filtering = [True, False][0] # 是否按照 domain_suffix 剔除重复的 domain
         self.ls_keyword = ["little-snitch", "adobe-blocklist"] # little snitch 链接关键字
         self.adg_keyword = ["adguard"] # adguard 链接关键字
         self.map_dict = {
