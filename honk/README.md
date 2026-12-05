@@ -29,7 +29,7 @@
 
 ## 自动发布计划
 
-- **GitHub Actions**：每天北京时间 **`00:00`**（UTC `0 16 * * *`，与 sing-box 共用同一工作流；两个规则库并行构建）自动拉取 7 个上游源、执行 Trie 域名覆盖去重 + CIDR 超网聚合 + 跨桶冲突扣减 + 完整性校验，并发布到直链通道：
+- **GitHub Actions**：每天北京时间 **`00:00`**（UTC `0 16 * * *`，与 sing-box 共用同一工作流；`native` 模式下 Honk 与 sing-box 并行构建，`sing-box` 模式下 Honk 等待本次 sing-box 产物）构建、校验并发布到直链通道。`native` 模式拉取 7 个上游源，并执行原有 Trie 域名覆盖去重、CIDR 超网聚合、跨桶冲突扣减和完整性校验：
   1. **直链通道（`release` 分支的 `honk/` 子目录，HTTP 200 无重定向，供 `honk` 直接拉取）**：
      - `geosite.dat`: `https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/honk/geosite.dat`
      - `geoip.dat`: `https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/honk/geoip.dat`
