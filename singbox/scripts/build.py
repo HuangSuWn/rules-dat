@@ -320,8 +320,7 @@ class RuleParser:
         else:
             return self.merge_json(json_file_list, output_file, rule_set_name=rule_set_name)
 
-    def merge_json(self, json_file_list, output_file, rule_set_name,
-                   enable_trie_filtering=config.enable_trie_filtering):
+    def merge_json(self, json_file_list, output_file, rule_set_name):
         """
         合并 JSON 文件并返回规则统计信息。
         """
@@ -420,10 +419,6 @@ class RuleParser:
             os.remove(output_json_path)
 
             return json_data
-
-        except Exception as e:
-            logging.error(f"处理 SRS 文件 {srs_file_url} 时出错: {e}")
-            return None
 
         except Exception as e:
             logging.error(f"处理 SRS 文件 {srs_file_url} 时出错: {e}")
