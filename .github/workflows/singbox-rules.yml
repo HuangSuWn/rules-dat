@@ -52,6 +52,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           mode = json.loads(Path("honk/config.json").read_text()).get("source_mode", "native")
           if mode not in ("native", "sing-box"):
