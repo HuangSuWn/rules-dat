@@ -35,7 +35,7 @@ jobs:
         run: python -m pip install -r singbox/requirements.txt
 
       - name: Run shared engine and sing-box regression tests
-        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate -v
+        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate honk.scripts.test_build_from_singbox -v
 
   prepare-honk-mode:
     needs: test-shared-engine
