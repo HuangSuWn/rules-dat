@@ -9,11 +9,9 @@ import importlib.util
 import ipaddress
 import json
 import re
-from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
 spec = importlib.util.spec_from_file_location("honk_build_geo", HERE / "build-geo.py")
 geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
@@ -38,7 +36,7 @@ def read_rule_files(directory: Path, prefixes: tuple[str, ...]) -> list[tuple[st
         if any(path.name.startswith(prefix) for prefix in prefixes)
     )
     if not files:
-        raise FileNotFoundError(f"No {prefix}*.json files found in {directory}")
+        raise FileNotFoundError(f"No {prefixes} rule-set JSON files found in {directory}")
     result = []
     for path in files:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -49,6 +47,7 @@ def read_rule_files(directory: Path, prefixes: tuple[str, ...]) -> list[tuple[st
 
 
 def convert_geosite(directory: Path, output: Path) -> dict:
+    raw_by_code: dict[str, list[tuple[int, str]]] = defaultdict(list)
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     stats = {"files": 0, "entries": 0}
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
@@ -66,11 +65,13 @@ def convert_geosite(directory: Path, output: Path) -> dict:
                 cleaned = geo.clean_regex(str(value))
                 if cleaned:
                     entries.append((geo.T_REGEX, cleaned))
+        raw_by_code[code].extend(entries)
+        stats["files"] += 1
+    for code, entries in raw_by_code.items():
         cleaned, _ = geo.dedup_domains(entries)
         if not cleaned:
             raise ValueError(f"{code}: no supported domain entries found")
         merged[code] = [(kind, value, []) for kind, value in cleaned]
-        stats["files"] += 1
         stats["entries"] += len(cleaned)
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geosite(output, dict(sorted(merged.items())))
@@ -78,6 +79,7 @@ def convert_geosite(directory: Path, output: Path) -> dict:
 
 
 def convert_geoip(directory: Path, output: Path) -> dict:
+    raw_by_code: dict[str, list[ipaddress.IPv4Network | ipaddress.IPv6Network]] = defaultdict(list)
     merged: dict[str, list[tuple[bytes, int]]] = {}
     stats = {"files": 0, "entries": 0}
     for code, data in read_rule_files(directory, ("geositeip-", "geoip-")):
@@ -92,13 +94,15 @@ def convert_geoip(directory: Path, output: Path) -> dict:
                 )
             for value in rule.get("ip_cidr", []) or []:
                 networks.append(ipaddress.ip_network(str(value), strict=False))
+        raw_by_code[code].extend(networks)
+        stats["files"] += 1
+    for code, networks in raw_by_code.items():
         if not networks:
             raise ValueError(f"{code}: no ip_cidr entries found")
         v4 = ipaddress.collapse_addresses([net for net in networks if net.version == 4])
         v6 = ipaddress.collapse_addresses([net for net in networks if net.version == 6])
         collapsed = list(v4) + list(v6)
         merged[code] = [(net.network_address.packed, net.prefixlen) for net in collapsed]
-        stats["files"] += 1
         stats["entries"] += len(merged[code])
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geoip(output, dict(sorted(merged.items())))
