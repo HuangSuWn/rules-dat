@@ -222,8 +222,42 @@ def save_json(data, filepath):
 
 
 def deduplicate_json(data):
-    """使用 Honk / sing-box 共用的规范化、Trie 与 CIDR 融合去重引擎。"""
-    cleaned = deduplicate_rule_mapping(data)
+    """保留原有正则排除语义，并调用 Honk / sing-box 共用去重引擎。"""
+    regexes = set()
+    for rule in data:
+        if isinstance(rule, dict):
+            values = rule.get("domain_regex", [])
+            if isinstance(values, str):
+                values = [values]
+            if isinstance(values, (list, tuple, set)):
+                regexes.update(value for value in values if isinstance(value, str))
+
+    filtered_rules = []
+    for rule in data:
+        if not isinstance(rule, dict):
+            continue
+        cleaned_rule = {}
+        for category, values in rule.items():
+            if isinstance(values, str):
+                values = [values]
+            if not isinstance(values, (list, tuple, set)):
+                cleaned_rule[category] = values
+                continue
+            values = list(values)
+            if category == "domain" and regexes:
+                values = [
+                    value for value in values
+                    if not any(match_domain_regex(value, regex) for regex in regexes)
+                ]
+            elif category == "domain_suffix" and regexes:
+                values = [
+                    value for value in values
+                    if not any(match_domain_suffix_regex(value, regex) for regex in regexes)
+                ]
+            cleaned_rule[category] = values
+        filtered_rules.append(cleaned_rule)
+
+    cleaned = deduplicate_rule_mapping(filtered_rules)
     return [{category: values} for category, values in cleaned.items()]
 
 def convert_sets_to_lists(data):
