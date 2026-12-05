@@ -88,7 +88,9 @@ def convert_geoip(directory: Path, output: Path) -> dict:
                 networks.append(ipaddress.ip_network(str(value), strict=False))
         if not networks:
             raise ValueError(f"{code}: no ip_cidr entries found")
-        collapsed = ipaddress.collapse_addresses(networks)
+        v4 = ipaddress.collapse_addresses([net for net in networks if net.version == 4])
+        v6 = ipaddress.collapse_addresses([net for net in networks if net.version == 6])
+        collapsed = list(v4) + list(v6)
         merged[code] = [(net.network_address.packed, net.prefixlen) for net in collapsed]
         stats["files"] += 1
         stats["entries"] += len(merged[code])
