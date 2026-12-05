@@ -57,7 +57,7 @@ jobs:
           mode = json.loads(Path("honk/config.json").read_text()).get("source_mode", "native")
           if mode not in ("native", "sing-box"):
               raise SystemExit(f"Unsupported honk source_mode: {mode}")
-          with open("${GITHUB_OUTPUT}", "a", encoding="utf-8") as output:
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"mode={mode}\\n")
           print(f"Honk source mode: {mode}")
           PY
