@@ -9,6 +9,7 @@ import importlib.util
 import ipaddress
 import json
 import re
+from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
