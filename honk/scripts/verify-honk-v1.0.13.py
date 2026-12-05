@@ -83,17 +83,14 @@ def verify_geoip(tool: Path, path: Path) -> None:
         candidates = [net for net in networks if net.version == version]
         matched = False
         for network in candidates[:32]:
-            max_offset = min(network.num_addresses - 1, 32)
-            for offset in range(max_offset + 1):
-                address = network.network_address + offset
-                output = run(tool, "geoip", "--file", str(path), "lookup", str(address))
-                if any(
-                    line.split() and line.split()[0].upper() == "CN"
-                    for line in output.splitlines()
-                ):
-                    matched = True
-                    break
-            if matched:
+            offset = 1 if network.num_addresses > 1 else 0
+            address = network.network_address + offset
+            output = run(tool, "geoip", "--file", str(path), "lookup", str(address))
+            if any(
+                line.split() and line.split()[0].upper() == "CN"
+                for line in output.splitlines()
+            ):
+                matched = True
                 break
         if not matched:
             raise RuntimeError(f"geoip.dat: Honk lookup failed to resolve CN IPv{version}")
