@@ -66,14 +66,17 @@ def convert_geosite(directory: Path, output: Path) -> dict:
                 cleaned = geo.clean_regex(str(value))
                 if cleaned:
                     entries.append((geo.T_REGEX, cleaned))
-        raw_by_code[code].extend(entries)
+        if entries:
+            raw_by_code[code].extend(entries)
         stats["files"] += 1
     for code, entries in raw_by_code.items():
         cleaned, _ = geo.dedup_domains(entries)
         if not cleaned:
-            raise ValueError(f"{code}: no supported domain entries found")
+            continue
         merged[code] = [(kind, value, []) for kind, value in cleaned]
         stats["entries"] += len(cleaned)
+    if not merged:
+        raise ValueError("No supported domain rules found in geosite/geositeip JSON files")
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geosite(output, dict(sorted(merged.items())))
     return stats
@@ -95,16 +98,19 @@ def convert_geoip(directory: Path, output: Path) -> dict:
                 )
             for value in rule.get("ip_cidr", []) or []:
                 networks.append(ipaddress.ip_network(str(value), strict=False))
-        raw_by_code[code].extend(networks)
+        if networks:
+            raw_by_code[code].extend(networks)
         stats["files"] += 1
     for code, networks in raw_by_code.items():
         if not networks:
-            raise ValueError(f"{code}: no ip_cidr entries found")
+            continue
         v4 = ipaddress.collapse_addresses([net for net in networks if net.version == 4])
         v6 = ipaddress.collapse_addresses([net for net in networks if net.version == 6])
         collapsed = list(v4) + list(v6)
         merged[code] = [(net.network_address.packed, net.prefixlen) for net in collapsed]
         stats["entries"] += len(merged[code])
+    if not merged:
+        raise ValueError("No ip_cidr rules found in geoip/geositeip JSON files")
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geoip(output, dict(sorted(merged.items())))
     return stats
