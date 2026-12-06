@@ -26,9 +26,14 @@
     "overseas": "proxy",
     "lan": "private",
     "surfing-direct": "cn",
-    "douyin": "app",
-    "xiaohongshu": "app",
-    "bilibili": "app"
+    "asianmedia": "global",
+    "media-other": "global",
+    "dev-other": "global",
+    "social-other": "global",
+    "games-other": "global",
+    "tech-other": "global",
+    "douyin": "video",
+    "bilibili": "video"
   },
   "native_geoip_rename": {
     "overseas": "proxy",
