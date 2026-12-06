@@ -100,6 +100,13 @@ class NativeMergeTests(unittest.TestCase):
             self.assertNotIn("overseas", ips)
             self.assertNotIn("unused", ips)
 
+            build_path = root / "BUILD.txt"
+            build_path.write_text("hybrid build\n", encoding="utf-8")
+            builder.geo.append_category_inventory(build_path, base_site, base_ip)
+            inventory = build_path.read_text(encoding="utf-8")
+            self.assertIn("  - proxy", inventory)
+            self.assertNotIn("  - overseas", inventory)
+
     def test_rename_map_categories_are_validated(self):
         with self.assertRaisesRegex(ValueError, "must be an object"):
             builder.normalize_rename_map({"native_geosite_rename": ["overseas"]}, "native_geosite_rename")
