@@ -142,7 +142,13 @@ def main() -> None:
     ]
     build_file = args.out_dir / "BUILD.txt"
     previous = build_file.read_text(encoding="utf-8").rstrip() if build_file.exists() else ""
+    inventory_marker = "[Final Category Inventory]"
+    if inventory_marker in previous:
+        previous = previous.split(inventory_marker, 1)[0].rstrip()
     build_file.write_text(previous + "\n\n" + "\n".join(summary) + "\n", encoding="utf-8")
+    geo.append_category_inventory(
+        build_file, args.out_dir / "geosite.dat", args.out_dir / "geoip.dat"
+    )
 
 
 if __name__ == "__main__":
