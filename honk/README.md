@@ -33,6 +33,19 @@
 
 三种模式的最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。所有分类代码统一使用小写。例如 `merged-bilibili` 输出为 `bilibili`，`merged-telegram-ip` 输出为 `telegram`，`CN` 输出为 `cn`。重命名后若与上游已有分类重名，会合并规则而不是覆盖。
 
+## 自定义 Geosite 分类
+
+将自定义规则放入 `honk/custom/`，每个 `.txt` 文件对应一个分类，文件名就是最终分类名（小写）。构建时自动读取目录下全部分类文件并融合去重，无需在 `config.json` 中登记。
+
+例如 `honk/custom/video.txt`：
+
+```text
+suffix:example.com
+suffix:example.net
+```
+
+每行填写一条 `suffix:` 域名规则，空行和 `#` 注释会忽略。新增 `app.txt`、`social.txt` 等文件即可自动生成对应分类。该目录中的分类在 `native` 和 `hybrid` 模式都会参与构建；`hybrid` 会自动将这些自定义分类与 sing-box 同名分类融合去重。
+
 `sing-box` 模式不会重新下载 Honk 原来的 7 个上游源；`hybrid` 模式会额外构建 native 数据作为分类补充源。两种模式都不会修改 sing-box 的 JSON/SRS 产物。缺少规则文件、名单中的 native 分类不存在、出现不支持的 GeoIP country-code 选择器或转换/校验失败时会直接失败，不会静默切换数据源。
 
 ## 自动发布计划
