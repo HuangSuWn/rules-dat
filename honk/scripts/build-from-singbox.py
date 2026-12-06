@@ -30,7 +30,7 @@ def category_code(filename: str, prefixes: tuple[str, ...]) -> str:
     # Honk 的 geosite:cn / geoip:cn 依赖 .dat 内部类别代码为 CN。
     while name.lower().startswith(("geosite-", "geoip-")):
         name = name.split("-", 1)[1]
-    code = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-").upper()
+    code = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-").lower()
     if not code:
         raise ValueError(f"Cannot derive a Honk category from {filename}")
     return code
@@ -81,7 +81,7 @@ def convert_geosite(directory: Path, output: Path) -> dict:
             continue
         merged[code] = [(kind, value, []) for kind, value in cleaned]
         stats["entries"] += len(cleaned)
-    if "CN" not in merged:
+    if "cn" not in merged:
         raise ValueError("Missing canonical CN category: Honk requires geosite:cn")
     if not merged:
         raise ValueError("No supported domain rules found in geosite/geositeip JSON files")
