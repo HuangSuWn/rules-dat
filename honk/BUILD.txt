@@ -12,6 +12,7 @@ geosite renamed categories: 7
 geoip renamed categories: 2
 geosite.dat: 9 categories (15 native categories merged)
 geoip.dat: 7 categories (7 native categories merged)
+post-merge CN protection: geosite removed 120 entries; geoip adjusted 8 CN input networks
 
 [Final Category Inventory]
 geosite.dat (9):
