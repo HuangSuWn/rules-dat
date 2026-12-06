@@ -22,9 +22,12 @@
   ],
   "_rename_note": "改名并补入 native 分类；仅 hybrid",
   "native_geosite_rename": {
-    "overseas": "proxy"
+    "overseas": "proxy",
+    "lan": "private",
+    "surfing-direct": "cn"
   },
   "native_geoip_rename": {
-    "overseas": "proxy"
+    "overseas": "proxy",
+    "lan": "private",
   }
 }
