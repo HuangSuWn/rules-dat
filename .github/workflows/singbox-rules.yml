@@ -221,7 +221,7 @@ jobs:
       - build-singbox
       - prepare-honk-mode
       - build-honk-geodata
-    if: always() && (needs.prepare-honk-mode.outputs.mode == 'sing-box' || (needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.build-honk-geodata.result == 'success'))
+    if: always() && needs.build-singbox.result == 'success' && (needs.prepare-honk-mode.outputs.mode == 'sing-box' || (needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.build-honk-geodata.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
