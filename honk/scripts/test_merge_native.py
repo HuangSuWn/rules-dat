@@ -65,5 +65,47 @@ class NativeMergeTests(unittest.TestCase):
                 builder.merge_geosite(base, native, {"cn"})
 
 
+    def test_native_categories_can_be_renamed_and_merged_into_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_site, native_site = root / "base-site.dat", root / "native-site.dat"
+            base_ip, native_ip = root / "base-ip.dat", root / "native-ip.dat"
+            builder.geo.write_geosite(base_site, {
+                "proxy": [(builder.geo.T_DOMAIN, "existing.example", [])],
+            })
+            builder.geo.write_geosite(native_site, {
+                "overseas": [(builder.geo.T_DOMAIN, "native.example", [])],
+                "unused": [(builder.geo.T_DOMAIN, "ignored.example", [])],
+            })
+            builder.geo.write_geoip(base_ip, {
+                "proxy": [(bytes([192, 0, 2, 0]), 25)],
+            })
+            builder.geo.write_geoip(native_ip, {
+                "overseas": [(bytes([198, 51, 100, 0]), 25)],
+                "unused": [(bytes([203, 0, 113, 0]), 24)],
+            })
+
+            builder.merge_geosite(base_site, native_site, {"overseas"}, {"overseas": "proxy"})
+            builder.merge_geoip(base_ip, native_ip, {"overseas"}, {"overseas": "proxy"})
+            sites = builder.geo.read_geosite(base_site)
+            ips = builder.geo.read_geoip(base_ip)
+
+            self.assertEqual(
+                {value for _, value, _ in sites["proxy"]},
+                {"existing.example", "native.example"},
+            )
+            self.assertNotIn("overseas", sites)
+            self.assertNotIn("unused", sites)
+            self.assertEqual(len(ips["proxy"]), 2)
+            self.assertNotIn("overseas", ips)
+            self.assertNotIn("unused", ips)
+
+    def test_rename_map_categories_are_validated(self):
+        with self.assertRaisesRegex(ValueError, "must be an object"):
+            builder.normalize_rename_map({"native_geosite_rename": ["overseas"]}, "native_geosite_rename")
+        with self.assertRaisesRegex(ValueError, "non-empty string"):
+            builder.normalize_rename_map({"native_geosite_rename": {"overseas": ""}}, "native_geosite_rename")
+
+
 if __name__ == "__main__":
     unittest.main()
