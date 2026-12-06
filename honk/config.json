@@ -1,6 +1,6 @@
 {
   "_mode_descriptions": {
-    "native": "默认模式：使用 Honk 自带的上游数据源，执行原有融合、分类、冲突扣减和去重流程，独立生成 geosite.dat 与 geoip.dat，并统一分类名称（移除 merged- 前缀，geoip 分类移除 -ip 后缀）。",
+    "native": "默认模式：使用 Honk 自带的上游数据源，执行原有融合、分类、冲突扣减和去重流程，独立生成 geosite.dat 与 geoip.dat，并统一使用小写分类名称（移除 merged- 前缀，geoip 分类移除 -ip 后缀）。",
     "sing-box": "联动模式：使用同一次工作流构建的 sing-box JSON 规则集生成 Honk geosite.dat 与 geoip.dat；不下载 Honk 原有上游源。geosite 类规则写入 geosite.dat，geoip 类规则写入 geoip.dat，保留规则类型并统一分类名称（移除 merged- 前缀，geoip 分类移除 -ip 后缀）。"
   },
   "source_mode": "native"
