@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+import tempfile
+import unittest
+from pathlib import Path
+
+import importlib.util
+
+SCRIPT = Path(__file__).with_name("merge-native.py")
+spec = importlib.util.spec_from_file_location("merge_native", SCRIPT)
+builder = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(builder)
+
+
+class NativeMergeTests(unittest.TestCase):
+    def test_only_allowlisted_native_categories_are_merged_and_deduplicated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_site, native_site = root / "base-site.dat", root / "native-site.dat"
+            base_ip, native_ip = root / "base-ip.dat", root / "native-ip.dat"
+            builder.geo.write_geosite(base_site, {
+                "cn": [(builder.geo.T_DOMAIN, "base.cn", [])],
+                "base-only": [(builder.geo.T_FULL, "base.example", [])],
+            })
+            builder.geo.write_geosite(native_site, {
+                "cn": [
+                    (builder.geo.T_DOMAIN, "base.cn", []),
+                    (builder.geo.T_DOMAIN, "native.cn", []),
+                ],
+                "native-only": [(builder.geo.T_FULL, "ignored.example", [])],
+            })
+            builder.geo.write_geoip(base_ip, {
+                "cn": [(bytes([192, 0, 2, 0]), 25)],
+                "base-only": [(bytes([198, 51, 100, 0]), 24)],
+            })
+            builder.geo.write_geoip(native_ip, {
+                "cn": [
+                    (bytes([192, 0, 2, 0]), 25),
+                    (bytes([192, 0, 2, 128]), 25),
+                ],
+                "native-only": [(bytes([203, 0, 113, 0]), 24)],
+            })
+
+            builder.merge_geosite(base_site, native_site, {"cn"})
+            builder.merge_geoip(base_ip, native_ip, {"cn"})
+            sites = builder.geo.read_geosite(base_site)
+            ips = builder.geo.read_geoip(base_ip)
+
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in sites["cn"]},
+                {(builder.geo.T_DOMAIN, "base.cn"), (builder.geo.T_DOMAIN, "native.cn")},
+            )
+            self.assertNotIn("native-only", sites)
+            self.assertNotIn("native-only", ips)
+            self.assertEqual(len(ips["cn"]), 1)
+            self.assertEqual(ips["cn"][0][1], 24)
+
+    def test_missing_allowlisted_native_category_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base, native = root / "base.dat", root / "native.dat"
+            builder.geo.write_geosite(base, {"cn": []})
+            builder.geo.write_geosite(native, {"other": []})
+            with self.assertRaisesRegex(ValueError, "not found"):
+                builder.merge_geosite(base, native, {"cn"})
+
+
+if __name__ == "__main__":
+    unittest.main()
