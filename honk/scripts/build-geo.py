@@ -174,6 +174,23 @@ def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None
     path.write_bytes(b"".join(parts))
 
 
+def append_category_inventory(build_file: Path, geosite_path: Path, geoip_path: Path) -> None:
+    """Append the exact category names present in the final generated dat files."""
+    geosite_categories = sorted(read_geosite(geosite_path))
+    geoip_categories = sorted(read_geoip(geoip_path))
+    lines = [
+        "",
+        "[Final Category Inventory]",
+        f"geosite.dat ({len(geosite_categories)}):",
+        *(f"  - {code}" for code in geosite_categories),
+        "",
+        f"geoip.dat ({len(geoip_categories)}):",
+        *(f"  - {code}" for code in geoip_categories),
+    ]
+    with build_file.open("a", encoding="utf-8") as stream:
+        stream.write("\n".join(lines) + "\n")
+
+
 def parse_attr_keys(attrs: list[bytes]) -> set[str]:
     keys = set()
     for a in attrs:
@@ -1143,6 +1160,7 @@ def main() -> None:
             *ip_report,
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
+        append_category_inventory(args.build_txt, args.out_geosite, args.out_geoip)
 
 
 if __name__ == "__main__":
