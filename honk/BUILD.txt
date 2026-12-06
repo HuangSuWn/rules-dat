@@ -1,4 +1,4 @@
-built: 2026-12-06T15:46:21
+built: 2026-12-06T16:54:20
 sources:
   - MetaCubeX/meta-rules-dat (base geosite/geoip + Surfing .mrs upstream)
   - blackmatrix7/ios_rule_script (rule/Clash full *_Classical.yaml)
@@ -7,8 +7,8 @@ sources:
   - ispip.clang.cn/all_cn_ipv6.txt
   - X-Shelby/geoip (cn_v4.txt + cn_v6.txt)
   - IPinfo Lite (skipped)
-geosite.dat: 7824771 bytes (1609 codes) sha256=b9ff1c4e2ccae34bf59cd4d73c92b49dc1b5f86980bf44db0c23fbeb5898577e
-geoip.dat: 17229354 bytes (280 codes) sha256=8c66c7c5387c7380f0158ab51951b72021dbff7a764c4b9da7ebb7c783411821
+geosite.dat: 5783529 bytes (1586 codes) sha256=e73ab2bc0e50be04ed27285331e4c607d83790dfed676e32bc76de45f4bee3f8
+geoip.dat: 17109195 bytes (274 codes) sha256=e9687ef75dd0832589b2bf3af9fae623884247ef262c96b6ac9a9e91289d7312
 
 [Domain Dedup Report]
 merged-lan            : raw=   339 -> exact=   220 (excl=    0, subsumed=    3) -> final=   217
