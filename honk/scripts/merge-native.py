@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge allowlisted native Honk categories into the sing-box-based geodata."""
+"""Merge selected and renamed native Honk categories into sing-box geodata."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import argparse
 import ipaddress
 import json
 from pathlib import Path
-
 import importlib.util
 
 HERE = Path(__file__).resolve().parent
@@ -24,24 +23,39 @@ def normalize_list(config: dict, key: str, *, geoip: bool = False) -> set[str]:
     return {geo.output_category_code(v.strip(), geoip=geoip) for v in values}
 
 
-def merge_geosite(base_path: Path, native_path: Path, categories: set[str]) -> dict:
+def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict[str, str]:
+    values = config.get(key, {})
+    if not isinstance(values, dict):
+        raise ValueError(f"honk config {key} must be an object mapping source categories to target categories")
+    result: dict[str, str] = {}
+    for source, target in values.items():
+        if not isinstance(source, str) or not source.strip() or not isinstance(target, str) or not target.strip():
+            raise ValueError(f"honk config {key} entries must have non-empty string names")
+        source_code = geo.output_category_code(source.strip(), geoip=geoip)
+        target_code = geo.output_category_code(target.strip(), geoip=geoip)
+        if source_code in result and result[source_code] != target_code:
+            raise ValueError(f"Conflicting normalized source category in {key}: {source_code}")
+        result[source_code] = target_code
+    return result
+
+
+def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rename_map: dict[str, str] | None = None) -> dict:
+    rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
     native = geo.read_geosite(native_path)
-    missing = categories - {geo.output_category_code(code) for code in native}
+    normalized_native = {
+        geo.output_category_code(code): entries for code, entries in native.items()
+    }
+    missing = categories - set(normalized_native)
     if missing:
         raise ValueError(f"Native geosite categories not found: {', '.join(sorted(missing))}")
 
-    selected = {
-        geo.output_category_code(code): entries
-        for code, entries in native.items()
-        if geo.output_category_code(code) in categories
-    }
     combined: dict[str, list[tuple]] = {
-        geo.output_category_code(code): list(entries)
-        for code, entries in base.items()
+        geo.output_category_code(code): list(entries) for code, entries in base.items()
     }
-    for code, entries in selected.items():
-        combined.setdefault(code, []).extend(entries)
+    for source in categories:
+        target = rename_map.get(source, source)
+        combined.setdefault(target, []).extend(normalized_native[source])
 
     output = {}
     for code, entries in combined.items():
@@ -58,44 +72,42 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str]) -> d
             for kind, value in cleaned
         ]
     geo.write_geosite(base_path, dict(sorted(output.items())))
-    return {"selected_categories": len(selected), "categories": len(output)}
+    renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
+    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output)}
 
 
-def merge_geoip(base_path: Path, native_path: Path, categories: set[str]) -> dict:
+def merge_geoip(base_path: Path, native_path: Path, categories: set[str], rename_map: dict[str, str] | None = None) -> dict:
+    rename_map = rename_map or {}
     base = geo.read_geoip(base_path)
     native = geo.read_geoip(native_path)
-    normalized_native = {
-        geo.output_category_code(code, geoip=True): entries
-        for code, entries in native.items()
-    }
+    normalized_native: dict[str, list[tuple[bytes, int]]] = {}
+    for code, entries in native.items():
+        normalized_native.setdefault(geo.output_category_code(code, geoip=True), []).extend(entries)
     missing = categories - set(normalized_native)
     if missing:
         raise ValueError(f"Native geoip categories not found: {', '.join(sorted(missing))}")
 
-    output = {
-        geo.output_category_code(code, geoip=True): list(entries)
-        for code, entries in base.items()
-    }
-    for code in categories:
-        output.setdefault(code, []).extend(normalized_native[code])
+    output: dict[str, list[tuple[bytes, int]]] = {}
+    for code, entries in base.items():
+        output.setdefault(geo.output_category_code(code, geoip=True), []).extend(entries)
+    for source in categories:
+        target = rename_map.get(source, source)
+        output.setdefault(target, []).extend(normalized_native[source])
 
     for code, entries in output.items():
         networks = [
             ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
             for raw, prefix in entries
         ]
-        collapsed = ipaddress.collapse_addresses(
-            [net for net in networks if net.version == 4]
-        )
-        collapsed6 = ipaddress.collapse_addresses(
-            [net for net in networks if net.version == 6]
-        )
+        collapsed4 = ipaddress.collapse_addresses([net for net in networks if net.version == 4])
+        collapsed6 = ipaddress.collapse_addresses([net for net in networks if net.version == 6])
         output[code] = [
             (net.network_address.packed, net.prefixlen)
-            for net in list(collapsed) + list(collapsed6)
+            for net in list(collapsed4) + list(collapsed6)
         ]
     geo.write_geoip(base_path, dict(sorted(output.items())))
-    return {"selected_categories": len(categories), "categories": len(output)}
+    renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
+    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output)}
 
 
 def main() -> None:
@@ -105,20 +117,26 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8"))
-    site_categories = normalize_list(config, "native_geosite_categories")
-    ip_categories = normalize_list(config, "native_geoip_categories", geoip=True)
+
+    site_rename = normalize_rename_map(config, "native_geosite_rename")
+    ip_rename = normalize_rename_map(config, "native_geoip_rename", geoip=True)
+    site_categories = normalize_list(config, "native_geosite_categories") | set(site_rename)
+    ip_categories = normalize_list(config, "native_geoip_categories", geoip=True) | set(ip_rename)
     if not site_categories and not ip_categories:
-        raise ValueError("Hybrid mode requires at least one native geosite or geoip category")
+        raise ValueError("Hybrid mode requires at least one native category or rename mapping")
+
     site_stats = merge_geosite(
-        args.out_dir / "geosite.dat", args.native_dist / "geosite.dat", site_categories
+        args.out_dir / "geosite.dat", args.native_dist / "geosite.dat", site_categories, site_rename
     )
     ip_stats = merge_geoip(
-        args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories
+        args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories, ip_rename
     )
     summary = [
         "source_mode: hybrid (sing-box base + selected native categories)",
         f"native geosite categories: {', '.join(sorted(site_categories)) or 'none'}",
         f"native geoip categories: {', '.join(sorted(ip_categories)) or 'none'}",
+        f"geosite renamed categories: {site_stats['renamed_categories']}",
+        f"geoip renamed categories: {ip_stats['renamed_categories']}",
         f"geosite.dat: {site_stats['categories']} categories ({site_stats['selected_categories']} native categories merged)",
         f"geoip.dat: {ip_stats['categories']} categories ({ip_stats['selected_categories']} native categories merged)",
     ]
