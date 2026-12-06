@@ -251,7 +251,7 @@ def main() -> None:
         f"geoip renamed categories: {ip_stats['renamed_categories']}",
         f"geosite.dat: {site_stats['categories']} categories ({site_stats['selected_categories']} native categories merged)",
         f"geoip.dat: {ip_stats['categories']} categories ({ip_stats['selected_categories']} native categories merged)",
-        f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip removed {ip_stats['protected_cn_networks_removed']} networks ({ip_stats['protected_cn_networks_touched']} touched)",
+        f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip removed {ip_stats['protected_cn_networks_adjusted']} networks ({ip_stats['protected_cn_networks_touched']} touched)",
     ]
     build_file = args.out_dir / "BUILD.txt"
     previous = build_file.read_text(encoding="utf-8").rstrip() if build_file.exists() else ""
