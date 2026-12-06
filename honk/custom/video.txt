@@ -1,0 +1,18 @@
+# 视频分类自定义域名
+suffix:vegslb.com
+suffix:idouyinvod.com
+suffix:byte008.com
+suffix:tdnsvod1.cn
+suffix:bdurl.net
+suffix:bytegecko.com
+suffix:byteeffecttos.com
+suffix:zijieapi.com
+suffix:byteimg.com
+suffix:starrydyn.com
+suffix:sjxydc.com
+suffix:smtcdns.com
+suffix:bytednsdoc.com
+suffix:bytecdn.cn
+suffix:bytegslb.com
+suffix:volcgslb.com
+suffix:pstatp.com
