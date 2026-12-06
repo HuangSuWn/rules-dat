@@ -11,3 +11,23 @@ geosite renamed categories: 3
 geoip renamed categories: 2
 geosite.dat: 9 categories (9 native categories merged)
 geoip.dat: 6 categories (6 native categories merged)
+
+[Final Category Inventory]
+geosite.dat (9):
+  - ai
+  - cn
+  - github
+  - google
+  - pixiv
+  - private
+  - proxy
+  - telegram
+  - youtube
+
+geoip.dat (6):
+  - cn
+  - google
+  - private
+  - proxy
+  - telegram
+  - youtube
