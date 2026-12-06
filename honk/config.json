@@ -34,7 +34,6 @@
     "bilibili": "video"
   },
   "native_geoip_rename": {
-    "overseas": "proxy",
     "lan": "private"
   }
 }
