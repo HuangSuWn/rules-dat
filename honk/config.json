@@ -1,15 +1,15 @@
 {
+  "_source_mode_note": "模式：native / sing-box / hybrid",
   "source_mode": "native",
-  "_source_mode_note": "native：自带源；sing-box：仅用 sing-box；hybrid：以 sing-box 为基础，按下方名单补充 native 分类。",
 
+  "_exclude_categories_note": "排除分类；sing-box / hybrid",
   "exclude_categories": [
     "fakeip-filter"
   ],
-  "_exclude_categories_note": "仅 sing-box / hybrid 生效；填写小写分类名，不带文件名前缀。",
 
+  "_native_geosite_categories_note": "补充 Geosite；仅 hybrid",
   "native_geosite_categories": [],
-  "_native_geosite_categories_note": "仅 hybrid 生效；从 native geosite.dat 补充分类，空数组表示不补充。",
 
-  "native_geoip_categories": [],
-  "_native_geoip_categories_note": "仅 hybrid 生效；从 native geoip.dat 补充分类，空数组表示不补充。"
+  "_native_geoip_categories_note": "补充 GeoIP；仅 hybrid",
+  "native_geoip_categories": []
 }
