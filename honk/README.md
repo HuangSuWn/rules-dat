@@ -23,7 +23,7 @@
 ```
 
 - `native`（默认）：沿用 Honk 原有 7 个上游源，执行原有融合、分类、冲突扣减和去重流程。
-- `sing-box`：使用同一次工作流构建出的 `singbox/dist/*.json` 规则集。所有 `geosite-*.json` 按文件名保留分类并转换为 Honk `geosite.dat`；所有 `geoip-*.json` 转换为 Honk `geoip.dat`。域名类型映射为 Honk 的 Full、Domain、Keyword、Regex，IP CIDR 按 IPv4/IPv6 分别聚合。
+- `sing-box`：使用同一次工作流构建出的 `singbox/dist/*.json` 规则集。所有 `geosite-*.json` 转换为 Honk `geosite.dat`；所有 `geoip-*.json` 转换为 Honk `geoip.dat`。域名类型映射为 Honk 的 Full、Domain、Keyword、Regex，IP CIDR 按 IPv4/IPv6 分别聚合。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀，例如 `merged-bilibili` 输出为 `BILIBILI`，`merged-telegram-ip` 输出为 `TELEGRAM`。
 
 `sing-box` 模式不会重新下载 Honk 原来的 7 个上游源，也不会修改 sing-box 的 JSON/SRS 产物。该模式下 Honk 构建依赖本次 sing-box 构建产物；缺少规则文件、出现不支持的 GeoIP country-code 选择器或转换/校验失败时会直接失败，不会静默切回 `native`。
 
