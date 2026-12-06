@@ -27,7 +27,7 @@
 
 - `native`（默认）：沿用 Honk 原有 7 个上游源，执行原有融合、分类、冲突扣减和去重流程。
 - `sing-box`：使用同一次工作流构建出的 `singbox/dist/*.json` 规则集。所有 `geosite-*.json` 转换为 Honk `geosite.dat`；所有 `geoip-*.json` 转换为 Honk `geoip.dat`。域名类型映射为 Honk 的 Full、Domain、Keyword、Regex，IP CIDR 按 IPv4/IPv6 分别聚合。
-- `hybrid`：以 `sing-box` 转换结果为基础，再从完整 native 构建结果中按名单选取分类补入并去重。通过 `native_geosite_categories` 指定要补入的 Geosite 分类，通过 `native_geoip_categories` 指定要补入的 GeoIP 分类；两份名单互相独立，空数组表示不从该类型补入任何 native 分类。只合并指定分类，不会把 native 的全部分类带入。
+- `hybrid`：以 `sing-box` 转换结果为基础，再从完整 native 构建结果中按名单选取分类补入并去重。通过 `native_geosite_categories` 指定要补入的 Geosite 分类，通过 `native_geoip_categories` 指定要补入的 GeoIP 分类；两份名单互相独立，空数组表示不从该类型补入任何 native 分类。只合并指定分类，不会把 native 的全部分类带入。两份名单仅在 `hybrid` 模式生效。
 - `exclude_categories`：仅联动模式生效，填写最终分类名（小写，不带 `geosite-` / `geoip-` 文件前缀）；命中的分类不会转换进 Honk `.dat`。默认 `[]`，不排除任何分类；例如 `["fakeip-filter"]`。`native` 模式忽略此项。
 
 三种模式的最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。所有分类代码统一使用小写。例如 `merged-bilibili` 输出为 `bilibili`，`merged-telegram-ip` 输出为 `telegram`，`CN` 输出为 `cn`。重命名后若与上游已有分类重名，会合并规则而不是覆盖。
