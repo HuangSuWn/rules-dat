@@ -25,7 +25,10 @@
   "native_geosite_rename": {
     "overseas": "proxy",
     "lan": "private",
-    "surfing-direct": "cn"
+    "surfing-direct": "cn",
+    "douyin": "app",
+    "xiaohongshu": "app",
+    "bilibili": "app"
   },
   "native_geoip_rename": {
     "overseas": "proxy",
