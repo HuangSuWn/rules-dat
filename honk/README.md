@@ -19,21 +19,24 @@
 ```json
 {
   "source_mode": "native",
-  "exclude_categories": ["fakeip-filter"]
+  "exclude_categories": ["fakeip-filter"],
+  "native_geosite_categories": ["bilibili"],
+  "native_geoip_categories": ["cn"]
 }
 ```
 
 - `native`（默认）：沿用 Honk 原有 7 个上游源，执行原有融合、分类、冲突扣减和去重流程。
 - `sing-box`：使用同一次工作流构建出的 `singbox/dist/*.json` 规则集。所有 `geosite-*.json` 转换为 Honk `geosite.dat`；所有 `geoip-*.json` 转换为 Honk `geoip.dat`。域名类型映射为 Honk 的 Full、Domain、Keyword、Regex，IP CIDR 按 IPv4/IPv6 分别聚合。
+- `hybrid`：以 `sing-box` 转换结果为基础，再从完整 native 构建结果中按名单选取分类补入并去重。通过 `native_geosite_categories` 指定要补入的 Geosite 分类，通过 `native_geoip_categories` 指定要补入的 GeoIP 分类；两份名单互相独立，空数组表示不从该类型补入任何 native 分类。只合并指定分类，不会把 native 的全部分类带入。
 - `exclude_categories`：仅联动模式生效，填写最终分类名（小写，不带 `geosite-` / `geoip-` 文件前缀）；命中的分类不会转换进 Honk `.dat`。默认 `[]`，不排除任何分类；例如 `["fakeip-filter"]`。`native` 模式忽略此项。
 
-两种模式的最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。所有分类代码统一使用小写。例如 `merged-bilibili` 输出为 `bilibili`，`merged-telegram-ip` 输出为 `telegram`，`CN` 输出为 `cn`。重命名后若与上游已有分类重名，会合并规则而不是覆盖。
+三种模式的最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。所有分类代码统一使用小写。例如 `merged-bilibili` 输出为 `bilibili`，`merged-telegram-ip` 输出为 `telegram`，`CN` 输出为 `cn`。重命名后若与上游已有分类重名，会合并规则而不是覆盖。
 
-`sing-box` 模式不会重新下载 Honk 原来的 7 个上游源，也不会修改 sing-box 的 JSON/SRS 产物。该模式下 Honk 构建依赖本次 sing-box 构建产物；缺少规则文件、出现不支持的 GeoIP country-code 选择器或转换/校验失败时会直接失败，不会静默切回 `native`。
+`sing-box` 模式不会重新下载 Honk 原来的 7 个上游源；`hybrid` 模式会额外构建 native 数据作为分类补充源。两种模式都不会修改 sing-box 的 JSON/SRS 产物。缺少规则文件、名单中的 native 分类不存在、出现不支持的 GeoIP country-code 选择器或转换/校验失败时会直接失败，不会静默切换数据源。
 
 ## 自动发布计划
 
-- **GitHub Actions**：每天北京时间 **`00:00`**（UTC `0 16 * * *`，与 sing-box 共用同一工作流；`native` 模式下 Honk 与 sing-box 并行构建，`sing-box` 模式下 Honk 等待本次 sing-box 产物）构建、校验并发布到直链通道。`native` 模式拉取 7 个上游源，并执行原有 Trie 域名覆盖去重、CIDR 超网聚合、跨桶冲突扣减和完整性校验：
+- **GitHub Actions**：每天北京时间 **`00:00`**（UTC `0 16 * * *`，与 sing-box 共用同一工作流；`native` 模式下 Honk 与 sing-box 并行构建，`sing-box` 模式下 Honk 等待本次 sing-box 产物，`hybrid` 模式下先并行构建 sing-box 与 native 数据，再合并指定 native 分类）构建、校验并发布到直链通道。`native` 模式拉取 7 个上游源，并执行原有 Trie 域名覆盖去重、CIDR 超网聚合、跨桶冲突扣减和完整性校验：
   1. **直链通道（`release` 分支的 `honk/` 子目录，HTTP 200 无重定向，供 `honk` 直接拉取）**：
      - `geosite.dat`: `https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/honk/geosite.dat`
      - `geoip.dat`: `https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/honk/geoip.dat`
