@@ -562,6 +562,37 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+
+def load_custom_geosite(custom_dir: Path) -> dict[str, list[tuple[int, str]]]:
+    """Load one custom geosite category from each honk/custom/<category>.txt file."""
+    categories: dict[str, list[tuple[int, str]]] = {}
+    if not custom_dir.is_dir():
+        return categories
+
+    for path in sorted(custom_dir.glob("*.txt")):
+        code = path.stem.strip().lower()
+        if not re.fullmatch(r"[a-z0-9_-]+", code):
+            raise ValueError(f"Invalid custom geosite category filename: {path.name}")
+
+        entries: list[tuple[int, str]] = []
+        for line_no, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            kind, separator, value = line.partition(":")
+            if not separator or kind.strip().lower() != "suffix":
+                raise ValueError(
+                    f"{path}:{line_no}: expected suffix:domain.example"
+                )
+            domain = value.strip().lower().lstrip("+.").rstrip(".")
+            if not domain or "." not in domain or not DOMAIN_VALID_RE.fullmatch(domain):
+                raise ValueError(f"{path}:{line_no}: invalid domain suffix: {value!r}")
+            entries.append((T_DOMAIN, domain))
+
+        categories[code] = entries
+    return categories
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="构建多源融合且深度去重的 honk geosite.dat / geoip.dat")
     ap.add_argument("--mcx-geosite", required=True, type=Path)
@@ -1109,6 +1140,19 @@ def main() -> None:
         + bm7_bucket_ips.get("merged-steam", [])
     )
     build_ip_bucket("merged-overseas-ip", ov_other_raw_ips, public_only=True, excl_v4=cn_v4, excl_v6=cn_v6)
+
+    # 5.1 合并 honk/custom 下的自定义 Geosite 分类
+    custom_sites = load_custom_geosite(HERE.parent / "custom")
+    for code, entries in custom_sites.items():
+        combined = merged_sites.get(code, []) + entries
+        deduped, stats = dedup_domains(combined)
+        merged_sites[code] = deduped
+        line = (
+            f"  custom/{code:16s}: raw={stats['raw']:6d} -> exact={stats['exact']:6d} "
+            f"(subsumed={stats['subsumed']:5d}) -> final={stats['final']:6d}"
+        )
+        print(line)
+        domain_report.append(line.strip())
 
     # ── 5. 写出 geosite.dat / geoip.dat ─────────────────────────────────
     print("[5/5] 写出合并去重后的 geosite.dat 与 geoip.dat...")
