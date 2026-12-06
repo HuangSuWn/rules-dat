@@ -4,26 +4,26 @@
         {
             "domain_suffix": [
                 "telegra.ph",
-                "telega.one",
-                "usercontent.dev",
+                "tx.me",
                 "ton.org",
+                "toncenter.com",
+                "telegram.space",
+                "fragment.com",
                 "comments.app",
                 "telesco.pe",
-                "fragment.com",
-                "telegram.me",
-                "tg.dev",
-                "tx.me",
-                "telegram.org",
-                "quiz.directory",
                 "tdesktop.com",
+                "tg.dev",
+                "quiz.directory",
                 "contest.com",
-                "t.me",
-                "telegram.space",
-                "graph.org",
                 "telegram.dog",
-                "toncenter.com",
                 "cdn-telegram.org",
-                "telegram-cdn.org"
+                "telegram.me",
+                "t.me",
+                "graph.org",
+                "telegram-cdn.org",
+                "telega.one",
+                "telegram.org",
+                "usercontent.dev"
             ]
         }
     ]
