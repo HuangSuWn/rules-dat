@@ -1,4 +1,4 @@
-built: 2026-12-06T16:54:20
+built: 2026-12-06T17:04:34
 sources:
   - MetaCubeX/meta-rules-dat (base geosite/geoip + Surfing .mrs upstream)
   - blackmatrix7/ios_rule_script (rule/Clash full *_Classical.yaml)
@@ -11,62 +11,62 @@ geosite.dat: 5783529 bytes (1586 codes) sha256=e73ab2bc0e50be04ed27285331e4c607d
 geoip.dat: 17109195 bytes (274 codes) sha256=e9687ef75dd0832589b2bf3af9fae623884247ef262c96b6ac9a9e91289d7312
 
 [Domain Dedup Report]
-merged-lan            : raw=   339 -> exact=   220 (excl=    0, subsumed=    3) -> final=   217
+lan                   : raw=   339 -> exact=   220 (excl=    0, subsumed=    3) -> final=   217
 surfing-direct        : raw=    10 -> exact=    10 (excl=    0, subsumed=    0) -> final=    10
-merged-cn-mirror      : raw=  1515 -> exact=  1145 (excl=    0, subsumed=   26) -> final=  1119
-merged-ads            : raw= 39979 -> exact= 39658 (excl=    5, subsumed=  794) -> final= 38859
-merged-webrtc         : raw=   378 -> exact=   368 (excl=    0, subsumed=    0) -> final=   368
-merged-bilibili       : raw=   174 -> exact=   121 (excl=    0, subsumed=    1) -> final=   120
-merged-douyin         : raw=    84 -> exact=    78 (excl=    0, subsumed=    0) -> final=    78
-merged-xiaohongshu    : raw=    16 -> exact=    13 (excl=    0, subsumed=    0) -> final=    13
-merged-chinamedia     : raw=   785 -> exact=   745 (excl=    0, subsumed=   18) -> final=   727
-merged-openai         : raw=    61 -> exact=    50 (excl=    0, subsumed=    7) -> final=    43
-merged-ai             : raw=   396 -> exact=   273 (excl=    0, subsumed=   11) -> final=   262
-merged-github         : raw=    97 -> exact=    72 (excl=    0, subsumed=    7) -> final=    65
-merged-emby           : raw=   134 -> exact=   132 (excl=    0, subsumed=   33) -> final=    99
-merged-ehentai        : raw=    14 -> exact=     8 (excl=    0, subsumed=    0) -> final=     8
-merged-pixiv          : raw=    19 -> exact=    12 (excl=    0, subsumed=    0) -> final=    12
-merged-discord        : raw=    57 -> exact=    31 (excl=    0, subsumed=    2) -> final=    29
-merged-tiktok         : raw=    74 -> exact=    62 (excl=    0, subsumed=    2) -> final=    60
-merged-twitter        : raw=    79 -> exact=    31 (excl=    0, subsumed=    0) -> final=    31
-merged-telegram       : raw=    46 -> exact=    28 (excl=    0, subsumed=    0) -> final=    28
-merged-googlefcm      : raw=    28 -> exact=    16 (excl=    0, subsumed=    0) -> final=    16
-merged-youtube        : raw=   359 -> exact=   183 (excl=    0, subsumed=    2) -> final=   181
-merged-google         : raw=  1777 -> exact=  1163 (excl=  127, subsumed=  161) -> final=   875
-merged-instagram      : raw=    79 -> exact=    77 (excl=    0, subsumed=    2) -> final=    75
-merged-netflix        : raw=    65 -> exact=    41 (excl=    0, subsumed=    1) -> final=    40
-merged-spotify        : raw=    55 -> exact=    36 (excl=    0, subsumed=    6) -> final=    30
-merged-steam          : raw=   118 -> exact=    85 (excl=   23, subsumed=   12) -> final=    50
-merged-apple          : raw=  3344 -> exact=  1865 (excl=  303, subsumed=   57) -> final=  1505
-merged-microsoft      : raw=  1464 -> exact=   913 (excl=  191, subsumed=   84) -> final=   638
-merged-facebook       : raw=   943 -> exact=   553 (excl=    0, subsumed=    3) -> final=   550
-merged-pikpak         : raw=    19 -> exact=    16 (excl=    0, subsumed=    0) -> final=    16
-merged-asianmedia     : raw=   115 -> exact=   108 (excl=    0, subsumed=   12) -> final=    96
-merged-media-other    : raw=  2163 -> exact=  1504 (excl=    0, subsumed=   49) -> final=  1455
-merged-dev-other      : raw=  1640 -> exact=  1241 (excl=   27, subsumed=   26) -> final=  1188
-merged-social-other   : raw=   101 -> exact=    84 (excl=    0, subsumed=    0) -> final=    84
-merged-games-other    : raw=  2358 -> exact=  1205 (excl=   48, subsumed=   69) -> final=  1088
-merged-tech-other     : raw=  1124 -> exact=   650 (excl=   71, subsumed=   13) -> final=   566
-merged-cn             : raw=227261 -> exact=112295 (excl=   74, subsumed= 1436) -> final=110785
-merged-overseas       : raw= 69455 -> exact= 36663 (excl= 7604, subsumed= 5857) -> final= 23202
+cn-mirror             : raw=  1515 -> exact=  1145 (excl=    0, subsumed=   26) -> final=  1119
+ads                   : raw= 39979 -> exact= 39658 (excl=    5, subsumed=  794) -> final= 38859
+webrtc                : raw=   378 -> exact=   368 (excl=    0, subsumed=    0) -> final=   368
+bilibili              : raw=   174 -> exact=   121 (excl=    0, subsumed=    1) -> final=   120
+douyin                : raw=    84 -> exact=    78 (excl=    0, subsumed=    0) -> final=    78
+xiaohongshu           : raw=    16 -> exact=    13 (excl=    0, subsumed=    0) -> final=    13
+chinamedia            : raw=   785 -> exact=   745 (excl=    0, subsumed=   18) -> final=   727
+openai                : raw=    61 -> exact=    50 (excl=    0, subsumed=    7) -> final=    43
+ai                    : raw=   396 -> exact=   273 (excl=    0, subsumed=   11) -> final=   262
+github                : raw=    97 -> exact=    72 (excl=    0, subsumed=    7) -> final=    65
+emby                  : raw=   134 -> exact=   132 (excl=    0, subsumed=   33) -> final=    99
+ehentai               : raw=    14 -> exact=     8 (excl=    0, subsumed=    0) -> final=     8
+pixiv                 : raw=    19 -> exact=    12 (excl=    0, subsumed=    0) -> final=    12
+discord               : raw=    57 -> exact=    31 (excl=    0, subsumed=    2) -> final=    29
+tiktok                : raw=    74 -> exact=    62 (excl=    0, subsumed=    2) -> final=    60
+twitter               : raw=    79 -> exact=    31 (excl=    0, subsumed=    0) -> final=    31
+telegram              : raw=    46 -> exact=    28 (excl=    0, subsumed=    0) -> final=    28
+googlefcm             : raw=    28 -> exact=    16 (excl=    0, subsumed=    0) -> final=    16
+youtube               : raw=   359 -> exact=   183 (excl=    0, subsumed=    2) -> final=   181
+google                : raw=  1777 -> exact=  1163 (excl=  127, subsumed=  161) -> final=   875
+instagram             : raw=    79 -> exact=    77 (excl=    0, subsumed=    2) -> final=    75
+netflix               : raw=    65 -> exact=    41 (excl=    0, subsumed=    1) -> final=    40
+spotify               : raw=    55 -> exact=    36 (excl=    0, subsumed=    6) -> final=    30
+steam                 : raw=   118 -> exact=    85 (excl=   23, subsumed=   12) -> final=    50
+apple                 : raw=  3344 -> exact=  1865 (excl=  303, subsumed=   57) -> final=  1505
+microsoft             : raw=  1464 -> exact=   913 (excl=  191, subsumed=   84) -> final=   638
+facebook              : raw=   943 -> exact=   553 (excl=    0, subsumed=    3) -> final=   550
+pikpak                : raw=    19 -> exact=    16 (excl=    0, subsumed=    0) -> final=    16
+asianmedia            : raw=   115 -> exact=   108 (excl=    0, subsumed=   12) -> final=    96
+media-other           : raw=  2163 -> exact=  1504 (excl=    0, subsumed=   49) -> final=  1455
+dev-other             : raw=  1640 -> exact=  1241 (excl=   27, subsumed=   26) -> final=  1188
+social-other          : raw=   101 -> exact=    84 (excl=    0, subsumed=    0) -> final=    84
+games-other           : raw=  2358 -> exact=  1205 (excl=   48, subsumed=   69) -> final=  1088
+tech-other            : raw=  1124 -> exact=   650 (excl=   71, subsumed=   13) -> final=   566
+cn                    : raw=227261 -> exact=112295 (excl=   74, subsumed= 1436) -> final=110785
+overseas              : raw= 69455 -> exact= 36663 (excl= 7604, subsumed= 5857) -> final= 23202
 
 [GeoIP Collapse Report]
-merged-telegram-ip    : v4    14->    9, v6     8->    4 (drop=0, excl=0)
-merged-twitter-ip     : v4    23->   18, v6     3->    3 (drop=0, excl=0)
-merged-openai-ip      : v4     2->    2, v6     0->    0 (drop=0, excl=0)
-merged-ai-ip          : v4    73->   73, v6    76->   76 (drop=0, excl=0)
-merged-youtube-ip     : v4     2->    2, v6     1->    1 (drop=0, excl=0)
-merged-googlefcm-ip   : v4    26->   26, v6     0->    0 (drop=0, excl=0)
-merged-google-ip      : v4  3030-> 3026, v6  3763-> 3762 (drop=0, excl=0)
-merged-netflix-ip     : v4  1151-> 1117, v6    90->    4 (drop=0, excl=0)
-merged-spotify-ip     : v4     2->    2, v6     0->    0 (drop=0, excl=0)
-merged-facebook-ip    : v4   103->   99, v6    44->   44 (drop=0, excl=0)
-merged-apple-ip       : v4    10->   10, v6     3->    3 (drop=0, excl=0)
-merged-ehentai-ip     : v4     1->    1, v6     0->    0 (drop=0, excl=0)
-merged-asianmedia-ip  : v4     7->    7, v6     0->    0 (drop=0, excl=0)
-merged-bilibili-ip    : v4     8->    8, v6     0->    0 (drop=0, excl=0)
-merged-lan-ip         : v4    14->   14, v6     4->    4 (drop=0, excl=0)
-merged-webrtc-ip      : v4     0->    0, v6    16->   16 (drop=0, excl=0)
-merged-ads-ip         : v4   264->  222, v6     5->    4 (drop=1, excl=0)
-CN                    : v4 40821-> 7912, v6 17600-> 4584 (drop=1018, excl=18)
-merged-overseas-ip    : v4  3301-> 3538, v6   888->  827 (drop=0, excl=55)
+telegram              : v4    14->    9, v6     8->    4 (drop=0, excl=0)
+twitter               : v4    23->   18, v6     3->    3 (drop=0, excl=0)
+openai                : v4     2->    2, v6     0->    0 (drop=0, excl=0)
+ai                    : v4    73->   73, v6    76->   76 (drop=0, excl=0)
+youtube               : v4     2->    2, v6     1->    1 (drop=0, excl=0)
+googlefcm             : v4    26->   26, v6     0->    0 (drop=0, excl=0)
+google                : v4  3030-> 3026, v6  3763-> 3762 (drop=0, excl=0)
+netflix               : v4  1151-> 1117, v6    90->    4 (drop=0, excl=0)
+spotify               : v4     2->    2, v6     0->    0 (drop=0, excl=0)
+facebook              : v4   103->   99, v6    44->   44 (drop=0, excl=0)
+apple                 : v4    10->   10, v6     3->    3 (drop=0, excl=0)
+ehentai               : v4     1->    1, v6     0->    0 (drop=0, excl=0)
+asianmedia            : v4     7->    7, v6     0->    0 (drop=0, excl=0)
+bilibili              : v4     8->    8, v6     0->    0 (drop=0, excl=0)
+lan                   : v4    14->   14, v6     4->    4 (drop=0, excl=0)
+webrtc                : v4     0->    0, v6    16->   16 (drop=0, excl=0)
+ads                   : v4   264->  222, v6     5->    4 (drop=1, excl=0)
+cn                    : v4 40821-> 7912, v6 17600-> 4584 (drop=1018, excl=18)
+overseas              : v4  3301-> 3538, v6   888->  827 (drop=0, excl=55)
