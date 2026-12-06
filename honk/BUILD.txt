@@ -5,19 +5,18 @@ geosite.dat: 10 files (3 excluded), 140672 entries, sha256=a778c5ffe6cd5a7208341
 geoip.dat: 4 files (0 excluded), 25252 entries, sha256=0c6bbd674b88704d27fb2d1b1ffa98a3fb27862e926f84f5071e50d799ce3312
 
 source_mode: hybrid (sing-box base + selected native categories)
-native geosite categories: asianmedia, bilibili, chinamedia, cn, cn-mirror, dev-other, douyin, games-other, github, google, lan, media-other, openai, overseas, private, social-other, surfing-direct, tech-other, telegram, video, youtube
+native geosite categories: bilibili, chinamedia, cn, cn-mirror, douyin, github, google, lan, openai, overseas, private, surfing-direct, telegram, video, youtube
 native geoip categories: cn, google, lan, openai, overseas, telegram, youtube
 custom geoip categories: private
-geosite renamed categories: 13
+geosite renamed categories: 7
 geoip renamed categories: 2
-geosite.dat: 10 categories (21 native categories merged)
+geosite.dat: 9 categories (15 native categories merged)
 geoip.dat: 7 categories (7 native categories merged)
 
 [Final Category Inventory]
-geosite.dat (10):
+geosite.dat (9):
   - cn
   - github
-  - global
   - google
   - openai
   - private
