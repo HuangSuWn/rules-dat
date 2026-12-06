@@ -210,7 +210,7 @@ jobs:
       - name: Upload Honk geodata build
         uses: actions/upload-artifact@v4
         with:
-          name: honk-dist
+          name: ${{ needs.prepare-honk-mode.outputs.mode == 'hybrid' && 'honk-native-dist' || 'honk-dist' }}
           path: honk/dist/
           if-no-files-found: error
           retention-days: 1
@@ -220,7 +220,8 @@ jobs:
       - test-shared-engine
       - build-singbox
       - prepare-honk-mode
-    if: needs.prepare-honk-mode.outputs.mode == 'sing-box'
+      - build-honk-geodata
+    if: always() && (needs.prepare-honk-mode.outputs.mode == 'sing-box' || (needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.build-honk-geodata.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
