@@ -165,7 +165,9 @@ def main() -> None:
         f"geosite.dat: {site_stats['files']} files ({site_stats['excluded_files']} excluded), {site_stats['entries']} entries, sha256={sha256(geosite)}",
         f"geoip.dat: {ip_stats['files']} files ({ip_stats['excluded_files']} excluded), {ip_stats['entries']} entries, sha256={sha256(geoip)}",
     ]
-    (args.out_dir / "BUILD.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
+    build_file = args.out_dir / "BUILD.txt"
+    build_file.write_text("\n".join(summary) + "\n", encoding="utf-8")
+    geo.append_category_inventory(build_file, geosite, geoip)
     print("\n".join(summary))
 
 
