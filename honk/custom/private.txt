@@ -1,0 +1,8 @@
+suffix:lan
+suffix:localdomain
+suffix:example
+suffix:invalid
+suffix:localhost
+suffix:test
+suffix:local
+suffix:home.arpa
