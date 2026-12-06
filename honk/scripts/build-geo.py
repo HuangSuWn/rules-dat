@@ -563,13 +563,13 @@ def sha256_file(path: Path) -> str:
 
 
 
-def load_custom_geosite(custom_dir: Path) -> dict[str, list[tuple[int, str]]]:
+def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
     """Load one custom geosite category from each honk/geosite/<category>.txt file."""
     categories: dict[str, list[tuple[int, str]]] = {}
-    if not custom_dir.is_dir():
+    if not geosite_dir.is_dir():
         return categories
 
-    for path in sorted(custom_dir.glob("*.txt")):
+    for path in sorted(geosite_dir.glob("*.txt")):
         code = path.stem.strip().lower()
         if not re.fullmatch(r"[a-z0-9_-]+", code):
             raise ValueError(f"Invalid custom geosite category filename: {path.name}")
@@ -1171,7 +1171,7 @@ def main() -> None:
     )
     build_ip_bucket("merged-overseas-ip", ov_other_raw_ips, public_only=True, excl_v4=cn_v4, excl_v6=cn_v6)
 
-    # 5.1 合并 honk/custom 下的自定义 Geosite 分类
+    # 5.1 合并 honk/geosite 下的自定义 Geosite 分类
     custom_sites = load_custom_geosite(HERE.parent / "geosite")
     custom_geoips = load_custom_geoip(HERE.parent / "geoip")
     for code, entries in custom_sites.items():
@@ -1179,7 +1179,7 @@ def main() -> None:
         deduped, stats = dedup_domains(combined)
         merged_sites[code] = deduped
         line = (
-            f"  custom/{code:16s}: raw={stats['raw']:6d} -> exact={stats['exact']:6d} "
+            f"  geosite/{code:16s}: raw={stats['raw']:6d} -> exact={stats['exact']:6d} "
             f"(subsumed={stats['subsumed']:5d}) -> final={stats['final']:6d}"
         )
         print(line)
