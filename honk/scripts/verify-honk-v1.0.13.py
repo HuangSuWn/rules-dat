@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import json
 import subprocess
 from pathlib import Path
 
@@ -43,19 +44,37 @@ def require_category(rows: list[tuple[str, int]], code: str, asset: str) -> None
         raise RuntimeError(f"{asset}: {code} category is empty")
 
 
-def verify_geosite(tool: Path, path: Path) -> None:
+def required_geosite_categories(excluded: set[str]) -> tuple[str, ...]:
+    """Keep CN mandatory; honor configured exclusions for optional categories."""
+    return ("CN",) + tuple(
+        code for code in ("GITHUB", "PIXIV") if code not in excluded
+    )
+
+
+def load_excluded_categories(config_path: Path) -> set[str]:
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    configured = config.get("exclude_categories", [])
+    if not isinstance(configured, list) or any(
+        not isinstance(item, str) or not item.strip() for item in configured
+    ):
+        raise ValueError("honk config exclude_categories must be an array of non-empty category names")
+    return {item.strip().upper() for item in configured}
+
+
+def verify_geosite(tool: Path, path: Path, excluded: set[str]) -> None:
     rows = categories(run(tool, "geosite", "--file", str(path), "list"))
     names = [name for name, _ in rows]
     if len(names) != len(set(names)):
         raise RuntimeError("geosite.dat contains duplicate category blocks")
-    for code in ("CN", "GITHUB", "PIXIV"):
+    required = required_geosite_categories(excluded)
+    for code in required:
         require_category(rows, code, "geosite.dat")
         entries = run(tool, "geosite", "--file", str(path), "show", code)
         if not entries.strip():
             raise RuntimeError(f"geosite.dat: {code} parsed but contains no entries")
     if any(name.startswith("GEOSITE-") for name in names):
         raise RuntimeError("geosite.dat contains a duplicated geosite- type prefix")
-    print("Honk v1.0.13 geosite parser: CN/GITHUB/PIXIV OK")
+    print(f"Honk v1.0.13 geosite parser: {'/'.join(required)} OK")
 
 
 def verify_geoip(tool: Path, path: Path) -> None:
@@ -102,11 +121,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tool", type=Path, required=True)
     parser.add_argument("--dat-dir", type=Path, required=True)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "config.json",
+    )
     args = parser.parse_args()
 
     if not args.tool.is_file():
         raise FileNotFoundError(args.tool)
-    verify_geosite(args.tool, args.dat_dir / "geosite.dat")
+    excluded = load_excluded_categories(args.config)
+    verify_geosite(args.tool, args.dat_dir / "geosite.dat", excluded)
     verify_geoip(args.tool, args.dat_dir / "geoip.dat")
 
 
