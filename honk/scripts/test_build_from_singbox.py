@@ -33,13 +33,19 @@ class SingBoxImportTests(unittest.TestCase):
                 "version": 4,
                 "rules": [{"domain_suffix": ["cn.example"]}]
             }), encoding="utf-8")
+            (root / "geosite-merged-bilibili.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_suffix": ["bilibili.com"]}]
+            }), encoding="utf-8")
             output = root / "geosite.dat"
             stats = builder.convert_geosite(root, output)
             parsed = builder.geo.read_geosite(output)
-            self.assertEqual(stats["files"], 3)
+            self.assertEqual(stats["files"], 4)
             self.assertIn("CN", parsed)
             self.assertNotIn("GEOSITE-CN", parsed)
             self.assertIn("TEST", parsed)
+            self.assertIn("BILIBILI", parsed)
+            self.assertNotIn("MERGED-BILIBILI", parsed)
             self.assertEqual(
                 {kind for kind, _, _ in parsed["AI"]},
                 {builder.geo.T_FULL, builder.geo.T_DOMAIN, builder.geo.T_KEYWORD, builder.geo.T_REGEX},
@@ -60,13 +66,19 @@ class SingBoxImportTests(unittest.TestCase):
                 "version": 4,
                 "rules": [{"ip_cidr": ["203.0.113.0/24"]}]
             }), encoding="utf-8")
+            (root / "geoip-merged-telegram-ip.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["192.0.2.0/24"]}]
+            }), encoding="utf-8")
             output = root / "geoip.dat"
             stats = builder.convert_geoip(root, output)
             parsed = builder.geo.read_geoip(output)
-            self.assertEqual(stats["files"], 3)
+            self.assertEqual(stats["files"], 4)
             self.assertIn("CN", parsed)
             self.assertNotIn("GEOIP-CN", parsed)
             self.assertIn("TEST", parsed)
+            self.assertIn("TELEGRAM", parsed)
+            self.assertNotIn("MERGED-TELEGRAM-IP", parsed)
             self.assertEqual(len(parsed["CN"]), 3)
             self.assertEqual({prefix for _, prefix in parsed["CN"]}, {24, 32})
 
