@@ -78,7 +78,9 @@ class CustomGeoIPLoadingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "private.txt").write_text(
-                "suffix:lan\\nsuffix:localdomain\\nsuffix:localhost\\n",
+                "suffix:lan\n"
+                "suffix:localdomain\n"
+                "suffix:localhost\n",
                 encoding="utf-8",
             )
 
