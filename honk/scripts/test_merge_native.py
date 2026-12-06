@@ -157,5 +157,49 @@ class NativeMergeTests(unittest.TestCase):
             self.assertNotIn("lan", result)
 
 
+    def test_post_merge_geosite_protects_overseas_across_domain_types(self):
+        mapping = {
+            "cn": [
+                (builder.geo.T_DOMAIN, "google.com", []),
+                (builder.geo.T_FULL, "api.google.com", []),
+                (builder.geo.T_DOMAIN, "cn.example", []),
+            ],
+            "google": [(builder.geo.T_FULL, "google.com", [])],
+            "youtube": [(builder.geo.T_DOMAIN, "youtube.com", [])],
+        }
+        removed = builder.protect_cn_geosite(mapping)
+        self.assertEqual(removed, 2)
+        self.assertEqual(
+            {(kind, value) for kind, value, *_ in mapping["cn"]},
+            {(builder.geo.T_DOMAIN, "cn.example")},
+        )
+
+    def test_post_merge_geoip_subtracts_overseas_networks_from_cn(self):
+        def packed(cidr):
+            network = ipaddress.ip_network(cidr)
+            return network.network_address.packed, network.prefixlen
+
+        mapping = {
+            "cn": [packed("192.0.2.0/24"), packed("2001:db8::/32")],
+            "google": [packed("192.0.2.64/26")],
+            "telegram": [packed("2001:db8:1::/48")],
+        }
+        removed, touched = builder.protect_cn_geoip(mapping)
+        self.assertEqual(removed, 2)
+        self.assertEqual(touched, 2)
+        cn = [
+            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+            for raw, prefix in mapping["cn"]
+        ]
+        overseas = [
+            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+            for code in ("google", "telegram")
+            for raw, prefix in mapping[code]
+        ]
+        self.assertFalse(any(a.version == b.version and a.overlaps(b) for a in cn for b in overseas))
+        self.assertTrue(any(net.version == 4 for net in cn))
+        self.assertTrue(any(net.version == 6 for net in cn))
+
+
 if __name__ == "__main__":
     unittest.main()

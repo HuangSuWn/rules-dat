@@ -39,6 +39,96 @@ def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict
     return result
 
 
+PROTECTED_GEOSITE_CATEGORIES = {
+    "openai", "ai", "github", "ehentai", "pixiv", "discord", "tiktok",
+    "twitter", "telegram", "youtube", "google", "instagram", "netflix",
+    "spotify", "facebook", "pikpak",
+}
+PROTECTED_GEOIP_CATEGORIES = {
+    "telegram", "twitter", "openai", "ai", "youtube", "googlefcm",
+    "google", "netflix", "spotify", "facebook",
+}
+PROTECTED_EXTRA_DOMAINS = {
+    "sehuatang.org", "dmn12.vip", "ttou.j03og.app", "tu.ymawv.la",
+    "djhdhs.us", "etboo.cc", "ghfast.top",
+}
+
+
+def _domain_rules_overlap(left: tuple[int, str], right: tuple[int, str]) -> bool:
+    left_kind, left_value = left
+    right_kind, right_value = right
+    if left_kind not in (geo.T_DOMAIN, geo.T_FULL) or right_kind not in (geo.T_DOMAIN, geo.T_FULL):
+        return False
+    if left_value == right_value:
+        return True
+    if left_kind == geo.T_DOMAIN and right_value.endswith("." + left_value):
+        return True
+    if right_kind == geo.T_DOMAIN and left_value.endswith("." + right_value):
+        return True
+    return False
+
+
+def protect_cn_geosite(mapping: dict[str, list[tuple]]) -> int:
+    """Remove CN rules overlapping protected overseas domains, including cross-type matches."""
+    protected = [
+        (kind, value)
+        for code in PROTECTED_GEOSITE_CATEGORIES
+        for kind, value, *_ in mapping.get(code, [])
+    ]
+    protected.extend((geo.T_DOMAIN, value) for value in PROTECTED_EXTRA_DOMAINS)
+    kept = []
+    removed = 0
+    for entry in mapping.get("cn", []):
+        kind, value, *rest = entry
+        if any(_domain_rules_overlap((kind, value), rule) for rule in protected):
+            removed += 1
+        else:
+            kept.append(entry)
+    mapping["cn"] = kept
+    conflicts = [
+        (kind, value, p_kind, p_value)
+        for kind, value, *_ in mapping.get("cn", [])
+        if kind in (geo.T_DOMAIN, geo.T_FULL)
+        for p_kind, p_value in protected
+        if _domain_rules_overlap((kind, value), (p_kind, p_value))
+    ]
+    if conflicts:
+        raise ValueError(f"Protected overseas geosite overlap remains in CN: {conflicts[:5]}")
+    return removed
+
+
+def protect_cn_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> tuple[int, int]:
+    """Subtract protected overseas service networks from CN after all native merges."""
+    protected = [
+        ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+        for code in PROTECTED_GEOIP_CATEGORIES
+        for raw, prefix in mapping.get(code, [])
+    ]
+    cn_networks = [
+        ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+        for raw, prefix in mapping.get("cn", [])
+    ]
+    protected_v4 = list(ipaddress.collapse_addresses(n for n in protected if n.version == 4))
+    protected_v6 = list(ipaddress.collapse_addresses(n for n in protected if n.version == 6))
+    cn_v4 = list(ipaddress.collapse_addresses(n for n in cn_networks if n.version == 4))
+    cn_v6 = list(ipaddress.collapse_addresses(n for n in cn_networks if n.version == 6))
+    before = len(cn_v4) + len(cn_v6)
+    cn_v4, hits4 = geo.subtract_networks(cn_v4, protected_v4)
+    cn_v6, hits6 = geo.subtract_networks(cn_v6, protected_v6)
+    mapping["cn"] = [(net.network_address.packed, net.prefixlen) for net in cn_v4 + cn_v6]
+    remaining = [
+        ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+        for raw, prefix in mapping.get("cn", [])
+    ]
+    conflicts = [
+        (cn, overseas) for cn in remaining for overseas in protected
+        if cn.version == overseas.version and cn.overlaps(overseas)
+    ]
+    if conflicts:
+        raise ValueError(f"Protected overseas GeoIP overlap remains in CN: {conflicts[:5]}")
+    return before - len(cn_v4) - len(cn_v6), hits4 + hits6
+
+
 def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rename_map: dict[str, str] | None = None) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
@@ -71,9 +161,10 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
             (kind, value, sorted(attrs_by_entry.get((kind, value), set())))
             for kind, value in cleaned
         ]
+    protected_removed = protect_cn_geosite(output)
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
-    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output)}
+    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_entries_removed": protected_removed}
 
 
 def merge_geoip(
@@ -114,9 +205,10 @@ def merge_geoip(
             (net.network_address.packed, net.prefixlen)
             for net in list(collapsed4) + list(collapsed6)
         ]
+    protected_removed, protected_hits = protect_cn_geoip(output)
     geo.write_geoip(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
-    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output)}
+    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_networks_removed": protected_removed, "protected_cn_networks_touched": protected_hits}
 
 
 def main() -> None:
@@ -160,6 +252,7 @@ def main() -> None:
         f"geoip renamed categories: {ip_stats['renamed_categories']}",
         f"geosite.dat: {site_stats['categories']} categories ({site_stats['selected_categories']} native categories merged)",
         f"geoip.dat: {ip_stats['categories']} categories ({ip_stats['selected_categories']} native categories merged)",
+        f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip removed {ip_stats['protected_cn_networks_removed']} networks ({ip_stats['protected_cn_networks_touched']} touched)",
     ]
     build_file = args.out_dir / "BUILD.txt"
     previous = build_file.read_text(encoding="utf-8").rstrip() if build_file.exists() else ""
