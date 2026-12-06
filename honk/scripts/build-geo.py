@@ -68,6 +68,34 @@ def output_category_code(code: str, *, geoip: bool = False) -> str:
     return code.lower()
 
 
+def merge_geosite_categories(
+    categories: list[tuple[str, list[tuple]]],
+) -> dict[str, list[tuple[int, str, list[bytes]]]]:
+    """Normalize final category names and merge two- or three-field entries."""
+    merged: dict[str, dict[tuple[int, str], set[bytes]]] = {}
+    for code, entries in categories:
+        target = output_category_code(code)
+        bucket = merged.setdefault(target, {})
+        for entry in entries:
+            if len(entry) == 2:
+                kind, value = entry
+                attrs = ()
+            elif len(entry) == 3:
+                kind, value, attrs = entry
+            else:
+                raise ValueError(
+                    f"Invalid GeoSite entry in category {code!r}: expected 2 or 3 fields"
+                )
+            bucket.setdefault((kind, value), set()).update(attrs or ())
+    return {
+        code: [
+            (kind, value, sorted(attrs))
+            for (kind, value), attrs in sorted(entries.items())
+        ]
+        for code, entries in sorted(merged.items())
+    }
+
+
 def read_geosite(path: Path) -> dict[str, list[tuple[int, str, list[bytes]]]]:
     data = path.read_bytes()
     out: dict[str, list[tuple[int, str, list[bytes]]]] = {}
@@ -1065,16 +1093,9 @@ def main() -> None:
 
     # ── 5. 写出 geosite.dat / geoip.dat ─────────────────────────────────
     print("[5/5] 写出合并去重后的 geosite.dat 与 geoip.dat...")
-    out_sites = {}
-    for code, entries in list(mcx_sites.items()) + list(merged_sites.items()):
-        target = output_category_code(code)
-        unique = {}
-        for kind, value, attrs in out_sites.get(target, []) + entries:
-            unique.setdefault((kind, value), set()).update(attrs)
-        out_sites[target] = [
-            (kind, value, sorted(attrs))
-            for (kind, value), attrs in sorted(unique.items())
-        ]
+    out_sites = merge_geosite_categories(
+        list(mcx_sites.items()) + list(merged_sites.items())
+    )
 
     out_ips = {}
     for code, entries in list(mcx_ips.items()) + list(merged_ips.items()):
