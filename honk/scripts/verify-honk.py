@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Verify generated Honk GeoData with the pinned Honk Android v1.0.13 parser."""
+"""Verify generated Honk GeoData with the selected Honk Android parser."""
 
 from __future__ import annotations
 
 import argparse
 import ipaddress
-import json
 import subprocess
 from pathlib import Path
 
@@ -44,37 +43,23 @@ def require_category(rows: list[tuple[str, int]], code: str, asset: str) -> None
         raise RuntimeError(f"{asset}: {code} category is empty")
 
 
-def required_geosite_categories(excluded: set[str]) -> tuple[str, ...]:
-    """Keep CN mandatory; honor configured exclusions for optional categories."""
-    return ("CN",) + tuple(
-        code for code in ("GITHUB", "PIXIV") if code not in excluded
-    )
-
-
-def load_excluded_categories(config_path: Path) -> set[str]:
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    configured = config.get("exclude_categories", [])
-    if not isinstance(configured, list) or any(
-        not isinstance(item, str) or not item.strip() for item in configured
-    ):
-        raise ValueError("honk config exclude_categories must be an array of non-empty category names")
-    return {item.strip().upper() for item in configured}
-
-
-def verify_geosite(tool: Path, path: Path, excluded: set[str]) -> None:
+def verify_geosite(tool: Path, path: Path) -> None:
     rows = categories(run(tool, "geosite", "--file", str(path), "list"))
     names = [name for name, _ in rows]
     if len(names) != len(set(names)):
         raise RuntimeError("geosite.dat contains duplicate category blocks")
-    required = required_geosite_categories(excluded)
-    for code in required:
-        require_category(rows, code, "geosite.dat")
-        entries = run(tool, "geosite", "--file", str(path), "show", code)
+    require_category(rows, "CN", "geosite.dat")
+
+    for name, count in rows:
+        if count <= 0:
+            raise RuntimeError(f"geosite.dat: {name} category is empty")
+        entries = run(tool, "geosite", "--file", str(path), "show", name)
         if not entries.strip():
-            raise RuntimeError(f"geosite.dat: {code} parsed but contains no entries")
+            raise RuntimeError(f"geosite.dat: {name} parsed but contains no entries")
+
     if any(name.startswith("GEOSITE-") for name in names):
         raise RuntimeError("geosite.dat contains a duplicated geosite- type prefix")
-    print(f"Honk v1.0.13 geosite parser: {'/'.join(required)} OK")
+    print(f"Honk geosite parser: {len(rows)} categories OK")
 
 
 def verify_geoip(tool: Path, path: Path) -> None:
@@ -86,6 +71,13 @@ def verify_geoip(tool: Path, path: Path) -> None:
     if any(name.startswith("GEOIP-") for name in names):
         raise RuntimeError("geoip.dat contains a duplicated geoip- type prefix")
 
+    for name, count in rows:
+        if count <= 0:
+            raise RuntimeError(f"geoip.dat: {name} category is empty")
+        entries = run(tool, "geoip", "--file", str(path), "show", name)
+        if not entries.strip():
+            raise RuntimeError(f"geoip.dat: {name} parsed but contains no entries")
+
     lines = run(tool, "geoip", "--file", str(path), "show", "CN").splitlines()
     networks = []
     for line in lines:
@@ -96,7 +88,9 @@ def verify_geoip(tool: Path, path: Path) -> None:
         raise RuntimeError("geoip.dat: CN has no parseable CIDR entries")
     versions = {network.version for network in networks}
     if versions != {4, 6}:
-        raise RuntimeError(f"geoip.dat: expected IPv4 and IPv6 CN CIDRs, got {sorted(versions)}")
+        raise RuntimeError(
+            f"geoip.dat: expected IPv4 and IPv6 CN CIDRs, got {sorted(versions)}"
+        )
 
     for version in (4, 6):
         candidates = [net for net in networks if net.version == version]
@@ -114,24 +108,18 @@ def verify_geoip(tool: Path, path: Path) -> None:
         if not matched:
             raise RuntimeError(f"geoip.dat: Honk lookup failed to resolve CN IPv{version}")
 
-    print("Honk v1.0.13 geoip parser: CN IPv4/IPv6 CIDR and lookup OK")
+    print(f"Honk geoip parser: {len(rows)} categories; CN IPv4/IPv6 lookup OK")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tool", type=Path, required=True)
     parser.add_argument("--dat-dir", type=Path, required=True)
-    parser.add_argument(
-        "--config",
-        type=Path,
-        default=Path(__file__).resolve().parents[1] / "config.json",
-    )
     args = parser.parse_args()
 
     if not args.tool.is_file():
         raise FileNotFoundError(args.tool)
-    excluded = load_excluded_categories(args.config)
-    verify_geosite(args.tool, args.dat_dir / "geosite.dat", excluded)
+    verify_geosite(args.tool, args.dat_dir / "geosite.dat")
     verify_geoip(args.tool, args.dat_dir / "geoip.dat")
 
 

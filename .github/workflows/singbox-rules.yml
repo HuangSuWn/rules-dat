@@ -293,32 +293,44 @@ jobs:
           name: honk-dist
           path: honk/dist/
 
-      - name: Install Honk v1.0.13 Rust toolchain
+      - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.100.0
 
-      - name: Fetch the exact Honk Android v1.0.13 source
-        env:
-          HONK_COMMIT: 90a790a7c333708e168ac4e5c4b48628ee4f6317
+      - name: Resolve latest stable Honk Android release and fetch source
+        id: honk-version
         run: |
           set -Eeuo pipefail
+          HONK_VERSION="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors \
+            https://api.github.com/repos/Wcoom/honk-android/releases/latest | jq -er '.tag_name')"
+          if [[ ! "$HONK_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid Honk release tag: $HONK_VERSION"
+            exit 1
+          fi
+
           git init /tmp/honk-android
           git -C /tmp/honk-android remote add origin https://github.com/Wcoom/honk-android.git
-          git -C /tmp/honk-android fetch --depth=1 origin refs/tags/v1.0.13:refs/tags/v1.0.13
-          TAG_COMMIT="$(git -C /tmp/honk-android rev-parse 'refs/tags/v1.0.13^{commit}')"
-          test "$TAG_COMMIT" = "$HONK_COMMIT"
-          git -C /tmp/honk-android checkout --detach "$HONK_COMMIT"
-          echo "Pinned Honk source: $TAG_COMMIT"
+          git -C /tmp/honk-android fetch --depth=1 origin \
+            "refs/tags/$HONK_VERSION:refs/tags/$HONK_VERSION"
+          TAG_COMMIT="$(git -C /tmp/honk-android rev-parse "refs/tags/$HONK_VERSION^{commit}")"
+          git -C /tmp/honk-android checkout --detach "$TAG_COMMIT"
 
-      - name: Build the v1.0.13 GeoData parser
+          echo "version=$HONK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$TAG_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "Resolved Honk release: $HONK_VERSION ($TAG_COMMIT)"
+
+      - name: Build Honk GeoData parser
         run: |
           set -Eeuo pipefail
           cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
             -p honk-tool --no-default-features --jobs 2
 
-      - name: Parse and verify both generated dat files with Honk v1.0.13
+      - name: Parse and verify both generated dat files
+        env:
+          HONK_VERSION: ${{ steps.honk-version.outputs.version }}
         run: |
           set -Eeuo pipefail
-          python3 honk/scripts/verify-honk-v1.0.13.py \
+          echo "Verifying with Honk $HONK_VERSION"
+          python3 honk/scripts/verify-honk.py \
             --tool /tmp/honk-android/src/target/debug/honk-tool \
             --dat-dir honk/dist
 
