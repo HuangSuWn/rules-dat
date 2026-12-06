@@ -29,12 +29,6 @@
     "lan": "private",
     "surfing-direct": "cn",
     "cn-mirror": "cn",
-    "asianmedia": "global",
-    "media-other": "global",
-    "dev-other": "global",
-    "social-other": "global",
-    "games-other": "global",
-    "tech-other": "global",
     "chinamedia": "video",
     "douyin": "video",
     "bilibili": "video"
