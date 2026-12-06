@@ -1,4 +1,4 @@
-built: 2026-12-06T17:04:34
+built: 2026-12-06T18:26:14
 sources:
   - MetaCubeX/meta-rules-dat (base geosite/geoip + Surfing .mrs upstream)
   - blackmatrix7/ios_rule_script (rule/Clash full *_Classical.yaml)
