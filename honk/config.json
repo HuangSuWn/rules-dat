@@ -1,6 +1,6 @@
 {
   "_mode_note": "模式：native / sing-box / hybrid",
-  "source_mode": "native",
+  "source_mode": "hybrid",
   "_exclude_note": "排除分类；支持 sing-box / hybrid 模式",
   "exclude_categories": [
     "fakeip-filter"
