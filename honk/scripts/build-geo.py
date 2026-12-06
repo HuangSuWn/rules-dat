@@ -564,7 +564,7 @@ def sha256_file(path: Path) -> str:
 
 
 def load_custom_geosite(custom_dir: Path) -> dict[str, list[tuple[int, str]]]:
-    """Load one custom geosite category from each honk/custom/<category>.txt file."""
+    """Load one custom geosite category from each honk/geosite/<category>.txt file."""
     categories: dict[str, list[tuple[int, str]]] = {}
     if not custom_dir.is_dir():
         return categories
@@ -590,6 +590,36 @@ def load_custom_geosite(custom_dir: Path) -> dict[str, list[tuple[int, str]]]:
             entries.append((T_DOMAIN, domain))
 
         categories[code] = entries
+    return categories
+
+
+def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
+    """Load custom IPv4/IPv6 CIDRs from honk/geoip/<category>.txt files."""
+    categories: dict[str, list[tuple[bytes, int]]] = {}
+    if not geoip_dir.is_dir():
+        return categories
+
+    for path in sorted(geoip_dir.glob("*.txt")):
+        code = path.stem.strip().lower()
+        if not re.fullmatch(r"[a-z0-9_-]+", code):
+            raise ValueError(f"Invalid custom geoip category filename: {path.name}")
+
+        networks = []
+        for line_no, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            try:
+                networks.append(ipaddress.ip_network(line, strict=False))
+            except ValueError as exc:
+                raise ValueError(
+                    f"{path}:{line_no}: invalid IP network: {line!r}"
+                ) from exc
+
+        categories[code] = [
+            (network.network_address.packed, network.prefixlen)
+            for network in collapse_networks(networks)
+        ]
     return categories
 
 
@@ -1142,7 +1172,8 @@ def main() -> None:
     build_ip_bucket("merged-overseas-ip", ov_other_raw_ips, public_only=True, excl_v4=cn_v4, excl_v6=cn_v6)
 
     # 5.1 合并 honk/custom 下的自定义 Geosite 分类
-    custom_sites = load_custom_geosite(HERE.parent / "custom")
+    custom_sites = load_custom_geosite(HERE.parent / "geosite")
+    custom_geoips = load_custom_geoip(HERE.parent / "geoip")
     for code, entries in custom_sites.items():
         combined = merged_sites.get(code, []) + entries
         deduped, stats = dedup_domains(combined)
@@ -1175,7 +1206,7 @@ def main() -> None:
         ]
 
     out_ips = {}
-    for code, entries in list(mcx_ips.items()) + list(merged_ips.items()):
+    for code, entries in list(mcx_ips.items()) + list(merged_ips.items()) + list(custom_geoips.items()):
         target = output_category_code(code, geoip=True)
         combined = out_ips.get(target, []) + entries
         networks = collapse_networks(

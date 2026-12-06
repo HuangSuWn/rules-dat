@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import ipaddress
 import tempfile
 import unittest
 from pathlib import Path
@@ -47,6 +48,38 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
     def test_rejects_invalid_geosite_entry_shape(self):
         with self.assertRaisesRegex(ValueError, "expected 2 or 3 fields"):
             geo.merge_geosite_categories([("test", [(geo.T_DOMAIN,)])])
+
+
+class CustomGeoIPLoadingTests(unittest.TestCase):
+    def test_loads_and_collapses_custom_ipv4_networks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "private.txt").write_text(
+                "# special ranges\n"
+                "100.64.0.0/10\n"
+                "100.64.0.0/11\n"
+                "224.0.0.0/4\n"
+                "255.255.255.255/32\n",
+                encoding="utf-8",
+            )
+
+            loaded = geo.load_custom_geoip(root)
+            networks = {
+                str(ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False))
+                for raw, prefix in loaded["private"]
+            }
+
+            self.assertEqual(
+                networks,
+                {"100.64.0.0/10", "224.0.0.0/4", "255.255.255.255/32"},
+            )
+
+    def test_invalid_custom_cidr_fails_with_source_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "private.txt").write_text("not-a-cidr\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, r"private\.txt:1: invalid IP network"):
+                geo.load_custom_geoip(root)
 
 
 if __name__ == "__main__":

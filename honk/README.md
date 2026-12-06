@@ -35,9 +35,9 @@
 
 ## 自定义 Geosite 分类
 
-将自定义规则放入 `honk/custom/`，每个 `.txt` 文件对应一个分类，文件名就是最终分类名（小写）。构建时自动读取目录下全部分类文件并融合去重，无需在 `config.json` 中登记。
+将自定义规则放入 `honk/geosite/`，每个 `.txt` 文件对应一个分类，文件名就是最终分类名（小写）。构建时自动读取目录下全部分类文件并融合去重，无需在 `config.json` 中登记。
 
-例如 `honk/custom/video.txt`：
+例如 `honk/geosite/video.txt`：
 
 ```text
 suffix:example.com
@@ -45,6 +45,20 @@ suffix:example.net
 ```
 
 每行填写一条 `suffix:` 域名规则，空行和 `#` 注释会忽略。新增 `app.txt`、`social.txt` 等文件即可自动生成对应分类。该目录中的分类在 `native` 和 `hybrid` 模式都会参与构建；`hybrid` 会自动将这些自定义分类与 sing-box 同名分类融合去重。
+
+## 自定义 GeoIP 分类
+
+将自定义 IPv4/IPv6 网段放入 `honk/geoip/`，每个 `.txt` 文件对应一个分类，文件名就是最终分类名（小写）。每行填写一个 CIDR，支持空行和 `#` 注释；构建时会校验网段，并与同名 GeoIP 分类融合、聚合去重，无需在 `config.json` 中登记。
+
+例如 `honk/geoip/private.txt`：
+
+```text
+100.64.0.0/10
+224.0.0.0/4
+255.255.255.255/32
+```
+
+自定义 GeoIP 分类在 `native` 模式直接写入结果；在 `hybrid` 模式直接并入 sing-box 最终结果，并与基础分类及改名后的 native 分类一起聚合，不要求 native 数据源本身存在该分类。两种自定义目录都不参与纯 `sing-box` 模式。
 
 `sing-box` 模式不会重新下载 Honk 原来的 7 个上游源；`hybrid` 模式会额外构建 native 数据作为分类补充源。两种模式都不会修改 sing-box 的 JSON/SRS 产物。缺少规则文件、名单中的 native 分类不存在、出现不支持的 GeoIP country-code 选择器或转换/校验失败时会直接失败，不会静默切换数据源。
 

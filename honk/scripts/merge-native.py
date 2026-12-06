@@ -76,7 +76,13 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
     return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output)}
 
 
-def merge_geoip(base_path: Path, native_path: Path, categories: set[str], rename_map: dict[str, str] | None = None) -> dict:
+def merge_geoip(
+    base_path: Path,
+    native_path: Path,
+    categories: set[str],
+    rename_map: dict[str, str] | None = None,
+    custom_geoip: dict[str, list[tuple[bytes, int]]] | None = None,
+) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geoip(base_path)
     native = geo.read_geoip(native_path)
@@ -93,6 +99,9 @@ def merge_geoip(base_path: Path, native_path: Path, categories: set[str], rename
     for source in categories:
         target = rename_map.get(source, source)
         output.setdefault(target, []).extend(normalized_native[source])
+    for code, entries in (custom_geoip or {}).items():
+        target = geo.output_category_code(code, geoip=True)
+        output.setdefault(target, []).extend(entries)
 
     for code, entries in output.items():
         networks = [
@@ -120,16 +129,17 @@ def main() -> None:
 
     site_rename = normalize_rename_map(config, "native_geosite_rename")
     ip_rename = normalize_rename_map(config, "native_geoip_rename", geoip=True)
-    custom_dir = HERE.parent / "custom"
-    custom_categories = {
+    geosite_dir = HERE.parent / "geosite"
+    custom_geosite_categories = {
         path.stem.strip().lower()
-        for path in custom_dir.glob("*.txt")
+        for path in geosite_dir.glob("*.txt")
         if path.is_file()
-    } if custom_dir.is_dir() else set()
+    } if geosite_dir.is_dir() else set()
+    custom_geoip = geo.load_custom_geoip(HERE.parent / "geoip")
     site_categories = (
         normalize_list(config, "native_geosite_categories")
         | set(site_rename)
-        | custom_categories
+        | custom_geosite_categories
     )
     ip_categories = normalize_list(config, "native_geoip_categories", geoip=True) | set(ip_rename)
     if not site_categories and not ip_categories:
@@ -139,12 +149,13 @@ def main() -> None:
         args.out_dir / "geosite.dat", args.native_dist / "geosite.dat", site_categories, site_rename
     )
     ip_stats = merge_geoip(
-        args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories, ip_rename
+        args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories, ip_rename, custom_geoip
     )
     summary = [
         "source_mode: hybrid (sing-box base + selected native categories)",
         f"native geosite categories: {', '.join(sorted(site_categories)) or 'none'}",
         f"native geoip categories: {', '.join(sorted(ip_categories)) or 'none'}",
+        f"custom geoip categories: {', '.join(sorted(custom_geoip)) or 'none'}",
         f"geosite renamed categories: {site_stats['renamed_categories']}",
         f"geoip renamed categories: {ip_stats['renamed_categories']}",
         f"geosite.dat: {site_stats['categories']} categories ({site_stats['selected_categories']} native categories merged)",

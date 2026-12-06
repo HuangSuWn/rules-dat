@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import tempfile
+import ipaddress
 import unittest
 from pathlib import Path
 
@@ -112,6 +113,48 @@ class NativeMergeTests(unittest.TestCase):
             builder.normalize_rename_map({"native_geosite_rename": ["overseas"]}, "native_geosite_rename")
         with self.assertRaisesRegex(ValueError, "non-empty string"):
             builder.normalize_rename_map({"native_geosite_rename": {"overseas": ""}}, "native_geosite_rename")
+
+
+    def test_custom_geoip_merges_without_requiring_native_category(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_ip, native_ip = root / "base-ip.dat", root / "native-ip.dat"
+
+            def packed(cidr):
+                network = ipaddress.ip_network(cidr)
+                return network.network_address.packed, network.prefixlen
+
+            builder.geo.write_geoip(base_ip, {
+                "private": [packed("10.0.0.0/8")],
+            })
+            builder.geo.write_geoip(native_ip, {
+                "lan": [packed("172.16.0.0/12")],
+            })
+            custom = {
+                "private": [
+                    packed("100.64.0.0/10"),
+                    packed("224.0.0.0/4"),
+                    packed("255.255.255.255/32"),
+                ],
+            }
+
+            builder.merge_geoip(
+                base_ip, native_ip, {"lan"}, {"lan": "private"}, custom
+            )
+            result = builder.geo.read_geoip(base_ip)
+            networks = {
+                str(ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False))
+                for raw, prefix in result["private"]
+            }
+
+            self.assertEqual(networks, {
+                "10.0.0.0/8",
+                "100.64.0.0/10",
+                "172.16.0.0/12",
+                "224.0.0.0/4",
+                "255.255.255.255/32",
+            })
+            self.assertNotIn("lan", result)
 
 
 if __name__ == "__main__":
