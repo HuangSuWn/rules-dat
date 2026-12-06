@@ -28,6 +28,6 @@
   },
   "native_geoip_rename": {
     "overseas": "proxy",
-    "lan": "private",
+    "lan": "private"
   }
 }
