@@ -57,6 +57,7 @@ def convert_geosite(directory: Path, output: Path) -> dict:
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     stats = {"files": 0, "entries": 0}
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
+        code = geo.output_category_code(code)
         entries: list[tuple[int, str]] = []
         for rule in data["rules"]:
             if not isinstance(rule, dict):
@@ -94,6 +95,7 @@ def convert_geoip(directory: Path, output: Path) -> dict:
     merged: dict[str, list[tuple[bytes, int]]] = {}
     stats = {"files": 0, "entries": 0}
     for code, data in read_rule_files(directory, ("geositeip-", "geoip-")):
+        code = geo.output_category_code(code, geoip=True)
         networks = []
         for rule in data["rules"]:
             if not isinstance(rule, dict):
