@@ -13,6 +13,11 @@ spec.loader.exec_module(builder)
 
 
 class SingBoxImportTests(unittest.TestCase):
+    def test_final_category_names_are_normalized(self):
+        self.assertEqual(builder.geo.output_category_code("merged-bilibili"), "BILIBILI")
+        self.assertEqual(builder.geo.output_category_code("merged-telegram-ip", geoip=True), "TELEGRAM")
+        self.assertEqual(builder.geo.output_category_code("CN", geoip=True), "CN")
+
     def test_geosite_categories_and_domain_types_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
