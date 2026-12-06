@@ -87,6 +87,23 @@ class SingBoxImportTests(unittest.TestCase):
             self.assertEqual(len(parsed["cn"]), 3)
             self.assertEqual({prefix for _, prefix in parsed["cn"]}, {24, 32})
 
+    def test_configured_categories_are_excluded_from_linked_conversion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite-cn.json").write_text(json.dumps({"version": 4, "rules": [{"domain_suffix": ["example.cn"]}]}), encoding="utf-8")
+            (root / "geosite-fakeip-filter.json").write_text(json.dumps({"version": 4, "rules": [{"domain_suffix": ["fake.example"]}]}), encoding="utf-8")
+            (root / "geoip-cn.json").write_text(json.dumps({"version": 4, "rules": [{"ip_cidr": ["203.0.113.0/24"]}]}), encoding="utf-8")
+            (root / "geoip-fakeip-filter.json").write_text(json.dumps({"version": 4, "rules": [{"ip_cidr": ["198.51.100.0/24"]}]}), encoding="utf-8")
+            sites_out, ips_out = root / "geosite.dat", root / "geoip.dat"
+            site_stats = builder.convert_geosite(root, sites_out, {"fakeip-filter"})
+            ip_stats = builder.convert_geoip(root, ips_out, {"fakeip-filter"})
+            sites, ips = builder.geo.read_geosite(sites_out), builder.geo.read_geoip(ips_out)
+            self.assertIn("cn", sites)
+            self.assertNotIn("fakeip-filter", sites)
+            self.assertIn("cn", ips)
+            self.assertNotIn("fakeip-filter", ips)
+            self.assertEqual(site_stats["excluded_files"], 1)
+            self.assertEqual(ip_stats["excluded_files"], 1)
     def test_missing_geosite_input_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileNotFoundError):
