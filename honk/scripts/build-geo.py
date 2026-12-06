@@ -65,7 +65,7 @@ def output_category_code(code: str, *, geoip: bool = False) -> str:
         code = code[len("merged-"):]
     if geoip and code.lower().endswith("-ip"):
         code = code[:-3]
-    return code.upper()
+    return code.lower()
 
 
 def read_geosite(path: Path) -> dict[str, list[tuple[int, str, list[bytes]]]]:
@@ -1065,34 +1065,29 @@ def main() -> None:
 
     # ── 5. 写出 geosite.dat / geoip.dat ─────────────────────────────────
     print("[5/5] 写出合并去重后的 geosite.dat 与 geoip.dat...")
-    out_sites = dict(mcx_sites)
-    for code, entries in merged_sites.items():
-        if entries:
-            target = output_category_code(code)
-            combined = out_sites.get(target, []) + [(t, v, []) for t, v in entries]
-            # Renamed merged buckets may share a code with an upstream category.
-            # Merge exact entries and retain all attributes instead of overwriting.
-            unique = {}
-            for kind, value, attrs in combined:
-                unique.setdefault((kind, value), set()).update(attrs)
-            out_sites[target] = [
-                (kind, value, sorted(attrs))
-                for (kind, value), attrs in sorted(unique.items())
-            ]
+    out_sites = {}
+    for code, entries in list(mcx_sites.items()) + list(merged_sites.items()):
+        target = output_category_code(code)
+        unique = {}
+        for kind, value, attrs in out_sites.get(target, []) + entries:
+            unique.setdefault((kind, value), set()).update(attrs)
+        out_sites[target] = [
+            (kind, value, sorted(attrs))
+            for (kind, value), attrs in sorted(unique.items())
+        ]
 
-    out_ips = dict(mcx_ips)
-    for code, entries in merged_ips.items():
-        if entries:
-            target = output_category_code(code, geoip=True)
-            combined = out_ips.get(target, []) + entries
-            networks = collapse_networks(
-                ipaddress.ip_network((ipaddress.ip_address(ip), prefix), strict=False)
-                for ip, prefix in combined
-            )
-            out_ips[target] = [
-                (network.network_address.packed, network.prefixlen)
-                for network in networks
-            ]
+    out_ips = {}
+    for code, entries in list(mcx_ips.items()) + list(merged_ips.items()):
+        target = output_category_code(code, geoip=True)
+        combined = out_ips.get(target, []) + entries
+        networks = collapse_networks(
+            ipaddress.ip_network((ipaddress.ip_address(ip), prefix), strict=False)
+            for ip, prefix in combined
+        )
+        out_ips[target] = [
+            (network.network_address.packed, network.prefixlen)
+            for network in networks
+        ]
 
     args.out_geosite.parent.mkdir(parents=True, exist_ok=True)
     args.out_geoip.parent.mkdir(parents=True, exist_ok=True)
