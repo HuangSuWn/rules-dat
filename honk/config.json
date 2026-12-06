@@ -3,7 +3,8 @@
   "source_mode": "hybrid",
   "_exclude_note": "排除分类；支持 sing-box / hybrid 模式",
   "exclude_categories": [
-    "fakeip-filter"
+    "fakeip-filter",
+    "ai"
   ],
   "_geosite_note": "补充 native 分类；仅 hybrid 模式",
   "native_geosite_categories": [
