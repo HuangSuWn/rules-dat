@@ -275,9 +275,10 @@ jobs:
 
   verify-honk-dat:
     needs:
+      - prepare-honk-mode
       - build-honk-geodata
       - build-honk-from-singbox
-    if: always() && (needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success')
+    if: always() && ((needs.prepare-honk-mode.outputs.mode == 'native' && needs.build-honk-geodata.result == 'success') || (needs.prepare-honk-mode.outputs.mode != 'native' && needs.build-honk-from-singbox.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
