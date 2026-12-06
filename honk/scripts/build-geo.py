@@ -1159,6 +1159,20 @@ def main() -> None:
     out_sites = merge_geosite_categories(
         list(mcx_sites.items()) + list(merged_sites.items())
     )
+    # 对自定义分类再与同名上游分类做一次后缀去重，并保留原有属性。
+    for code in custom_sites:
+        entries = out_sites.get(code, [])
+        attrs_by_entry: dict[tuple[int, str], set[bytes]] = {}
+        raw_entries = []
+        for kind, value, attrs in entries:
+            key = (kind, value)
+            raw_entries.append(key)
+            attrs_by_entry.setdefault(key, set()).update(attrs or [])
+        cleaned, _ = dedup_domains(raw_entries)
+        out_sites[code] = [
+            (kind, value, sorted(attrs_by_entry.get((kind, value), set())))
+            for kind, value in cleaned
+        ]
 
     out_ips = {}
     for code, entries in list(mcx_ips.items()) + list(merged_ips.items()):
