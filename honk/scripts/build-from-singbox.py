@@ -118,7 +118,7 @@ def convert_geoip(directory: Path, output: Path) -> dict:
         collapsed = list(v4) + list(v6)
         merged[code] = [(net.network_address.packed, net.prefixlen) for net in collapsed]
         stats["entries"] += len(merged[code])
-    if "CN" not in merged:
+    if "cn" not in merged:
         raise ValueError("Missing canonical CN category: Honk requires geoip:cn")
     if not merged:
         raise ValueError("No ip_cidr rules found in geoip/geositeip JSON files")
