@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Merge allowlisted native Honk categories into the sing-box-based geodata."""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+from pathlib import Path
+
+import importlib.util
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("honk_build_geo", HERE / "build-geo.py")
+geo = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(geo)
+
+
+def normalize_list(config: dict, key: str, *, geoip: bool = False) -> set[str]:
+    values = config.get(key, [])
+    if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
+        raise ValueError(f"honk config {key} must be an array of non-empty category names")
+    return {geo.output_category_code(v.strip(), geoip=geoip) for v in values}
+
+
+def merge_geosite(base_path: Path, native_path: Path, categories: set[str]) -> dict:
+    base = geo.read_geosite(base_path)
+    native = geo.read_geosite(native_path)
+    missing = categories - {geo.output_category_code(code) for code in native}
+    if missing:
+        raise ValueError(f"Native geosite categories not found: {', '.join(sorted(missing))}")
+
+    selected = {
+        geo.output_category_code(code): entries
+        for code, entries in native.items()
+        if geo.output_category_code(code) in categories
+    }
+    combined: dict[str, list[tuple]] = {
+        geo.output_category_code(code): list(entries)
+        for code, entries in base.items()
+    }
+    for code, entries in selected.items():
+        combined.setdefault(code, []).extend(entries)
+
+    output = {}
+    for code, entries in combined.items():
+        attrs_by_entry: dict[tuple[int, str], set[bytes]] = {}
+        raw = []
+        for entry in entries:
+            kind, value, attrs = entry
+            key = (kind, value)
+            attrs_by_entry.setdefault(key, set()).update(attrs or [])
+            raw.append(key)
+        cleaned, _ = geo.dedup_domains(raw)
+        output[code] = [
+            (kind, value, sorted(attrs_by_entry.get((kind, value), set())))
+            for kind, value in cleaned
+        ]
+    geo.write_geosite(base_path, dict(sorted(output.items())))
+    return {"selected_categories": len(selected), "categories": len(output)}
+
+
+def merge_geoip(base_path: Path, native_path: Path, categories: set[str]) -> dict:
+    base = geo.read_geoip(base_path)
+    native = geo.read_geoip(native_path)
+    normalized_native = {
+        geo.output_category_code(code, geoip=True): entries
+        for code, entries in native.items()
+    }
+    missing = categories - set(normalized_native)
+    if missing:
+        raise ValueError(f"Native geoip categories not found: {', '.join(sorted(missing))}")
+
+    output = {
+        geo.output_category_code(code, geoip=True): list(entries)
+        for code, entries in base.items()
+    }
+    for code in categories:
+        output.setdefault(code, []).extend(normalized_native[code])
+
+    for code, entries in output.items():
+        networks = [
+            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+            for raw, prefix in entries
+        ]
+        collapsed = ipaddress.collapse_addresses(
+            [net for net in networks if net.version == 4]
+        )
+        collapsed6 = ipaddress.collapse_addresses(
+            [net for net in networks if net.version == 6]
+        )
+        output[code] = [
+            (net.network_address.packed, net.prefixlen)
+            for net in list(collapsed) + list(collapsed6)
+        ]
+    geo.write_geoip(base_path, dict(sorted(output.items())))
+    return {"selected_categories": len(categories), "categories": len(output)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native-dist", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
+    args = parser.parse_args()
+    config = json.loads(args.config.read_text(encoding="utf-8"))
+    site_categories = normalize_list(config, "native_geosite_categories")
+    ip_categories = normalize_list(config, "native_geoip_categories", geoip=True)
+    if not site_categories and not ip_categories:
+        raise ValueError("Hybrid mode requires at least one native geosite or geoip category")
+    site_stats = merge_geosite(
+        args.out_dir / "geosite.dat", args.native_dist / "geosite.dat", site_categories
+    )
+    ip_stats = merge_geoip(
+        args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories
+    )
+    summary = [
+        "source_mode: hybrid (sing-box base + selected native categories)",
+        f"native geosite categories: {', '.join(sorted(site_categories)) or 'none'}",
+        f"native geoip categories: {', '.join(sorted(ip_categories)) or 'none'}",
+        f"geosite.dat: {site_stats['categories']} categories ({site_stats['selected_categories']} native categories merged)",
+        f"geoip.dat: {ip_stats['categories']} categories ({ip_stats['selected_categories']} native categories merged)",
+    ]
+    build_file = args.out_dir / "BUILD.txt"
+    previous = build_file.read_text(encoding="utf-8").rstrip() if build_file.exists() else ""
+    build_file.write_text(previous + "\n\n" + "\n".join(summary) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
