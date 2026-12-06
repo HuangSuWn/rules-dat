@@ -4,12 +4,12 @@
   "_exclude_note": "排除分类；支持 sing-box / hybrid 模式",
   "exclude_categories": [
     "fakeip-filter",
-    "ai",
     "pixiv"
   ],
   "_geosite_note": "补充 native 分类；仅 hybrid 模式",
   "native_geosite_categories": [
     "cn",
+    "ai",
     "github",
     "google",
     "youtube",
@@ -17,6 +17,7 @@
   ],
   "native_geoip_categories": [
     "cn",
+    "ai",
     "google",
     "youtube",
     "telegram"
@@ -27,6 +28,7 @@
     "lan": "private",
     "surfing-direct": "cn",
     "cn-mirror": "cn",
+    "openai": "ai",
     "asianmedia": "global",
     "media-other": "global",
     "dev-other": "global",
