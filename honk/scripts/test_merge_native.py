@@ -164,7 +164,7 @@ class NativeMergeTests(unittest.TestCase):
                 (builder.geo.T_FULL, "api.google.com", []),
                 (builder.geo.T_DOMAIN, "cn.example", []),
             ],
-            "google": [(builder.geo.T_FULL, "google.com", [])],
+            "google": [(builder.geo.T_FULL, "api.google.com", [])],
             "youtube": [(builder.geo.T_DOMAIN, "youtube.com", [])],
         }
         removed = builder.protect_cn_geosite(mapping)

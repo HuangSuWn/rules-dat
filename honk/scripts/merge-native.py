@@ -112,7 +112,6 @@ def protect_cn_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> tuple[int, 
     protected_v6 = list(ipaddress.collapse_addresses(n for n in protected if n.version == 6))
     cn_v4 = list(ipaddress.collapse_addresses(n for n in cn_networks if n.version == 4))
     cn_v6 = list(ipaddress.collapse_addresses(n for n in cn_networks if n.version == 6))
-    before = len(cn_v4) + len(cn_v6)
     cn_v4, hits4 = geo.subtract_networks(cn_v4, protected_v4)
     cn_v6, hits6 = geo.subtract_networks(cn_v6, protected_v6)
     mapping["cn"] = [(net.network_address.packed, net.prefixlen) for net in cn_v4 + cn_v6]
@@ -126,7 +125,7 @@ def protect_cn_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> tuple[int, 
     ]
     if conflicts:
         raise ValueError(f"Protected overseas GeoIP overlap remains in CN: {conflicts[:5]}")
-    return before - len(cn_v4) - len(cn_v6), hits4 + hits6
+    return hits4 + hits6, hits4 + hits6
 
 
 def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rename_map: dict[str, str] | None = None) -> dict:
@@ -208,7 +207,7 @@ def merge_geoip(
     protected_removed, protected_hits = protect_cn_geoip(output)
     geo.write_geoip(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
-    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_networks_removed": protected_removed, "protected_cn_networks_touched": protected_hits}
+    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_networks_adjusted": protected_removed, "protected_cn_networks_touched": protected_hits}
 
 
 def main() -> None:
