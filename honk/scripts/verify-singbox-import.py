@@ -15,4 +15,15 @@ sites = geo.read_geosite(dist / "geosite.dat")
 ips = geo.read_geoip(dist / "geoip.dat")
 assert sites and all(entries for entries in sites.values()), "empty geosite category"
 assert ips and all(entries for entries in ips.values()), "empty geoip category"
-print(f"VERIFY PASSED: geosite={len(sites)} categories; geoip={len(ips)} categories")
+
+for code in sites:
+    assert code == code.lower(), f"geosite category is not lowercase: {code}"
+    assert not code.startswith("merged-"), f"unstripped geosite category: {code}"
+for code in ips:
+    assert code == code.lower(), f"geoip category is not lowercase: {code}"
+    assert not code.startswith("merged-"), f"unstripped geoip category: {code}"
+    assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
+
+assert sites.get("cn"), "missing geosite:cn"
+assert ips.get("cn"), "missing geoip:cn"
+print(f"VERIFY PASSED: geosite={len(sites)} categories; geoip={len(ips)} categories; lowercase names and prefixes/suffixes OK")
