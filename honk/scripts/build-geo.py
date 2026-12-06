@@ -585,7 +585,7 @@ def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
                     f"{path}:{line_no}: expected suffix:domain.example"
                 )
             domain = value.strip().lower().lstrip("+.").rstrip(".")
-            if not domain or "." not in domain or not DOMAIN_VALID_RE.fullmatch(domain):
+            if not domain or not DOMAIN_VALID_RE.fullmatch(domain):
                 raise ValueError(f"{path}:{line_no}: invalid domain suffix: {value!r}")
             entries.append((T_DOMAIN, domain))
 

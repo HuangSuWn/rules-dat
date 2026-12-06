@@ -74,6 +74,20 @@ class CustomGeoIPLoadingTests(unittest.TestCase):
                 {"100.64.0.0/10", "224.0.0.0/4", "255.255.255.255/32"},
             )
 
+    def test_loads_single_label_private_suffixes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "private.txt").write_text(
+                "suffix:lan\\nsuffix:localdomain\\nsuffix:localhost\\n",
+                encoding="utf-8",
+            )
+
+            loaded = geo.load_custom_geosite(root)
+            self.assertEqual(
+                [value for kind, value in loaded["private"]],
+                ["lan", "localdomain", "localhost"],
+            )
+
     def test_invalid_custom_cidr_fails_with_source_line(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
