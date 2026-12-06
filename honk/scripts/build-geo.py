@@ -1160,7 +1160,6 @@ def main() -> None:
             *ip_report,
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
-        append_category_inventory(args.build_txt, args.out_geosite, args.out_geoip)
 
 
 if __name__ == "__main__":
