@@ -59,6 +59,15 @@ EXTRA_NON_PUBLIC_V4 = [
 # ── Protobuf 读写 ────────────────────────────────────────────────────────
 
 
+def output_category_code(code: str, *, geoip: bool = False) -> str:
+    """Remove internal merge labels from final Honk category codes."""
+    if code.lower().startswith("merged-"):
+        code = code[len("merged-"):]
+    if geoip and code.lower().endswith("-ip"):
+        code = code[:-3]
+    return code.upper()
+
+
 def read_geosite(path: Path) -> dict[str, list[tuple[int, str, list[bytes]]]]:
     data = path.read_bytes()
     out: dict[str, list[tuple[int, str, list[bytes]]]] = {}
@@ -1059,12 +1068,31 @@ def main() -> None:
     out_sites = dict(mcx_sites)
     for code, entries in merged_sites.items():
         if entries:
-            out_sites[code] = [(t, v, []) for t, v in entries]
+            target = output_category_code(code)
+            combined = out_sites.get(target, []) + [(t, v, []) for t, v in entries]
+            # Renamed merged buckets may share a code with an upstream category.
+            # Merge exact entries and retain all attributes instead of overwriting.
+            unique = {}
+            for kind, value, attrs in combined:
+                unique.setdefault((kind, value), set()).update(attrs)
+            out_sites[target] = [
+                (kind, value, sorted(attrs))
+                for (kind, value), attrs in sorted(unique.items())
+            ]
 
     out_ips = dict(mcx_ips)
     for code, entries in merged_ips.items():
         if entries:
-            out_ips[code] = entries
+            target = output_category_code(code, geoip=True)
+            combined = out_ips.get(target, []) + entries
+            networks = collapse_networks(
+                ipaddress.ip_network((ipaddress.ip_address(ip), prefix), strict=False)
+                for ip, prefix in combined
+            )
+            out_ips[target] = [
+                (network.network_address.packed, network.prefixlen)
+                for network in networks
+            ]
 
     args.out_geosite.parent.mkdir(parents=True, exist_ok=True)
     args.out_geoip.parent.mkdir(parents=True, exist_ok=True)
