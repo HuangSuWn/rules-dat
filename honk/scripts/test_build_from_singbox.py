@@ -14,9 +14,9 @@ spec.loader.exec_module(builder)
 
 class SingBoxImportTests(unittest.TestCase):
     def test_final_category_names_are_normalized(self):
-        self.assertEqual(builder.geo.output_category_code("merged-bilibili"), "BILIBILI")
-        self.assertEqual(builder.geo.output_category_code("merged-telegram-ip", geoip=True), "TELEGRAM")
-        self.assertEqual(builder.geo.output_category_code("CN", geoip=True), "CN")
+        self.assertEqual(builder.geo.output_category_code("merged-bilibili"), "bilibili")
+        self.assertEqual(builder.geo.output_category_code("merged-telegram-ip", geoip=True), "telegram")
+        self.assertEqual(builder.geo.output_category_code("cn", geoip=True), "cn")
 
     def test_geosite_categories_and_domain_types_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -46,13 +46,13 @@ class SingBoxImportTests(unittest.TestCase):
             stats = builder.convert_geosite(root, output)
             parsed = builder.geo.read_geosite(output)
             self.assertEqual(stats["files"], 4)
-            self.assertIn("CN", parsed)
-            self.assertNotIn("GEOSITE-CN", parsed)
-            self.assertIn("TEST", parsed)
-            self.assertIn("BILIBILI", parsed)
-            self.assertNotIn("MERGED-BILIBILI", parsed)
+            self.assertIn("cn", parsed)
+            self.assertNotIn("geosite-cn", parsed)
+            self.assertIn("test", parsed)
+            self.assertIn("bilibili", parsed)
+            self.assertNotIn("merged-bilibili", parsed)
             self.assertEqual(
-                {kind for kind, _, _ in parsed["AI"]},
+                {kind for kind, _, _ in parsed["ai"]},
                 {builder.geo.T_FULL, builder.geo.T_DOMAIN, builder.geo.T_KEYWORD, builder.geo.T_REGEX},
             )
 
@@ -79,13 +79,13 @@ class SingBoxImportTests(unittest.TestCase):
             stats = builder.convert_geoip(root, output)
             parsed = builder.geo.read_geoip(output)
             self.assertEqual(stats["files"], 4)
-            self.assertIn("CN", parsed)
-            self.assertNotIn("GEOIP-CN", parsed)
-            self.assertIn("TEST", parsed)
-            self.assertIn("TELEGRAM", parsed)
-            self.assertNotIn("MERGED-TELEGRAM-IP", parsed)
-            self.assertEqual(len(parsed["CN"]), 3)
-            self.assertEqual({prefix for _, prefix in parsed["CN"]}, {24, 32})
+            self.assertIn("cn", parsed)
+            self.assertNotIn("geoip-cn", parsed)
+            self.assertIn("test", parsed)
+            self.assertIn("telegram", parsed)
+            self.assertNotIn("merged-telegram-ip", parsed)
+            self.assertEqual(len(parsed["cn"]), 3)
+            self.assertEqual({prefix for _, prefix in parsed["cn"]}, {24, 32})
 
     def test_missing_geosite_input_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
