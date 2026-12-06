@@ -1,8 +1,13 @@
 {
   "_mode_descriptions": {
     "native": "默认模式：使用 Honk 自带的上游数据源，执行原有融合、分类、冲突扣减和去重流程，独立生成 geosite.dat 与 geoip.dat，并统一使用小写分类名称（移除 merged- 前缀，geoip 分类移除 -ip 后缀）。",
-    "sing-box": "联动模式：使用同一次工作流构建的 sing-box JSON 规则集生成 Honk geosite.dat 与 geoip.dat；不下载 Honk 原有上游源。geosite 类规则写入 geosite.dat，geoip 类规则写入 geoip.dat，保留规则类型并统一分类名称（移除 merged- 前缀，geoip 分类移除 -ip 后缀）。exclude_categories 排除名单仅在 sing-box 输入转换阶段生效。",
+    "sing-box": "联动模式：使用同一次工作流构建的 sing-box JSON 规则集生成 Honk geosite.dat 与 geoip.dat；不下载 Honk 原有上游源。geosite 类规则写入 geosite.dat，geoip 类规则写入 geoip.dat，保留规则类型并统一分类名称（移除 merged- 前缀，geoip 分类移除 -ip 后缀）。仅此模式和 hybrid 模式使用 exclude_categories 排除名单。",
     "hybrid": "混合模式：以 sing-box 转换生成的 geosite.dat 与 geoip.dat 为基础，再按 native_geosite_categories / native_geoip_categories 名单，从 native 模式构建结果中选择分类合并并去重。未列入名单的 native 分类不会加入。"
+  },
+  "_category_list_descriptions": {
+    "exclude_categories": "适用模式：sing-box、hybrid。排除 sing-box 输入转换时的分类，命中的分类不会写入最终 geosite.dat / geoip.dat。填写小写分类名，不带 geosite- / geoip- 文件名前缀；native 模式忽略此名单。",
+    "native_geosite_categories": "适用模式：仅 hybrid。指定从 native 模式生成的 geosite.dat 中补充到 sing-box 基础 geosite.dat 的分类名单。只补充列出的分类；空数组表示不补充任何 native Geosite 分类。",
+    "native_geoip_categories": "适用模式：仅 hybrid。指定从 native 模式生成的 geoip.dat 中补充到 sing-box 基础 geoip.dat 的分类名单。只补充列出的分类；空数组表示不补充任何 native GeoIP 分类。"
   },
   "source_mode": "native",
   "exclude_categories": [
