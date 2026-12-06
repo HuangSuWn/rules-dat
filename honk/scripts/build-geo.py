@@ -635,8 +635,9 @@ def main() -> None:
         merged_sites[code] = deduped
         if cidrs:
             bm7_bucket_ips[code] = cidrs
+        display_code = output_category_code(code)
         line = (
-            f"  {code:22s}: raw={st['raw']:6d} -> exact={st['exact']:6d} "
+            f"  {display_code:22s}: raw={st['raw']:6d} -> exact={st['exact']:6d} "
             f"(excl={st['excluded']:5d}, subsumed={st['subsumed']:5d}) -> final={st['final']:6d}"
         )
         print(line)
@@ -999,8 +1000,9 @@ def main() -> None:
     ) -> tuple[list[ipaddress.IPv4Network], list[ipaddress.IPv6Network]]:
         packed, c4, c6, st = collapse_cidrs(raw_cidrs, public_only, excl_v4, excl_v6)
         merged_ips[code] = packed
+        display_code = output_category_code(code, geoip=True)
         line = (
-            f"  {code:22s}: v4 {st['raw_v4']:5d}->{st['col_v4']:5d}, "
+            f"  {display_code:22s}: v4 {st['raw_v4']:5d}->{st['col_v4']:5d}, "
             f"v6 {st['raw_v6']:5d}->{st['col_v6']:5d} (drop={st['dropped']}, excl={st['excluded']})"
         )
         print(line)
