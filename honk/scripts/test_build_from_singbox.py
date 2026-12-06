@@ -11,7 +11,7 @@ builder = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(builder)
 
-VERIFY_SCRIPT = Path(__file__).with_name("verify-honk-v1.0.13.py")
+VERIFY_SCRIPT = Path(__file__).with_name("verify-honk.py")
 verify_spec = importlib.util.spec_from_file_location("verify_honk", VERIFY_SCRIPT)
 verifier = importlib.util.module_from_spec(verify_spec)
 assert verify_spec and verify_spec.loader
@@ -24,15 +24,10 @@ class SingBoxImportTests(unittest.TestCase):
         self.assertEqual(builder.geo.output_category_code("merged-telegram-ip", geoip=True), "telegram")
         self.assertEqual(builder.geo.output_category_code("cn", geoip=True), "cn")
 
-    def test_verifier_respects_configured_category_exclusions(self):
-        self.assertEqual(
-            verifier.required_geosite_categories({"PIXIV", "AI"}),
-            ("CN", "GITHUB"),
-        )
-        self.assertEqual(
-            verifier.required_geosite_categories(set()),
-            ("CN", "GITHUB", "PIXIV"),
-        )
+    def test_verifier_requires_cn_but_not_optional_categories(self):
+        verifier.require_category([("CN", 1)], "CN", "geosite.dat")
+        with self.assertRaises(RuntimeError):
+            verifier.require_category([("GITHUB", 1)], "CN", "geosite.dat")
 
     def test_geosite_categories_and_domain_types_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
