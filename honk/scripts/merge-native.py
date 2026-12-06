@@ -120,7 +120,17 @@ def main() -> None:
 
     site_rename = normalize_rename_map(config, "native_geosite_rename")
     ip_rename = normalize_rename_map(config, "native_geoip_rename", geoip=True)
-    site_categories = normalize_list(config, "native_geosite_categories") | set(site_rename)
+    custom_dir = HERE.parent / "custom"
+    custom_categories = {
+        path.stem.strip().lower()
+        for path in custom_dir.glob("*.txt")
+        if path.is_file()
+    } if custom_dir.is_dir() else set()
+    site_categories = (
+        normalize_list(config, "native_geosite_categories")
+        | set(site_rename)
+        | custom_categories
+    )
     ip_categories = normalize_list(config, "native_geoip_categories", geoip=True) | set(ip_rename)
     if not site_categories and not ip_categories:
         raise ValueError("Hybrid mode requires at least one native category or rename mapping")
