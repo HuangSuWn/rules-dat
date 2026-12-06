@@ -52,12 +52,17 @@ def read_rule_files(directory: Path, prefixes: tuple[str, ...]) -> list[tuple[st
     return result
 
 
-def convert_geosite(directory: Path, output: Path) -> dict:
+def convert_geosite(directory: Path, output: Path, exclude_categories: set[str] | None = None) -> dict:
     raw_by_code: dict[str, list[tuple[int, str]]] = defaultdict(list)
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
-    stats = {"files": 0, "entries": 0}
+    stats = {"files": 0, "entries": 0, "excluded_files": 0}
+    excluded = exclude_categories or set()
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
         code = geo.output_category_code(code)
+        stats["files"] += 1
+        if code in excluded:
+            stats["excluded_files"] += 1
+            continue
         entries: list[tuple[int, str]] = []
         for rule in data["rules"]:
             if not isinstance(rule, dict):
@@ -74,7 +79,6 @@ def convert_geosite(directory: Path, output: Path) -> dict:
                     entries.append((geo.T_REGEX, cleaned))
         if entries:
             raw_by_code[code].extend(entries)
-        stats["files"] += 1
     for code, entries in raw_by_code.items():
         cleaned, _ = geo.dedup_domains(entries)
         if not cleaned:
@@ -90,12 +94,17 @@ def convert_geosite(directory: Path, output: Path) -> dict:
     return stats
 
 
-def convert_geoip(directory: Path, output: Path) -> dict:
+def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | None = None) -> dict:
     raw_by_code: dict[str, list[ipaddress.IPv4Network | ipaddress.IPv6Network]] = defaultdict(list)
     merged: dict[str, list[tuple[bytes, int]]] = {}
-    stats = {"files": 0, "entries": 0}
+    stats = {"files": 0, "entries": 0, "excluded_files": 0}
+    excluded = exclude_categories or set()
     for code, data in read_rule_files(directory, ("geositeip-", "geoip-")):
         code = geo.output_category_code(code, geoip=True)
+        stats["files"] += 1
+        if code in excluded:
+            stats["excluded_files"] += 1
+            continue
         networks = []
         for rule in data["rules"]:
             if not isinstance(rule, dict):
@@ -109,7 +118,6 @@ def convert_geoip(directory: Path, output: Path) -> dict:
                 networks.append(ipaddress.ip_network(str(value), strict=False))
         if networks:
             raw_by_code[code].extend(networks)
-        stats["files"] += 1
     for code, networks in raw_by_code.items():
         if not networks:
             continue
@@ -139,16 +147,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--singbox-dist", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
     args = parser.parse_args()
+    config = json.loads(args.config.read_text(encoding="utf-8"))
+    configured_excludes = config.get("exclude_categories", [])
+    if not isinstance(configured_excludes, list) or any(not isinstance(item, str) or not item.strip() for item in configured_excludes):
+        raise ValueError("honk config exclude_categories must be an array of non-empty category names")
+    excluded_categories = {geo.output_category_code(item.strip()) for item in configured_excludes}
     geosite = args.out_dir / "geosite.dat"
     geoip = args.out_dir / "geoip.dat"
-    site_stats = convert_geosite(args.singbox_dist, geosite)
-    ip_stats = convert_geoip(args.singbox_dist, geoip)
+    site_stats = convert_geosite(args.singbox_dist, geosite, excluded_categories)
+    ip_stats = convert_geoip(args.singbox_dist, geoip, excluded_categories)
     summary = [
         "source_mode: sing-box",
         f"sing-box source: {args.singbox_dist}",
-        f"geosite.dat: {site_stats['files']} files, {site_stats['entries']} entries, sha256={sha256(geosite)}",
-        f"geoip.dat: {ip_stats['files']} files, {ip_stats['entries']} entries, sha256={sha256(geoip)}",
+        f"excluded categories: {', '.join(sorted(excluded_categories)) if excluded_categories else 'none'}",
+        f"geosite.dat: {site_stats['files']} files ({site_stats['excluded_files']} excluded), {site_stats['entries']} entries, sha256={sha256(geosite)}",
+        f"geoip.dat: {ip_stats['files']} files ({ip_stats['excluded_files']} excluded), {ip_stats['entries']} entries, sha256={sha256(geoip)}",
     ]
     (args.out_dir / "BUILD.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
     print("\n".join(summary))
