@@ -322,7 +322,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
-            -p honk-tool --no-default-features --jobs 2
+            -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
 
       - name: Parse and verify both generated dat files
         env:
