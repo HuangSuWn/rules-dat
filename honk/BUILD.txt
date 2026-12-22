@@ -1,8 +1,8 @@
 source_mode: sing-box
 sing-box source: singbox/dist
 excluded categories: ai, fakeip-filter, pixiv
-geosite.dat: 10 files (3 excluded), 141188 entries, sha256=63583f2e4a953a5b4fca561cb31df5a0f0f30b49a7b12de91cb14da2ea75d458
-geoip.dat: 4 files (0 excluded), 25362 entries, sha256=271bfa7454d6b22a243420047a9d02dc945bdad089357828138a584199450b6e
+geosite.dat: 10 files (3 excluded), 141189 entries, sha256=a26057fa2936fbc89f48612870c272091898b69dd61c8e6c10b8fef80ce0f489
+geoip.dat: 4 files (0 excluded), 25373 entries, sha256=7dd7197ff2b121e7b00a46c06e4ad8bde5afd9c4ef88e636ae8f64a22ffc0175
 
 source_mode: hybrid (sing-box base + selected native categories)
 native geosite categories: bilibili, chinamedia, cn, cn-mirror, douyin, github, google, lan, openai, overseas, private, surfing-direct, telegram, video, youtube
