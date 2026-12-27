@@ -1,7 +1,7 @@
 source_mode: sing-box
 sing-box source: singbox/dist
 excluded categories: ai, fakeip-filter, pixiv
-geosite.dat: 10 files (3 excluded), 136699 entries, sha256=0a9d43fa48268b3dc430d13d64c79d85575054e99481326fe66f6a147ef24dd6
+geosite.dat: 10 files (3 excluded), 136733 entries, sha256=ac786baab74f687e3eaea7d8118d073c7c19f933287d9d99a4a9945272fb5282
 geoip.dat: 4 files (0 excluded), 25431 entries, sha256=6f0279954ac25783a69a6d437aed78892079c74998ad5ed431c87711b25677ea
 
 source_mode: hybrid (sing-box base + selected native categories)
@@ -12,7 +12,7 @@ geosite renamed categories: 7
 geoip renamed categories: 1
 geosite.dat: 9 categories (15 native categories merged)
 geoip.dat: 6 categories (6 native categories merged)
-post-merge CN protection: geosite removed 120 entries; geoip adjusted 7 CN input networks
+post-merge CN protection: geosite removed 118 entries; geoip adjusted 7 CN input networks
 
 [Final Category Inventory]
 geosite.dat (9):
