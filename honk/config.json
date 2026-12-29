@@ -18,7 +18,6 @@
   ],
   "native_geoip_categories": [
     "cn",
-    "overseas",
     "openai",
     "google",
     "youtube",
@@ -35,7 +34,6 @@
     "bilibili": "video"
   },
   "native_geoip_rename": {
-    "lan": "private",
-    "overseas": "proxy"
+    "lan": "private"
   }
 }
