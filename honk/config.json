@@ -5,7 +5,8 @@
   "exclude_categories": [
     "fakeip-filter",
     "ai",
-    "pixiv"
+    "pixiv",
+    "youtube"
   ],
   "_geosite_note": "补充 native 分类；仅 hybrid 模式",
   "native_geosite_categories": [
@@ -13,14 +14,12 @@
     "openai",
     "github",
     "google",
-    "youtube",
     "telegram"
   ],
   "native_geoip_categories": [
     "cn",
     "openai",
     "google",
-    "youtube",
     "telegram"
   ],
   "_rename_note": "改名并补入 native 分类；仅 hybrid",
