@@ -91,6 +91,8 @@ def protect_cn_geosite(mapping: dict[str, list[tuple]]) -> int:
             protected_ancestors.add(".".join(labels[index:]))
 
     def overlaps(kind: int, value: str) -> bool:
+        if kind not in (geo.T_DOMAIN, geo.T_FULL):
+            return False
         if value in exact_values:
             return True
 
