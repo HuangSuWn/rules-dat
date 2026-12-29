@@ -348,11 +348,22 @@ jobs:
           restore-keys: |
             honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-
 
-      - name: Build Honk GeoData parser
+      - name: Build or reuse cached Honk GeoData parser
         run: |
           set -Eeuo pipefail
-          cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
-            -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
+          HONK_TOOL=/tmp/honk-android/src/target/debug/honk-tool
+
+          # The cache key includes the exact stable Honk release version.
+          # Reuse the already-built executable on cache hits instead of invoking
+          # Cargo again (which would rebuild workspace crates after a fresh checkout).
+          if [ -x "$HONK_TOOL" ]; then
+            echo "Using cached Honk parser binary for ${{ steps.honk-version.outputs.version }}"
+            "$HONK_TOOL" --help >/dev/null
+          else
+            echo "No cached Honk parser binary; compiling this Honk release once."
+            cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
+              -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
+          fi
 
       - name: Parse and verify both generated dat files
         env:
