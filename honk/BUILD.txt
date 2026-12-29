@@ -1,4 +1,4 @@
-built_at: 2026-12-29T23:09:41+08:00
+built_at: 2026-12-30T00:45:13+08:00
 source_mode: sing-box
 sing-box source: singbox/dist
 excluded categories: ai, fakeip-filter, pixiv
@@ -7,12 +7,12 @@ geoip.dat: 4 files (0 excluded), 25451 entries, sha256=db25c19dd411b1e4f860f8235
 
 source_mode: hybrid (sing-box base + selected native categories)
 native geosite categories: bilibili, chinamedia, cn, cn-mirror, douyin, github, google, lan, openai, overseas, private, surfing-direct, telegram, video, youtube
-native geoip categories: cn, google, lan, openai, telegram, youtube
+native geoip categories: cn, google, lan, openai, overseas, telegram, youtube
 custom geoip categories: private
 geosite renamed categories: 7
-geoip renamed categories: 1
+geoip renamed categories: 2
 geosite.dat: 9 categories (15 native categories merged)
-geoip.dat: 6 categories (6 native categories merged)
+geoip.dat: 7 categories (7 native categories merged)
 post-merge CN protection: geosite removed 118 entries; geoip adjusted 7 CN input networks
 
 [Final Category Inventory]
@@ -27,10 +27,11 @@ geosite.dat (9):
   - video
   - youtube
 
-geoip.dat (6):
+geoip.dat (7):
   - cn
   - google
   - openai
   - private
+  - proxy
   - telegram
   - youtube
