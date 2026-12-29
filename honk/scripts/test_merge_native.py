@@ -163,6 +163,7 @@ class NativeMergeTests(unittest.TestCase):
                 (builder.geo.T_DOMAIN, "google.com", []),
                 (builder.geo.T_FULL, "api.google.com", []),
                 (builder.geo.T_DOMAIN, "cn.example", []),
+                (builder.geo.T_KEYWORD, "google.com", []),
             ],
             "google": [(builder.geo.T_FULL, "api.google.com", [])],
             "youtube": [(builder.geo.T_DOMAIN, "youtube.com", [])],
@@ -171,7 +172,10 @@ class NativeMergeTests(unittest.TestCase):
         self.assertEqual(removed, 2)
         self.assertEqual(
             {(kind, value) for kind, value, *_ in mapping["cn"]},
-            {(builder.geo.T_DOMAIN, "cn.example")},
+            {
+                (builder.geo.T_DOMAIN, "cn.example"),
+                (builder.geo.T_KEYWORD, "google.com"),
+            },
         )
 
     def test_post_merge_geoip_subtracts_overseas_networks_from_cn(self):
