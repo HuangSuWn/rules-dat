@@ -548,6 +548,14 @@ jobs:
             cp honk/dist/geosite.dat honk/dist/geosite.dat.sha256sum \
                honk/dist/geoip.dat honk/dist/geoip.dat.sha256sum \
                honk/dist/BUILD.txt /tmp/release-worktree/honk/
+
+            # Record the latest successfully validated Honk build independently
+            # from the last content change time of the .dat files.
+            BUILD_FILE=/tmp/release-worktree/honk/BUILD.txt
+            BUILD_TIME="$(TZ=Asia/Shanghai date --iso-8601=seconds)"
+            sed -i -e '/^built_at:/d' -e '/^built:/d' "$BUILD_FILE"
+            sed -i "1i built_at: $BUILD_TIME" "$BUILD_FILE"
+            echo "Honk build metadata: built_at=$BUILD_TIME"
           fi
 
           git -C /tmp/release-worktree add -A sing-box
