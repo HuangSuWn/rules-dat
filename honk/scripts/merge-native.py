@@ -182,16 +182,18 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
     rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
     native = geo.read_geosite(native_path)
-    normalized_native = {
-        geo.output_category_code(code): entries for code, entries in native.items()
-    }
+    normalized_native: dict[str, list[tuple]] = {}
+    for code, entries in native.items():
+        target = geo.output_category_code(code)
+        normalized_native.setdefault(target, []).extend(entries)
     missing = categories - set(normalized_native)
     if missing:
         raise ValueError(f"Native geosite categories not found: {', '.join(sorted(missing))}")
 
-    combined: dict[str, list[tuple]] = {
-        geo.output_category_code(code): list(entries) for code, entries in base.items()
-    }
+    combined: dict[str, list[tuple]] = {}
+    for code, entries in base.items():
+        target = geo.output_category_code(code)
+        combined.setdefault(target, []).extend(entries)
     for source in categories:
         target = rename_map.get(source, source)
         combined.setdefault(target, []).extend(normalized_native[source])
