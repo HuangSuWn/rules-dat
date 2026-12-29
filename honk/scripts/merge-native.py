@@ -69,28 +69,56 @@ def _domain_rules_overlap(left: tuple[int, str], right: tuple[int, str]) -> bool
 
 
 def protect_cn_geosite(mapping: dict[str, list[tuple]]) -> int:
-    """Remove CN rules overlapping protected overseas domains, including cross-type matches."""
+    """Remove CN rules overlapping protected overseas domains in near-linear time."""
     protected = [
         (kind, value)
         for code in PROTECTED_GEOSITE_CATEGORIES
         for kind, value, *_ in mapping.get(code, [])
+        if kind in (geo.T_DOMAIN, geo.T_FULL)
     ]
     protected.extend((geo.T_DOMAIN, value) for value in PROTECTED_EXTRA_DOMAINS)
+    if not protected:
+        return 0
+
+    # Index exact protected values and suffix rules once. The previous implementation
+    # scanned every protected domain for every CN entry (O(CN * overseas)).
+    exact_values = {value for _, value in protected}
+    protected_suffixes = {value for kind, value in protected if kind == geo.T_DOMAIN}
+    protected_ancestors = set()
+    for _, value in protected:
+        labels = value.split(".")
+        for index in range(len(labels)):
+            protected_ancestors.add(".".join(labels[index:]))
+
+    def overlaps(kind: int, value: str) -> bool:
+        if value in exact_values:
+            return True
+
+        # A protected suffix covers this CN entry or one of its parent domains.
+        parent = value
+        while "." in parent:
+            parent = parent.split(".", 1)[1]
+            if parent in protected_suffixes:
+                return True
+
+        # A CN suffix also overlaps protected full/suffix entries below it.
+        return kind == geo.T_DOMAIN and value in protected_ancestors
+
     kept = []
     removed = 0
     for entry in mapping.get("cn", []):
         kind, value, *rest = entry
-        if any(_domain_rules_overlap((kind, value), rule) for rule in protected):
+        if overlaps(kind, value):
             removed += 1
         else:
             kept.append(entry)
     mapping["cn"] = kept
+
+    # Retain the fail-closed postcondition check, using the same indexed lookup.
     conflicts = [
-        (kind, value, p_kind, p_value)
-        for kind, value, *_ in mapping.get("cn", [])
-        if kind in (geo.T_DOMAIN, geo.T_FULL)
-        for p_kind, p_value in protected
-        if _domain_rules_overlap((kind, value), (p_kind, p_value))
+        (kind, value)
+        for kind, value, *_ in kept
+        if kind in (geo.T_DOMAIN, geo.T_FULL) and overlaps(kind, value)
     ]
     if conflicts:
         raise ValueError(f"Protected overseas geosite overlap remains in CN: {conflicts[:5]}")
@@ -119,12 +147,32 @@ def protect_cn_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> tuple[int, 
         ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
         for raw, prefix in mapping.get("cn", [])
     ]
-    conflicts = [
-        (cn, overseas) for cn in remaining for overseas in protected
-        if cn.version == overseas.version and cn.overlaps(overseas)
-    ]
-    if conflicts:
-        raise ValueError(f"Protected overseas GeoIP overlap remains in CN: {conflicts[:5]}")
+
+    # Both sides are collapsed CIDR sets. Verify overlap with a sorted interval
+    # sweep instead of materializing an O(CN * overseas) Cartesian product.
+    def first_overlap(left: list, right: list):
+        for version in (4, 6):
+            right_nets = sorted(
+                (net for net in right if net.version == version),
+                key=lambda net: int(net.network_address),
+            )
+            left_nets = sorted(
+                (net for net in left if net.version == version),
+                key=lambda net: int(net.network_address),
+            )
+            index = 0
+            for candidate in left_nets:
+                start = int(candidate.network_address)
+                end = int(candidate.broadcast_address)
+                while index < len(right_nets) and int(right_nets[index].broadcast_address) < start:
+                    index += 1
+                if index < len(right_nets) and int(right_nets[index].network_address) <= end:
+                    return candidate, right_nets[index]
+        return None
+
+    conflict = first_overlap(remaining, protected_v4 + protected_v6)
+    if conflict:
+        raise ValueError(f"Protected overseas GeoIP overlap remains in CN: {conflict}")
     return hits4 + hits6, hits4 + hits6
 
 
