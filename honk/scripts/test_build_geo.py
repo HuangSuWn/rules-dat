@@ -98,5 +98,49 @@ class CustomGeoIPLoadingTests(unittest.TestCase):
                 geo.load_custom_geoip(root)
 
 
+
+class DuplicateCategoryBlockTests(unittest.TestCase):
+    def test_read_geosite_merges_repeated_category_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geosite.dat"
+            geo.write_geosite(path, {
+                "cn": [(geo.T_DOMAIN, "first.example", [])],
+            })
+            first = path.read_bytes()
+            geo.write_geosite(path, {
+                "cn": [(geo.T_FULL, "api.second.example", [])],
+            })
+            second = path.read_bytes()
+            path.write_bytes(first + second)
+
+            result = geo.read_geosite(path)
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in result["cn"]},
+                {
+                    (geo.T_DOMAIN, "first.example"),
+                    (geo.T_FULL, "api.second.example"),
+                },
+            )
+
+    def test_read_geoip_merges_repeated_category_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geoip.dat"
+            geo.write_geoip(path, {
+                "cn": [(bytes([192, 0, 2, 0]), 24)],
+            })
+            first = path.read_bytes()
+            geo.write_geoip(path, {
+                "cn": [(bytes([198, 51, 100, 0]), 24)],
+            })
+            second = path.read_bytes()
+            path.write_bytes(first + second)
+
+            result = geo.read_geoip(path)
+            networks = {
+                str(ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False))
+                for raw, prefix in result["cn"]
+            }
+            self.assertEqual(networks, {"192.0.2.0/24", "198.51.100.0/24"})
+
 if __name__ == "__main__":
     unittest.main()
