@@ -120,7 +120,7 @@ def read_geosite(path: Path) -> dict[str, list[tuple[int, str, list[bytes]]]]:
                 if val is not None:
                     entries.append((t, val, attrs))
         if code:
-            out[code] = entries
+            out.setdefault(code, []).extend(entries)
     return out
 
 
@@ -159,7 +159,7 @@ def read_geoip(path: Path) -> dict[str, list[tuple[bytes, int]]]:
                 if ip is not None and pref is not None:
                     cidrs.append((ip, pref))
         if code:
-            out[code] = cidrs
+            out.setdefault(code, []).extend(cidrs)
     return out
 
 
