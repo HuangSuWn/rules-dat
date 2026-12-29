@@ -3,17 +3,17 @@
     "rules": [
         {
             "domain_suffix": [
-                "booth.pm",
+                "pixiv.org",
+                "pixiv.net",
+                "pximg.net",
+                "pixiv-recommend.net",
                 "ads-pixiv.net",
                 "pixiv.me",
-                "pixiv.co.jp",
-                "pixiv.net",
                 "pixivision.net",
-                "pximg.net",
-                "fanbox.cc",
-                "pixiv.org",
                 "pixiv.help",
-                "pixiv-recommend.net"
+                "fanbox.cc",
+                "booth.pm",
+                "pixiv.co.jp"
             ]
         }
     ]
