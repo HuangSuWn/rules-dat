@@ -227,7 +227,7 @@ jobs:
       - build-honk-geodata
     if: always() && needs.build-singbox.result == 'success' && (needs.prepare-honk-mode.outputs.mode == 'sing-box' || (needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.build-honk-geodata.result == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -317,15 +317,16 @@ jobs:
             /tmp/honk-android/src/target
           key: honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}
 
-      - name: Check cached Honk parser
+      - name: Check exact Honk parser cache
         id: honk-tool-check
         run: |
-          if [ -x /tmp/honk-android/src/target/debug/honk-tool ]; then
+          if [ "${{ steps.honk-tool-cache.outputs.cache-hit }}" = "true" ] \
+            && [ -x /tmp/honk-android/src/target/debug/honk-tool ]; then
             echo "needs-build=false" >> "$GITHUB_OUTPUT"
-            echo "Honk parser binary is available."
+            echo "Exact Honk parser cache hit; reusing validated binary."
           else
             echo "needs-build=true" >> "$GITHUB_OUTPUT"
-            echo "Honk parser binary must be compiled."
+            echo "Parser cache miss; building against the selected Honk source commit."
           fi
 
       - name: Install Rust toolchain
@@ -494,7 +495,7 @@ jobs:
       - verify-honk-dat
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CAN_PUBLISH: ${{ needs.test-shared-engine.result == 'success' && needs.prepare-honk-mode.result == 'success' && needs.build-singbox.result == 'success' && ((needs.prepare-honk-mode.outputs.mode == 'native' && needs.build-honk-geodata.result == 'success' && needs.verify-honk-dat.result == 'success') || (needs.prepare-honk-mode.outputs.mode == 'sing-box' && needs.build-honk-from-singbox.result == 'success') || (needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.build-honk-geodata.result == 'success' && needs.build-honk-from-singbox.result == 'success')) }}
     steps:
