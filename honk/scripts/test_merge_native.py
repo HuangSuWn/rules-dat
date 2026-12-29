@@ -205,5 +205,45 @@ class NativeMergeTests(unittest.TestCase):
         self.assertTrue(any(net.version == 6 for net in cn))
 
 
+
+    def test_geosite_merge_preserves_case_variant_category_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_site, native_site = root / "base-site.dat", root / "native-site.dat"
+
+            builder.geo.write_geosite(base_site, {
+                "proxy": [(builder.geo.T_DOMAIN, "base-lower.example", [])],
+            })
+            base_lower = base_site.read_bytes()
+            builder.geo.write_geosite(base_site, {
+                "PROXY": [(builder.geo.T_DOMAIN, "base-upper.example", [])],
+            })
+            base_upper = base_site.read_bytes()
+            base_site.write_bytes(base_lower + base_upper)
+
+            builder.geo.write_geosite(native_site, {
+                "overseas": [(builder.geo.T_DOMAIN, "native-lower.example", [])],
+            })
+            native_lower = native_site.read_bytes()
+            builder.geo.write_geosite(native_site, {
+                "OVERSEAS": [(builder.geo.T_DOMAIN, "native-upper.example", [])],
+            })
+            native_upper = native_site.read_bytes()
+            native_site.write_bytes(native_lower + native_upper)
+
+            builder.merge_geosite(
+                base_site, native_site, {"overseas"}, {"overseas": "proxy"}
+            )
+            result = builder.geo.read_geosite(base_site)
+            self.assertEqual(
+                {value for _, value, _ in result["proxy"]},
+                {
+                    "base-lower.example",
+                    "base-upper.example",
+                    "native-lower.example",
+                    "native-upper.example",
+                },
+            )
+
 if __name__ == "__main__":
     unittest.main()
