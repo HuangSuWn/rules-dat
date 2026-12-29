@@ -3,28 +3,28 @@
     "rules": [
         {
             "domain_suffix": [
-                "fragment.com",
-                "quiz.directory",
-                "telegram-cdn.org",
-                "telegra.ph",
-                "telegram.org",
-                "telesco.pe",
-                "contest.com",
-                "tdesktop.com",
-                "telega.one",
-                "t.me",
-                "telegram.dog",
                 "cdn-telegram.org",
-                "usercontent.dev",
-                "graph.org",
-                "comments.app",
                 "tg.dev",
-                "telegram.space",
+                "t.me",
+                "telesco.pe",
+                "usercontent.dev",
+                "contest.com",
+                "telegram-cdn.org",
                 "tx.me",
+                "stel.com",
                 "toncenter.com",
+                "tdesktop.com",
+                "telegram.org",
+                "telegram.dog",
+                "comments.app",
+                "quiz.directory",
+                "telegra.ph",
                 "telegram.me",
                 "ton.org",
-                "stel.com"
+                "telega.one",
+                "telegram.space",
+                "graph.org",
+                "fragment.com"
             ]
         }
     ]
