@@ -344,7 +344,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             /tmp/honk-android/src/target
-          key: honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ hashFiles('/tmp/honk-android/src/Cargo.lock') }}
+          key: honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}
           restore-keys: |
             honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-
 
