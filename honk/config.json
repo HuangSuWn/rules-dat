@@ -18,6 +18,7 @@
   ],
   "native_geoip_categories": [
     "cn",
+    "proxy",
     "openai",
     "google",
     "youtube",
