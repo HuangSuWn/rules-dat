@@ -102,5 +102,29 @@ class RuleEngineTests(unittest.TestCase):
         self.assertEqual(first, second)
 
 
+    def test_regex_case_is_preserved_and_case_distinct_patterns_remain_distinct(self):
+        first = r"^Foo\\.Example$"
+        second = r"^foo\\.example$"
+        result, stats = deduplicate_domain_entries([
+            (T_REGEX, first), (T_REGEX, second), (T_REGEX, first),
+        ])
+        self.assertEqual(result, [(T_REGEX, first), (T_REGEX, second)])
+        self.assertEqual(stats["duplicate"], 1)
+
+    def test_idn_is_normalized_to_punycode_and_validated_by_dns_labels(self):
+        result, stats = deduplicate_domain_entries([
+            (T_DOMAIN, "BÜCHER。Example."),
+            (T_DOMAIN, "_sip._tcp.Example.com"),
+            (T_DOMAIN, "bad..example"),
+            (T_DOMAIN, "-bad.example"),
+            (T_DOMAIN, "a" * 64 + ".example"),
+        ])
+        self.assertEqual(result, [
+            (T_DOMAIN, "xn--bcher-kva.example"),
+            (T_DOMAIN, "_sip._tcp.example.com"),
+        ])
+        self.assertEqual(stats["invalid"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
