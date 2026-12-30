@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("build-from-singbox.py")
 spec = importlib.util.spec_from_file_location("build_from_singbox", SCRIPT)
@@ -28,10 +29,12 @@ class SingBoxImportTests(unittest.TestCase):
             "geolocation-!cn",
         )
 
-    def test_verifier_requires_cn_but_not_optional_categories(self):
-        verifier.require_category([("CN", 1)], "CN", "geosite.dat")
+    def test_geosite_parser_verification_does_not_require_cn(self):
+        with patch.object(verifier, "run", side_effect=["GITHUB 1", "example.com"]):
+            verifier.verify_geosite(Path("honk-tool"), Path("geosite.dat"))
+        verifier.require_category([("CN", 1)], "CN", "geoip.dat")
         with self.assertRaises(RuntimeError):
-            verifier.require_category([("GITHUB", 1)], "CN", "geosite.dat")
+            verifier.require_category([("GITHUB", 1)], "CN", "geoip.dat")
 
     def test_geosite_categories_and_domain_types_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
