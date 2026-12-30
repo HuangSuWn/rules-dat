@@ -1598,6 +1598,9 @@ def main() -> None:
     # 5.1 合并 honk/geosite 下的自定义 Geosite 分类
     custom_sites = load_custom_geosite(HERE.parent / "geosite")
     custom_geoips = load_custom_geoip(HERE.parent / "geoip")
+    domain_source_entries["Repository supplements"].extend(
+        entry for entries in custom_sites.values() for entry in entries
+    )
     for code, entries in custom_sites.items():
         combined = merged_sites.get(code, []) + entries
         deduped, stats = dedup_domains(combined)
