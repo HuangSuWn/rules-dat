@@ -581,6 +581,36 @@ class BM7SourceValidationTests(unittest.TestCase):
                 {"cn", "video"},
             )
 
+    def test_grouped_config_reads_priority_and_geosite_exclusions(self):
+        config = {
+            "exclude": {"categories": ["fakeip-filter"], "geosite": ["CN"]},
+            "priority": {"geosite": ["CN", "video"]},
+            "native": {
+                "geosite": ["bilibili"],
+                "geoip": ["cn"],
+                "rename": {
+                    "geosite": {"chinamedia": "video"},
+                    "geoip": {"lan": "private"},
+                },
+            },
+        }
+        self.assertEqual(
+            geo.load_geosite_category_priority(config),
+            ("cn", "video"),
+        )
+        self.assertEqual(
+            geo.load_excluded_geosite_categories(config),
+            {"cn"},
+        )
+        self.assertEqual(
+            geo.get_config_value(config, "exclude_categories"),
+            ["fakeip-filter"],
+        )
+        self.assertEqual(
+            geo.get_config_value(config, "native_geosite_categories"),
+            ["bilibili"],
+        )
+
     def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
         self.assertEqual(
             geo.load_geosite_category_priority(),
