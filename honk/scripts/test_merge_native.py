@@ -416,11 +416,12 @@ class NativeMergeTests(unittest.TestCase):
             summary = (out_dir / "BUILD.txt").read_text(encoding="utf-8")
             self.assertIn("构建模式：混合（sing-box 基础规则 + 原生分类）", summary)
             self.assertIn("【原生来源贡献】", summary)
-            self.assertIn("- 来源A：原始条目 15", summary)
-            self.assertIn("- 来源B：原始条目 3", summary)
+            self.assertIn("- 来源A：15", summary)
+            self.assertIn("- 来源B：3", summary)
+            self.assertNotIn("原始条目", summary)
             self.assertNotIn("下载成功", summary)
             self.assertNotIn("有效 8 条", summary)
-            self.assertIn("【跨分类重叠检查】", summary)
+            self.assertNotIn("跨分类重叠检查", summary)
             self.assertIn(
                 "排除分类：GeoSite 1 个，GeoIP 1 个",
                 summary,
