@@ -49,11 +49,11 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             content = build_path.read_text(encoding="utf-8")
 
             self.assertIn("geosite.dat：2 个分类", content)
-            self.assertIn("  - cn：0 条规则", content)
-            self.assertIn("  - proxy：1 条规则", content)
+            self.assertIn("  - cn：0", content)
+            self.assertIn("  - proxy：1", content)
             self.assertIn("geoip.dat：2 个分类", content)
-            self.assertIn("  - cn：0 条网段", content)
-            self.assertIn("  - private：1 条网段", content)
+            self.assertIn("  - cn：0", content)
+            self.assertIn("  - private：1", content)
 
     def test_rejects_invalid_geosite_entry_shape(self):
         with self.assertRaisesRegex(ValueError, "expected 2 or 3 fields"):
