@@ -580,6 +580,37 @@ class RuleParser:
             logging.error(f"解析链接 {link} 出现错误: {e}")
             return None
 
+    def process_cn_geolocation_overlap(self, directory):
+        """Keep geosite:cn as the priority category and subtract its overlap from geolocation-!cn."""
+        cn_path = os.path.join(directory, "geosite-cn.json")
+        non_cn_path = os.path.join(directory, "geosite-geolocation-!cn.json")
+        missing = [path for path in (cn_path, non_cn_path) if not os.path.isfile(path)]
+        if missing:
+            raise RuntimeError(
+                "CN/geolocation-!cn overlap check requires both rule files: "
+                + ", ".join(missing)
+            )
+
+        cn_data = load_json(cn_path)
+        non_cn_data = load_json(non_cn_path)
+        if not isinstance(cn_data, dict) or not isinstance(cn_data.get("rules"), list):
+            raise RuntimeError(f"Invalid geosite:cn rule file: {cn_path}")
+        if not isinstance(non_cn_data, dict) or not isinstance(non_cn_data.get("rules"), list):
+            raise RuntimeError(f"Invalid geosite:geolocation-!cn rule file: {non_cn_path}")
+
+        remaining, removed = subtract_domain_overlaps(
+            cn_data["rules"], non_cn_data["rules"]
+        )
+        non_cn_data["rules"] = remaining
+        with open(non_cn_path, "w", encoding="utf-8") as file:
+            json.dump(non_cn_data, file, ensure_ascii=False, indent=4)
+
+        logging.info(
+            "跨分类去重完成：以 geosite:cn 为优先，从 geosite:geolocation-!cn "
+            f"移除 {removed} 项重叠规则"
+        )
+        return removed
+
     def process_category_files(self, directory):
         # 找到包含 category 的文件并按类别分组
         category_files = sorted(f for f in os.listdir(directory) if "category" in f and f.endswith('.json'))
@@ -700,6 +731,7 @@ class RuleParser:
 
         # 生成 SRS 文件
         self.process_category_files(output_directory) # 拆分!cn规则 与 cn规则
+        self.process_cn_geolocation_overlap(output_directory)
         json_files = sorted(f for f in os.listdir(output_directory) if f.endswith('.json'))
         for json_file in json_files:
             json_file_path = os.path.join(output_directory, json_file)
