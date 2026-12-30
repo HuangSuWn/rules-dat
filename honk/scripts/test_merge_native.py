@@ -345,8 +345,8 @@ class NativeMergeTests(unittest.TestCase):
                 sites["cn"],
             )
             self.assertEqual(sites["google"], [
-                (builder.geo.T_FULL, "cdn.video.test", []),
                 (builder.geo.T_DOMAIN, "google.com", []),
+                (builder.geo.T_FULL, "cdn.video.test", []),
             ])
 
     def test_hybrid_merge_enforces_private_lan_video_cn_priority(self):
