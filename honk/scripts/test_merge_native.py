@@ -264,7 +264,10 @@ class NativeMergeTests(unittest.TestCase):
             sites = builder.geo.read_geosite(base)
             self.assertEqual(
                 {(kind, value) for kind, value, _ in sites["cn"]},
-                set(custom_cn),
+                {
+                    (builder.geo.T_DOMAIN, "tzgm.cn"),
+                    *set(custom_cn),
+                },
             )
             self.assertEqual(sites["google"], [
                 (builder.geo.T_DOMAIN, "google.com", []),
