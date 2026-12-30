@@ -48,26 +48,24 @@ T_KEYWORD, T_REGEX, T_DOMAIN, T_FULL = 0, 1, 2, 3
 # 这些分类的规则在 merged-cn 构建前已完成中国镜像扣减（如适用）。
 # 新增核心海外服务时，应先在这里登记，再提供对应的分类条目。
 CORE_OVERSEAS_PROTECT_CATEGORIES = (
-    "openai",
-    "ai",
-    "github",
-    "ehentai",
-    "pixiv",
-    "discord",
-    "tiktok",
-    "twitter",
-    "telegram",
-    "youtube",
-    "google",
-    "googlefcm",
-    "instagram",
-    "netflix",
-    "spotify",
-    "facebook",
-    "pikpak",
-    "steam",
-    "apple",
-    "microsoft",
+    "openai", "ai", "github", "ehentai", "pixiv", "discord", "tiktok",
+    "twitter", "telegram", "youtube", "google", "googlefcm", "instagram",
+    "netflix", "spotify", "facebook", "pikpak", "steam", "apple", "microsoft",
+)
+
+CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES = (
+    "telegram", "twitter", "openai", "ai", "youtube", "googlefcm",
+    "google", "netflix", "spotify", "facebook", "apple",
+)
+
+CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
+    (T_DOMAIN, "sehuatang.org"),
+    (T_DOMAIN, "dmn12.vip"),
+    (T_DOMAIN, "ttou.j03og.app"),
+    (T_DOMAIN, "tu.ymawv.la"),
+    (T_DOMAIN, "djhdhs.us"),
+    (T_DOMAIN, "etboo.cc"),
+    (T_DOMAIN, "ghfast.top"),
 )
 
 # Rust regex crate 不支持环视和反向引用
@@ -541,6 +539,53 @@ def build_core_overseas_protection(
     if extra_domains:
         protected.extend(extra_domains)
     return protected
+
+
+def protect_core_overseas_geosite(mapping: dict[str, list[tuple]], protected_entries: list[tuple[int, str]]) -> int:
+    """Re-apply exact and suffix exclusions after all Geosite sources are merged."""
+    protected_set = set(protected_entries)
+    protected_trie = build_trie_from_entries(protected_entries)
+    kept = []
+    removed = 0
+    for entry in mapping.get("cn", []):
+        kind, value, *rest = entry
+        if (kind, value) in protected_set or (
+            kind in (T_DOMAIN, T_FULL) and protected_trie.covered_by(value)
+        ):
+            removed += 1
+        else:
+            kept.append(entry)
+    mapping["cn"] = kept
+    return removed
+
+
+def protect_core_overseas_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> dict[str, dict[str, int]]:
+    """Re-apply protected overseas IP exclusions after raw categories are merged back."""
+    protected = [
+        ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+        for category in CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES
+        for raw, prefix in mapping.get(category, [])
+    ]
+    if not protected:
+        return {}
+    protected_v4 = list(ipaddress.collapse_addresses(n for n in protected if n.version == 4))
+    protected_v6 = list(ipaddress.collapse_addresses(n for n in protected if n.version == 6))
+    stats = {}
+    for code in ("cn", "cn-v4", "cn-v6"):
+        if code not in mapping:
+            continue
+        networks = [
+            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+            for raw, prefix in mapping[code]
+        ]
+        v4 = list(ipaddress.collapse_addresses(n for n in networks if n.version == 4))
+        v6 = list(ipaddress.collapse_addresses(n for n in networks if n.version == 6))
+        kept_v4, hits4 = subtract_networks(v4, protected_v4)
+        kept_v6, hits6 = subtract_networks(v6, protected_v6)
+        kept = kept_v4 + kept_v6
+        mapping[code] = [(n.network_address.packed, n.prefixlen) for n in kept]
+        stats[code] = {"before": len(networks), "after": len(kept), "adjusted": hits4 + hits6}
+    return stats
 
 
 def dedup_domains(
@@ -1133,15 +1178,7 @@ def main() -> None:
         "apple": ov_apple,
         "microsoft": ov_ms,
     }
-    strict_overseas_extra_domains = [
-        (T_DOMAIN, "sehuatang.org"),
-        (T_DOMAIN, "dmn12.vip"),
-        (T_DOMAIN, "ttou.j03og.app"),
-        (T_DOMAIN, "tu.ymawv.la"),
-        (T_DOMAIN, "djhdhs.us"),
-        (T_DOMAIN, "etboo.cc"),
-        (T_DOMAIN, "ghfast.top"),
-    ]
+    strict_overseas_extra_domains = list(CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
     strict_overseas_protect = build_core_overseas_protection(
         strict_overseas_category_entries,
         strict_overseas_extra_domains,
@@ -1237,7 +1274,10 @@ def main() -> None:
     nf_v4, nf_v6 = build_ip_bucket("merged-netflix-ip", load_mcx_ip(mcx_ips, "NETFLIX") + bm7_bucket_ips.get("merged-netflix", []))
     sp_v4, sp_v6 = build_ip_bucket("merged-spotify-ip", bm7_bucket_ips.get("merged-spotify", []))
     fb_v4, fb_v6 = build_ip_bucket("merged-facebook-ip", load_mcx_ip(mcx_ips, "FACEBOOK") + bm7_bucket_ips.get("merged-facebook", []))
-    build_ip_bucket("merged-apple-ip", load_mcx_ip(mcx_ips, "APPLE") + bm7_bucket_ips.get("merged-apple", []))
+    apple_v4, apple_v6 = build_ip_bucket(
+        "merged-apple-ip",
+        load_mcx_ip(mcx_ips, "APPLE") + bm7_bucket_ips.get("merged-apple", []),
+    )
     build_ip_bucket("merged-ehentai-ip", bm7_bucket_ips.get("merged-ehentai", []))
     build_ip_bucket("merged-asianmedia-ip", bm7_bucket_ips.get("merged-asianmedia", []))
     build_ip_bucket("merged-bilibili-ip", load_mcx_ip(mcx_ips, "BILIBILI") + bm7_bucket_ips.get("merged-bilibili", []))
@@ -1296,8 +1336,12 @@ def main() -> None:
         + bm7_bucket_ips.get("merged-cn-mirror", [])
     )
 
-    protect_ov_v4 = list(ipaddress.collapse_addresses(tg_v4 + tw_v4 + oai_v4 + ai_v4 + yt_v4 + fcm_v4 + gg_v4 + nf_v4 + sp_v4 + fb_v4))
-    protect_ov_v6 = list(ipaddress.collapse_addresses(tg_v6 + tw_v6 + oai_v6 + ai_v6 + yt_v6 + fcm_v6 + gg_v6 + nf_v6 + sp_v6 + fb_v6))
+    protect_ov_v4 = list(ipaddress.collapse_addresses(
+        tg_v4 + tw_v4 + oai_v4 + ai_v4 + yt_v4 + fcm_v4 + gg_v4 + nf_v4 + sp_v4 + fb_v4 + apple_v4
+    ))
+    protect_ov_v6 = list(ipaddress.collapse_addresses(
+        tg_v6 + tw_v6 + oai_v6 + ai_v6 + yt_v6 + fcm_v6 + gg_v6 + nf_v6 + sp_v6 + fb_v6 + apple_v6
+    ))
 
     cn_v4, cn_v6 = build_ip_bucket("CN", cn_raw_cidrs, public_only=True, excl_v4=protect_ov_v4, excl_v6=protect_ov_v6)
     merged_ips["cn-v4"] = [(n.network_address.packed, n.prefixlen) for n in cn_v4]
@@ -1353,6 +1397,13 @@ def main() -> None:
             )
             print(line)
             final_geosite_report.append(line.strip())
+    final_cn_protected_removed = protect_core_overseas_geosite(out_sites, strict_overseas_protect)
+    if final_cn_protected_removed:
+        final_geosite_totals["final"] -= final_cn_protected_removed
+        final_geosite_report.append(
+            f"geosite/cn: final core overseas protection removed {final_cn_protected_removed} entries"
+        )
+
     print(
         "  GeoSite final totals: "
         f"raw={final_geosite_totals['raw']:,}, exact={final_geosite_totals['exact']:,}, "
@@ -1374,6 +1425,8 @@ def main() -> None:
             (network.network_address.packed, network.prefixlen)
             for network in networks
         ]
+
+    final_geoip_protection_stats = protect_core_overseas_geoip(out_ips)
 
     args.out_geosite.parent.mkdir(parents=True, exist_ok=True)
     args.out_geoip.parent.mkdir(parents=True, exist_ok=True)
@@ -1434,8 +1487,13 @@ def main() -> None:
             "categories: " + ", ".join(CORE_OVERSEAS_PROTECT_CATEGORIES),
             f"custom suffixes: {len(strict_overseas_extra_domains)}",
             (
-                "merged-cn rules excluded: "
+                "merged-cn rules excluded before final merge: "
                 f"{domain_bucket_stats['merged-cn']['excluded']:,}"
+            ),
+            f"final CN geosite entries removed after merge: {final_cn_protected_removed:,}",
+            (
+                "final CN geoip networks adjusted after merge: "
+                + ", ".join(f"{code}={data['adjusted']:,}" for code, data in final_geoip_protection_stats.items())
             ),
             "",
             "[Domain Dedup Report]",

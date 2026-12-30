@@ -64,6 +64,23 @@ for code in ips:
 
 assert len(sites["cn"]) > 50_000, f"cn unexpectedly small: {len(sites['cn'])}"
 assert len(sites["ads"]) > 20_000, f"ads unexpectedly small: {len(sites['ads'])}"
+
+core_entries = {
+    code: [(kind, value) for kind, value, _ in sites.get(code, [])]
+    for code in bg.CORE_OVERSEAS_PROTECT_CATEGORIES
+}
+protected_domains = bg.build_core_overseas_protection(
+    core_entries, list(bg.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
+)
+site_probe = {"cn": list(sites["cn"])}
+assert bg.protect_core_overseas_geosite(site_probe, protected_domains) == 0, (
+    "geosite:cn overlaps core overseas rules"
+)
+ip_probe = dict(ips)
+ip_protection = bg.protect_core_overseas_geoip(ip_probe)
+assert not ip_protection.get("cn", {}).get("adjusted", 0), (
+    "geoip:cn overlaps protected overseas service networks"
+)
 assert len(ips["cn"]) > 8_000, f"geoip:cn unexpectedly small: {len(ips['cn'])}"
 assert len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}"
 assert len(ips["cn-v6"]) > 2_000, f"geoip:cn-v6 unexpectedly small: {len(ips['cn-v6'])}"

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import ipaddress
 import json
 from pathlib import Path
@@ -39,18 +40,10 @@ def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict
     return result
 
 
-PROTECTED_GEOSITE_CATEGORIES = {
-    "openai", "ai", "github", "ehentai", "pixiv", "discord", "tiktok",
-    "twitter", "telegram", "youtube", "google", "instagram", "netflix",
-    "spotify", "facebook", "pikpak",
-}
-PROTECTED_GEOIP_CATEGORIES = {
-    "telegram", "twitter", "openai", "ai", "youtube", "googlefcm",
-    "google", "netflix", "spotify", "facebook",
-}
+PROTECTED_GEOSITE_CATEGORIES = set(geo.CORE_OVERSEAS_PROTECT_CATEGORIES)
+PROTECTED_GEOIP_CATEGORIES = set(geo.CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES)
 PROTECTED_EXTRA_DOMAINS = {
-    "sehuatang.org", "dmn12.vip", "ttou.j03og.app", "tu.ymawv.la",
-    "djhdhs.us", "etboo.cc", "ghfast.top",
+    value for kind, value in geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS
 }
 
 
@@ -68,13 +61,16 @@ def _domain_rules_overlap(left: tuple[int, str], right: tuple[int, str]) -> bool
     return False
 
 
-def protect_cn_geosite(mapping: dict[str, list[tuple]]) -> int:
-    """Remove CN rules overlapping protected overseas domains in near-linear time."""
+def protect_cn_geosite(
+    mapping: dict[str, list[tuple]],
+    protection_source: dict[str, list[tuple]] | None = None,
+) -> int:
+    """Use full native core categories, including categories not selected for merge."""
+    source = protection_source or mapping
     protected = [
         (kind, value)
         for code in PROTECTED_GEOSITE_CATEGORIES
-        for kind, value, *_ in mapping.get(code, [])
-        if kind in (geo.T_DOMAIN, geo.T_FULL)
+        for kind, value, *_ in source.get(code, [])
     ]
     protected.extend((geo.T_DOMAIN, value) for value in PROTECTED_EXTRA_DOMAINS)
     if not protected:
@@ -82,15 +78,22 @@ def protect_cn_geosite(mapping: dict[str, list[tuple]]) -> int:
 
     # Index exact protected values and suffix rules once. The previous implementation
     # scanned every protected domain for every CN entry (O(CN * overseas)).
-    exact_values = {value for _, value in protected}
-    protected_suffixes = {value for kind, value in protected if kind == geo.T_DOMAIN}
+    exact_entries = set(protected)
+    domain_rules = [
+        (kind, value) for kind, value in protected
+        if kind in (geo.T_DOMAIN, geo.T_FULL)
+    ]
+    exact_values = {value for _, value in domain_rules}
+    protected_suffixes = {value for kind, value in domain_rules if kind == geo.T_DOMAIN}
     protected_ancestors = set()
-    for _, value in protected:
+    for _, value in domain_rules:
         labels = value.split(".")
         for index in range(len(labels)):
             protected_ancestors.add(".".join(labels[index:]))
 
     def overlaps(kind: int, value: str) -> bool:
+        if (kind, value) in exact_entries:
+            return True
         if kind not in (geo.T_DOMAIN, geo.T_FULL):
             return False
         if value in exact_values:
@@ -120,19 +123,23 @@ def protect_cn_geosite(mapping: dict[str, list[tuple]]) -> int:
     conflicts = [
         (kind, value)
         for kind, value, *_ in kept
-        if kind in (geo.T_DOMAIN, geo.T_FULL) and overlaps(kind, value)
+        if overlaps(kind, value)
     ]
     if conflicts:
         raise ValueError(f"Protected overseas geosite overlap remains in CN: {conflicts[:5]}")
     return removed
 
 
-def protect_cn_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> tuple[int, int]:
-    """Subtract protected overseas service networks from CN after all native merges."""
+def protect_cn_geoip(
+    mapping: dict[str, list[tuple[bytes, int]]],
+    protection_source: dict[str, list[tuple[bytes, int]]] | None = None,
+) -> tuple[int, int]:
+    """Subtract core overseas networks even when their categories are not merged."""
+    source = protection_source or mapping
     protected = [
         ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
         for code in PROTECTED_GEOIP_CATEGORIES
-        for raw, prefix in mapping.get(code, [])
+        for raw, prefix in source.get(code, [])
     ]
     cn_networks = [
         ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
@@ -200,19 +207,9 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
 
     output = {}
     for code, entries in combined.items():
-        attrs_by_entry: dict[tuple[int, str], set[bytes]] = {}
-        raw = []
-        for entry in entries:
-            kind, value, attrs = entry
-            key = (kind, value)
-            attrs_by_entry.setdefault(key, set()).update(attrs or [])
-            raw.append(key)
-        cleaned, _ = geo.dedup_domains(raw)
-        output[code] = [
-            (kind, value, sorted(attrs_by_entry.get((kind, value), set())))
-            for kind, value in cleaned
-        ]
-    protected_removed = protect_cn_geosite(output)
+        cleaned, _ = geo.deduplicate_geosite_entries(entries)
+        output[code] = cleaned
+    protected_removed = protect_cn_geosite(output, normalized_native)
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
     return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_entries_removed": protected_removed}
@@ -256,7 +253,7 @@ def merge_geoip(
             (net.network_address.packed, net.prefixlen)
             for net in list(collapsed4) + list(collapsed6)
         ]
-    protected_removed, protected_hits = protect_cn_geoip(output)
+    protected_removed, protected_hits = protect_cn_geoip(output, normalized_native)
     geo.write_geoip(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
     return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_networks_adjusted": protected_removed, "protected_cn_networks_touched": protected_hits}
@@ -306,11 +303,19 @@ def main() -> None:
         f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip adjusted {ip_stats['protected_cn_networks_adjusted']} CN input networks",
     ]
     build_file = args.out_dir / "BUILD.txt"
-    previous = build_file.read_text(encoding="utf-8").rstrip() if build_file.exists() else ""
-    inventory_marker = "[Final Category Inventory]"
-    if inventory_marker in previous:
-        previous = previous.split(inventory_marker, 1)[0].rstrip()
-    build_file.write_text(previous + "\n\n" + "\n".join(summary) + "\n", encoding="utf-8")
+    geosite_entries = sum(len(entries) for entries in geo.read_geosite(args.out_dir / "geosite.dat").values())
+    geoip_entries = sum(len(entries) for entries in geo.read_geoip(args.out_dir / "geoip.dat").values())
+    final_summary = [
+        f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
+        "source_mode: hybrid (sing-box base + selected native categories)",
+        f"sing-box source: {args.singbox_dist}",
+        f"native source: {args.native_dist}",
+        f"excluded categories: {', '.join(sorted(normalize_list(config, 'exclude_categories'))) or 'none'}",
+        f"geosite.dat: {site_stats['categories']} categories, {geosite_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geosite.dat')}",
+        f"geoip.dat: {ip_stats['categories']} categories, {geoip_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geoip.dat')}",
+        *summary[1:],
+    ]
+    build_file.write_text("\n".join(final_summary) + "\n", encoding="utf-8")
     geo.append_category_inventory(
         build_file, args.out_dir / "geosite.dat", args.out_dir / "geoip.dat"
     )

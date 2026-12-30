@@ -181,6 +181,44 @@ class CustomGeoIPLoadingTests(unittest.TestCase):
 
 
 
+class FinalCoreProtectionTests(unittest.TestCase):
+    def test_final_geosite_protection_runs_after_category_remerge(self):
+        mapping = {"cn": [
+            (geo.T_FULL, "api.apple.com", [b"region=global"]),
+            (geo.T_DOMAIN, "mirror.apple.cn", []),
+            (geo.T_KEYWORD, "mtalk.google", []),
+            (geo.T_FULL, "safe.example.cn", []),
+        ]}
+        protected = [(geo.T_DOMAIN, "apple.com"), (geo.T_KEYWORD, "mtalk.google")]
+        removed = geo.protect_core_overseas_geosite(mapping, protected)
+        self.assertEqual(removed, 2)
+        self.assertEqual(mapping["cn"], [
+            (geo.T_DOMAIN, "mirror.apple.cn", []),
+            (geo.T_FULL, "safe.example.cn", []),
+        ])
+
+    def test_final_geoip_protection_removes_apple_reintroduced_by_base_data(self):
+        def packed(cidr):
+            n = ipaddress.ip_network(cidr)
+            return n.network_address.packed, n.prefixlen
+        mapping = {
+            "cn": [packed("17.8.0.0/16"), packed("1.1.1.0/24")],
+            "cn-v4": [packed("17.8.0.0/16"), packed("1.1.1.0/24")],
+            "cn-v6": [], "apple": [packed("17.0.0.0/8")],
+        }
+        stats = geo.protect_core_overseas_geoip(mapping)
+        self.assertGreater(stats["cn"]["adjusted"], 0)
+        result = [
+            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+            for raw, prefix in mapping["cn"]
+        ]
+        self.assertEqual(list(map(str, result)), ["1.1.1.0/24"])
+        self.assertEqual(mapping["cn-v4"], mapping["cn"])
+
+    def test_core_geoip_protection_catalog_includes_apple(self):
+        self.assertIn("apple", geo.CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES)
+
+
 class PublicCIDRFilteringTests(unittest.TestCase):
     def test_partially_overlapping_cgnat_range_is_subtracted_not_whole_dropped(self):
         _, v4, v6, stats = geo.collapse_cidrs(["100.0.0.0/9"], public_only=True)

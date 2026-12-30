@@ -157,6 +157,41 @@ class NativeMergeTests(unittest.TestCase):
             self.assertNotIn("lan", result)
 
 
+    def test_hybrid_geosite_dedup_preserves_different_attributes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base, native = root / "base.dat", root / "native.dat"
+            parent_attr, child_attr = b"region=parent", b"region=child"
+            builder.geo.write_geosite(base, {"proxy": [
+                (builder.geo.T_DOMAIN, "example.com", [parent_attr])
+            ]})
+            builder.geo.write_geosite(native, {"overseas": [
+                (builder.geo.T_DOMAIN, "sub.example.com", [child_attr])
+            ]})
+            builder.merge_geosite(base, native, {"overseas"}, {"overseas": "proxy"})
+            entries = builder.geo.read_geosite(base)["proxy"]
+            self.assertEqual(
+                {(kind, value, tuple(attrs)) for kind, value, attrs in entries},
+                {
+                    (builder.geo.T_DOMAIN, "example.com", (parent_attr,)),
+                    (builder.geo.T_DOMAIN, "sub.example.com", (child_attr,)),
+                },
+            )
+
+    def test_hybrid_protection_uses_unmerged_native_core_categories(self):
+        def packed(cidr):
+            n = ipaddress.ip_network(cidr)
+            return n.network_address.packed, n.prefixlen
+        mapping = {"cn": [packed("17.8.0.0/16"), packed("1.1.1.0/24")]}
+        source = {"apple": [packed("17.0.0.0/8")]}
+        removed, touched = builder.protect_cn_geoip(mapping, source)
+        self.assertEqual((removed, touched), (1, 1))
+        result = [
+            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
+            for raw, prefix in mapping["cn"]
+        ]
+        self.assertEqual(list(map(str, result)), ["1.1.1.0/24"])
+
     def test_post_merge_geosite_protects_overseas_across_domain_types(self):
         mapping = {
             "cn": [
@@ -244,6 +279,10 @@ class NativeMergeTests(unittest.TestCase):
                     "native-upper.example",
                 },
             )
+
+    def test_protected_geoip_categories_include_apple(self):
+        self.assertIn("apple", builder.PROTECTED_GEOIP_CATEGORIES)
+
 
 if __name__ == "__main__":
     unittest.main()
