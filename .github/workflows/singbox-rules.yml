@@ -579,20 +579,19 @@ jobs:
           git -C /tmp/release-worktree commit -m "$COMMIT_MESSAGE"
           git -C /tmp/release-worktree push origin HEAD:release
 
-      - name: Keep only the latest 10 Actions runs
+      - name: Keep only the latest Actions run
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -Eeuo pipefail
-          # Keep this run plus the nine newest completed runs across all workflows.
+          # Keep this run and delete every other completed run across workflows.
           old_run_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
-            --jq '.workflow_runs[] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | [.created_at, (.id | tostring)] | @tsv' \
-            | sort -r | tail -n +10 | cut -f2)"
+            --jq '.workflow_runs[] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | .id')"
           while IFS= read -r run_id; do
             [ -n "$run_id" ] || continue
-            echo "Deleting Actions run outside the latest 10: $run_id"
+            echo "Deleting previous completed Actions run: $run_id"
             gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
           done <<< "$old_run_ids"
 
