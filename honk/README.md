@@ -14,36 +14,39 @@
 
 ## Honk 数据源模式
 
-修改 `honk/config.json` 即可调整模式、排除项、分类优先级和 native 补充规则。配置按用途分组：
+修改 `honk/config.json` 即可调整模式、排除项、分类优先级和 native 补充规则：
 
 ```json
 {
   "source_mode": "hybrid",
   "exclude": {
-    "categories": ["fakeip-filter"],
-    "geosite": []
+    "all": ["fakeip-filter"],
+    "geosite_only": []
   },
   "priority": {
     "geosite": ["private", "lan", "video", "cn"]
   },
   "native": {
-    "geosite": ["bilibili"],
-    "geoip": ["cn"],
-    "rename": {
-      "geosite": {},
-      "geoip": {}
+    "geosite": {
+      "cn": null,
+      "lan": null,
+      "bilibili": "video"
+    },
+    "geoip": {
+      "cn": null,
+      "lan": "private"
     }
   }
 }
 ```
 
 - `source_mode`：构建模式，支持 `native`、`sing-box`、`hybrid`，默认 `hybrid`。
-- `exclude.categories`：同时排除 GeoSite 和 GeoIP 分类；`exclude.geosite`：只排除 GeoSite，不影响 GeoIP。两项仅在联动模式生效，GeoIP 的 `cn` 分类不能排除。
+- `exclude.all`：同时排除 GeoSite 和 GeoIP 分类；`exclude.geosite_only`：只排除 GeoSite，不影响 GeoIP。两项仅在联动模式生效，GeoIP 的 `cn` 分类不能排除。
 - `priority.geosite`：GeoSite 优先级，从上到下由高到低；未列出的分类统一排在末尾。不存在或未启用的分类会自动跳过。
-- `native.geosite` / `native.geoip`：指定 hybrid 模式额外补入的 native 分类，两份名单互相独立。
-- `native.rename.geosite` / `native.rename.geoip`：配置 native 分类重命名，格式为 `原分类: 新分类`。映射中的分类会自动加入补充名单，并与目标同名分类融合去重。
+- `native.geosite` / `native.geoip`：每个对象的键就是要补入的 native 原始分类；值为目标分类名，`null` 表示保持原名。因此，分类选择和重命名只需在同一处配置，不再维护两份名单。
+- `native.geosite` / `native.geoip` 仅在 `hybrid` 模式生效。重命名后若与已有分类重名，会融合规则而不是覆盖。
 
-三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写；重命名后若与已有分类重名，会融合规则而不是覆盖。
+三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写。
 
 ## 自定义 Geosite 分类
 
