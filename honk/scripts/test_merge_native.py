@@ -152,7 +152,7 @@ class NativeMergeTests(unittest.TestCase):
             build_path.write_text("hybrid build\n", encoding="utf-8")
             builder.geo.append_category_inventory(build_path, base_site, base_ip)
             inventory = build_path.read_text(encoding="utf-8")
-            self.assertIn("geosite.dat：2 个分类", inventory)
+            self.assertIn("geosite.dat：1 个分类", inventory)
             self.assertIn("  - proxy：2", inventory)
             self.assertIn("geoip.dat：2 个分类", inventory)
             self.assertIn("  - proxy：2", inventory)
@@ -266,12 +266,17 @@ class NativeMergeTests(unittest.TestCase):
                 {(kind, value) for kind, value, _ in sites["cn"]},
                 {
                     (builder.geo.T_DOMAIN, "tzgm.cn"),
-                    *set(custom_cn),
+                    (builder.geo.T_DOMAIN, "gvt1.com"),
+                    (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
                 },
             )
             self.assertEqual(sites["google"], [
                 (builder.geo.T_DOMAIN, "google.com", []),
             ])
+            cn_trie = builder.geo.build_trie_from_entries([
+                (kind, value) for kind, value, _ in sites["cn"]
+            ])
+            self.assertTrue(cn_trie.covered_by("mf.tzgm.cn"))
 
     def test_hybrid_merge_enforces_private_lan_cn_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
