@@ -643,13 +643,13 @@ def preserve_custom_cn_entries(
     return max(0, len(cleaned) - before)
 
 
-GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "cn")
+GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 
 
 def apply_geosite_category_priority(
     mapping: dict[str, list[tuple]],
 ) -> int:
-    """Apply private > lan > cn > all other GeoSite categories."""
+    """Apply private > lan > video > cn > all other GeoSite categories."""
     protected_by_attributes: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
     processed: set[str] = set()
     removed = 0
@@ -1453,7 +1453,7 @@ def main() -> None:
 
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
     # CN 是核心直连优先分类。先完整收集大陆来源，再在最终分类阶段
-    # 按 private > lan > cn > 其他统一扣减低优先级分类，避免海外分类反向删除 CN。
+    # 按 private > lan > video > cn > 其他统一扣减低优先级分类，避免海外分类反向删除 CN。
     merged_cn = build_domain_bucket(
         "merged-cn",
         ["cn", "geolocation-cn", "category-media-cn"],
@@ -1700,7 +1700,7 @@ def main() -> None:
     if priority_overlap_removed:
         final_geosite_totals["final"] -= priority_overlap_removed
         final_geosite_report.append(
-            "geosite priority (private > lan > cn): lower categories removed "
+            "geosite priority (private > lan > video > cn): lower categories removed "
             f"{priority_overlap_removed} overlapping entries"
         )
 
@@ -1802,7 +1802,7 @@ def main() -> None:
             f"GeoIP：最终保留 {sum(len(items) for items in out_ips.values()):,} 条网段",
             "",
             "【分类优先级与 IP 保护】",
-            f"GeoSite：private > lan > cn > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
+            f"GeoSite：private > lan > video > cn > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
             (
                 "GeoIP 大陆网段保护调整："
                 f"{sum(data['adjusted'] for data in final_geoip_protection_stats.values()):,} 个网段"
