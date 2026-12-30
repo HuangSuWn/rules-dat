@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from shared.rule_engine import deduplicate_rule_mapping
+from shared.rule_engine import deduplicate_rule_mapping, normalize_domain
 
 
 
@@ -180,9 +180,44 @@ def _simple_string_rule(rule):
     )
 
 
+def _canonical_rule_value(value, field=None):
+    """Canonicalize set-like selector values without changing rule semantics."""
+    if isinstance(value, dict):
+        return {
+            key: _canonical_rule_value(value[key], key)
+            for key in sorted(value)
+        }
+    if isinstance(value, (list, tuple, set)):
+        items = [_canonical_rule_value(item, field) for item in value]
+        # sing-box selector arrays are OR sets; logical child rules are
+        # commutative for both AND and OR. Sorting/deduplication is safe here.
+        encoded = {
+            json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")): item
+            for item in items
+        }
+        return [encoded[key] for key in sorted(encoded)]
+    if isinstance(value, str):
+        if field in ("domain", "domain_suffix"):
+            normalized = normalize_domain(value)
+            return normalized if normalized is not None else value.strip()
+        if field in ("ip_cidr", "source_ip_cidr", "destination_ip_cidr"):
+            try:
+                return str(ipaddress.ip_network(value.strip(), strict=False))
+            except ValueError:
+                return value.strip()
+        if field in (
+            "domain_keyword", "domain_regex", "process_name", "process_path",
+            "package_name", "user", "network", "protocol", "source",
+            "rule_set", "outbound", "action",
+        ):
+            return value.strip()
+    return value
+
+
 def _canonical_rule(rule):
+    canonical = _canonical_rule_value(rule)
     return json.dumps(
-        rule, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     )
 
 
