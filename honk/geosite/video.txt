@@ -32,3 +32,20 @@ suffix:kwaicdn.com
 suffix:kwaicdnx.com
 suffix:ssrcdn.com
 suffix:ssscdn.com
+# 西瓜视频
+suffix:ixigua.com
+
+# 抖音视频与直播 CDN
+suffix:douyincdn.com
+suffix:douyinvod.com
+
+# 红果短剧与河马剧场
+suffix:hongguoduanju.com
+suffix:novelquickapp.com
+suffix:kuaikaw.cn
+
+# YY 直播
+suffix:yy.com
+suffix:yy.com.cn
+suffix:yyclouds.com
+suffix:yystatic.com
