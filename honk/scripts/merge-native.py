@@ -369,22 +369,10 @@ def main() -> None:
         f"- {name}：{count:,}"
         for name, count in sorted(native_source_entry_counts.items())
     ]
-    native_source_version_section = []
-    if "【上游版本】" in native_build_lines:
-        start = native_build_lines.index("【上游版本】") + 1
-        end = next(
-            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith(("【", "["))),
-            len(native_build_lines),
-        )
-        native_source_version_section = [
-            line for line in native_build_lines[start:end] if line.strip()
-        ]
-
     final_summary = [
         f"构建时间：{datetime.datetime.now().isoformat(timespec='seconds')}",
         "构建模式：混合（sing-box 基础规则 + 原生分类）",
         "",
-        *(["【上游版本】", *native_source_version_section, ""] if native_source_version_section else []),
         "【混合合并统计】",
         *summary,
         "",
