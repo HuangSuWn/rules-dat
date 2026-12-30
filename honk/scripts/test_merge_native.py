@@ -195,20 +195,6 @@ class NativeMergeTests(unittest.TestCase):
             (builder.geo.T_FULL, "safe.example.cn", []),
         ])
 
-    def test_hybrid_geosite_protection_uses_unmerged_core_category(self):
-        mapping = {
-            "cn": [
-                (builder.geo.T_FULL, "api.apple.com", []),
-                (builder.geo.T_FULL, "safe.example.cn", []),
-            ]
-        }
-        source = {"apple": [(builder.geo.T_DOMAIN, "apple.com", [])]}
-        removed = builder.protect_cn_geosite(mapping, source)
-        self.assertEqual(removed, 1)
-        self.assertEqual(mapping["cn"], [
-            (builder.geo.T_FULL, "safe.example.cn", []),
-        ])
-
     def test_hybrid_protection_uses_unmerged_native_core_categories(self):
         def packed(cidr):
             n = ipaddress.ip_network(cidr)
