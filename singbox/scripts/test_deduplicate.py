@@ -107,7 +107,8 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
         numeric = {"port": [443, 80, 443]}
         string = {"port": ["443", "80"]}
         result = deduplicate_json([numeric, string, {"port": [80, 443]}])
-        self.assertEqual(result, [numeric, string])
+        # String-only selectors are emitted before structured numeric rules.
+        self.assertEqual(result, [string, numeric])
 
     def test_subtract_rules_matches_equivalent_structured_logic(self):
         base_rule = {
