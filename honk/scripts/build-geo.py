@@ -307,6 +307,15 @@ def append_category_inventory(
         geoip = read_geoip(geoip_path)
         geoip_counts = {code: len(entries) for code, entries in geoip.items()}
 
+    # Empty buckets may remain in memory to preserve merge semantics, but
+    # they are not emitted as usable geodata categories in the build report.
+    geosite_counts = {
+        code: count for code, count in geosite_counts.items() if count > 0
+    }
+    geoip_counts = {
+        code: count for code, count in geoip_counts.items() if count > 0
+    }
+
     lines = [
         "",
         "【最终分类统计】",
@@ -647,8 +656,9 @@ def protect_core_overseas_geosite(
     # Only DOMAIN suffix selectors cover their parent suffix space. FULL
     # selectors protect one exact host and must not erase broader CN domains.
     for kind, value in domain_rules:
-        if kind != T_DOMAIN:
-            continue
+        # A protected FULL selector is exact, but a CN DOMAIN parent would
+        # still cover that exact overseas host. Remove only that covering
+        # CN DOMAIN; never treat FULL as a suffix rule for CN FULL entries.
         labels = value.split(".")
         for index in range(len(labels)):
             protected_ancestors.add(".".join(labels[index:]))
