@@ -613,6 +613,81 @@ def protect_core_overseas_geosite(mapping: dict[str, list[tuple]], protected_ent
     return removed
 
 
+def protect_geolocation_not_cn(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Keep geosite:cn primary and remove covered entries from geolocation-!cn.
+
+    Attribute sets are compared independently so a category-specific entry is
+    never discarded because of a selector carrying different GeoSite attributes.
+    """
+    cn_entries = mapping.get("cn", [])
+    non_cn_entries = mapping.get("geolocation-!cn", [])
+    if not cn_entries or not non_cn_entries:
+        return 0
+
+    def group_by_attributes(entries: list[tuple]) -> dict[tuple[bytes, ...], list[tuple[int, str]]]:
+        grouped: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
+        for entry in entries:
+            if len(entry) == 2:
+                kind, value = entry
+                attrs = ()
+            elif len(entry) == 3:
+                kind, value, raw_attrs = entry
+                attrs = tuple(sorted(raw_attrs or ()))
+            else:
+                raise ValueError("Invalid GeoSite entry: expected 2 or 3 fields")
+            grouped.setdefault(attrs, []).append((kind, value))
+        return grouped
+
+    cn_by_attributes = group_by_attributes(cn_entries)
+    non_cn_by_attributes = group_by_attributes(non_cn_entries)
+    remaining: list[tuple[int, str, list[bytes]]] = []
+    removed = 0
+
+    for attrs, entries in non_cn_by_attributes.items():
+        protected = cn_by_attributes.get(attrs, [])
+        protected_exact = set(protected)
+        protected_suffix_trie = build_trie_from_entries(protected)
+        protected_keywords = [
+            value for kind, value in protected if kind == T_KEYWORD
+        ]
+        protected_regexes = []
+        for kind, value in protected:
+            if kind == T_REGEX:
+                pattern = clean_regex(value)
+                if pattern:
+                    protected_regexes.append(re.compile(pattern))
+
+        cleaned, stats = deduplicate_domain_entries(
+            entries,
+            exclude_domains=protected_exact,
+            exclude_trie=protected_suffix_trie,
+            keyword_type=T_KEYWORD,
+            regex_type=T_REGEX,
+            suffix_type=T_DOMAIN,
+            full_type=T_FULL,
+        )
+        removed += stats["excluded"]
+
+        for kind, value in cleaned:
+            overlaps = kind in (T_DOMAIN, T_FULL, T_KEYWORD) and any(
+                keyword in value for keyword in protected_keywords
+            )
+            if kind == T_FULL and not overlaps:
+                overlaps = any(pattern.search(value) for pattern in protected_regexes)
+            if overlaps:
+                removed += 1
+            else:
+                remaining.append((kind, value, list(attrs)))
+
+    mapping["geolocation-!cn"] = sorted(
+        remaining,
+        key=lambda entry: (entry[0], entry[1], tuple(entry[2])),
+    )
+    return removed
+
+
 def protect_core_overseas_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> dict[str, dict[str, int]]:
     """Re-apply protected overseas IP exclusions after raw categories are merged back."""
     protected = [
@@ -1733,6 +1808,14 @@ def main() -> None:
         final_geosite_totals["final"] -= final_cn_protected_removed
         final_geosite_report.append(
             f"geosite/cn: final core overseas protection removed {final_cn_protected_removed} entries"
+        )
+
+    final_geolocation_not_cn_removed = protect_geolocation_not_cn(out_sites)
+    if final_geolocation_not_cn_removed:
+        final_geosite_totals["final"] -= final_geolocation_not_cn_removed
+        final_geosite_report.append(
+            "geosite/geolocation-!cn: CN-first overlap removed "
+            f"{final_geolocation_not_cn_removed} entries"
         )
 
     print(
