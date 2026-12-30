@@ -364,6 +364,8 @@ def main() -> None:
     hybrid_overlap_report = geo.build_cross_category_overlap_report(
         geo.read_geosite(args.out_dir / "geosite.dat"),
         geo.read_geoip(args.out_dir / "geoip.dat"),
+        domains_normalized=True,
+        report_timing=True,
     )
     print(
         f"  Hybrid cross-category overlap report: {time.perf_counter() - overlap_started:.2f}s",
