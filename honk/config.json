@@ -1,47 +1,49 @@
 {
-  "_mode_note": "模式：native / sing-box / hybrid",
   "source_mode": "hybrid",
-  "_exclude_note": "排除分类；支持 sing-box / hybrid 模式",
-  "exclude_categories": [
-    "fakeip-filter",
-    "ai",
-    "pixiv",
-    "youtube"
-  ],
-  "_geosite_exclude_note": "仅排除 geosite.dat 分类，不影响 geoip.dat；可填写 private、lan、video、cn 或其他 GeoSite 分类",
-  "exclude_geosite_categories": [],
-  "_geosite_priority_note": "GeoSite 优先级，数组从高到低；不在列表中的分类统一排在已配置分类之后",
-  "geosite_category_priority": [
-    "private",
-    "lan",
-    "video",
-    "cn"
-  ],
-  "_geosite_note": "补充 native 分类；仅 hybrid 模式",
-  "native_geosite_categories": [
-    "cn",
-    "lan",
-    "openai",
-    "github",
-    "google",
-    "telegram"
-  ],
-  "native_geoip_categories": [
-    "cn",
-    "openai",
-    "google",
-    "telegram"
-  ],
-  "_rename_note": "改名并补入 native 分类；仅 hybrid",
-  "native_geosite_rename": {
-    "overseas": "geolocation-!cn",
-    "surfing-direct": "lan",
-    "cn-mirror": "cn",
-    "chinamedia": "video",
-    "douyin": "video",
-    "bilibili": "video"
+  "exclude": {
+    "categories": [
+      "fakeip-filter",
+      "ai",
+      "pixiv",
+      "youtube"
+    ],
+    "geosite": []
   },
-  "native_geoip_rename": {
-    "lan": "private"
+  "priority": {
+    "geosite": [
+      "private",
+      "lan",
+      "video",
+      "cn"
+    ]
+  },
+  "native": {
+    "geosite": [
+      "cn",
+      "lan",
+      "openai",
+      "github",
+      "google",
+      "telegram"
+    ],
+    "geoip": [
+      "cn",
+      "openai",
+      "google",
+      "telegram"
+    ],
+    "rename": {
+      "geosite": {
+        "overseas": "geolocation-!cn",
+        "surfing-direct": "lan",
+        "cn-mirror": "cn",
+        "chinamedia": "video",
+        "douyin": "video",
+        "bilibili": "video"
+      },
+      "geoip": {
+        "lan": "private"
+      }
+    }
   }
 }
