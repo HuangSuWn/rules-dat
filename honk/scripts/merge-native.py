@@ -233,9 +233,7 @@ def merge_geosite(
     if custom_cn_entries:
         geo.preserve_custom_cn_entries(output, custom_cn_entries)
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
-    custom_cn_overlap_removed = geo.remove_custom_cn_overlaps(
-        output, custom_cn_entries or []
-    )
+    priority_overlap_removed = geo.apply_geosite_category_priority(output)
     excluded_count = (
         remove_excluded_categories(output, excluded_categories)
         if excluded_categories is not None else 0
@@ -249,7 +247,7 @@ def merge_geosite(
         "categories": len(output),
         "protected_cn_entries_removed": protected_removed,
         "geolocation_not_cn_entries_removed": geolocation_not_cn_removed,
-        "custom_cn_overlaps_removed": custom_cn_overlap_removed,
+        "priority_overlaps_removed": priority_overlap_removed,
         "excluded_categories_removed": excluded_count,
         "category_counts": category_counts,
     }
@@ -388,7 +386,8 @@ def main() -> None:
         f"原生分类合并：GeoSite {len(site_categories)} 个，GeoIP {len(ip_categories)} 个，自定义 GeoIP {len(custom_geoip)} 个",
         f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
         f"大陆规则保护：GeoSite 移除 {site_stats['protected_cn_entries_removed']} 条，GeoIP 调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
-        f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条，其他分类移除 {site_stats['custom_cn_overlaps_removed']} 条",
+        f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
+        f"GeoSite 优先级：private > lan > cn > 其他，移除 {site_stats['priority_overlaps_removed']} 条",
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
     build_file = args.out_dir / "BUILD.txt"
