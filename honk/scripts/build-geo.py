@@ -25,7 +25,6 @@ import argparse
 import csv
 import datetime
 import gzip
-import hashlib
 import heapq
 import ipaddress
 import os
@@ -275,17 +274,14 @@ def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None
 
 
 def append_category_inventory(build_file: Path, geosite_path: Path, geoip_path: Path) -> None:
-    """Append the exact category names present in the final generated dat files."""
-    geosite_categories = sorted(read_geosite(geosite_path))
-    geoip_categories = sorted(read_geoip(geoip_path))
+    """Append a compact count of final categories without listing every code."""
+    geosite_count = len(read_geosite(geosite_path))
+    geoip_count = len(read_geoip(geoip_path))
     lines = [
         "",
-        "[Final Category Inventory]",
-        f"geosite.dat ({len(geosite_categories)}):",
-        *(f"  - {code}" for code in geosite_categories),
-        "",
-        f"geoip.dat ({len(geoip_categories)}):",
-        *(f"  - {code}" for code in geoip_categories),
+        "【最终分类统计】",
+        f"geosite.dat：{geosite_count:,} 个分类",
+        f"geoip.dat：{geoip_count:,} 个分类",
     ]
     with build_file.open("a", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
@@ -772,27 +768,12 @@ def collapse_cidrs(
 # ── 主构建流程 ──────────────────────────────────────────────────────────
 
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def fingerprint_source(label: str, path: Path | None) -> str:
-    """Record the size and SHA-256 digest of a downloaded input file."""
-    if path is None or not path.is_file():
-        return f"{label}: skipped or missing"
-    return f"{label}: size={path.stat().st_size:,} sha256={sha256_file(path)}"
-
-
 def build_source_contribution_report(
     domain_sources: dict[str, list[tuple[int, str]]],
     cidr_sources: dict[str, list[str]],
 ) -> list[str]:
-    """Report exact cross-source reuse without removing source-specific rules."""
-    lines = ["[Source Contribution Report]", "Domain sources (after in-source normalization):"]
+    """Summarize each upstream's contribution without dropping source rules."""
+    lines = ["【来源贡献统计】", "域名规则："]
     domain_sets: dict[str, set[tuple[int, str]]] = {}
     for name, entries in domain_sources.items():
         normalized, _ = deduplicate_domain_entries(
@@ -808,11 +789,11 @@ def build_source_contribution_report(
         values = domain_sets[name]
         shared = sum(1 for value in values if domain_owners.get(value, 0) > 1)
         lines.append(
-            f"  {name}: raw={len(domain_sources[name]):,}, normalized_unique={len(values):,}, "
-            f"shared_with_other_sources={shared:,}, unique_to_source={len(values) - shared:,}"
+            f"  {name}：原始 {len(domain_sources[name]):,} 条，有效 {len(values):,} 条，"
+            f"跨源共享 {shared:,} 条，来源独有 {len(values) - shared:,} 条"
         )
 
-    lines.append("CN GeoIP sources (exact normalized CIDRs; containment overlaps are separate):")
+    lines.append("中国 IP 网段：")
     cidr_sets: dict[str, set[str]] = {}
     for name, entries in cidr_sources.items():
         values = set()
@@ -830,10 +811,10 @@ def build_source_contribution_report(
         values = cidr_sets[name]
         shared = sum(1 for value in values if cidr_owners.get(value, 0) > 1)
         lines.append(
-            f"  {name}: raw={len(cidr_sources[name]):,}, valid_unique={len(values):,}, "
-            f"shared_with_other_sources={shared:,}, unique_to_source={len(values) - shared:,}"
+            f"  {name}：原始 {len(cidr_sources[name]):,} 条，有效 {len(values):,} 条，"
+            f"跨源共享 {shared:,} 条，来源独有 {len(values) - shared:,} 条"
         )
-    lines.append("  Note: contribution statistics are diagnostic only; no source is discarded.")
+    lines.append("说明：仅统计各来源贡献，不会因重复而丢弃任何来源规则。")
     return lines
 
 
@@ -1001,41 +982,28 @@ def build_cross_category_overlap_report(
 
     if report_timing:
         print(
-            f"  Cross-category phases: domain index={domain_index_seconds:.2f}s, "
-            f"domain pairs={domain_overlap_seconds:.2f}s, "
-            f"GeoIP index={geoip_index_seconds:.2f}s, "
-            f"GeoIP sweep={cidr_sweep_seconds:.2f}s",
+            f"  重叠检查耗时：域名索引 {domain_index_seconds:.2f} 秒，"
+            f"域名比对 {domain_overlap_seconds:.2f} 秒，"
+            f"GeoIP 索引 {geoip_index_seconds:.2f} 秒，"
+            f"网段扫描 {cidr_sweep_seconds:.2f} 秒",
             flush=True,
         )
 
-    lines = ["[Cross-Category Overlap Report]"]
-    lines.append(
-        f"  exact domain values shared across categories: "
-        f"{sum(record[0] for record in exact_pairs.values()):,} "
-        f"across {len(exact_pairs):,} category pairs"
-    )
-    lines.append(
-        f"  parent-suffix coverage across categories: "
-        f"{sum(record[0] for record in suffix_pairs.values()):,} "
-        f"across {len(suffix_pairs):,} category pairs"
-    )
-    lines.append(f"  overlapping GeoIP category pairs: {len(cidr_pairs):,}")
-    for pair in sorted(exact_pairs)[:20]:
-        count, samples = exact_pairs[pair]
-        lines.append(
-            f"  domain exact {pair[0]} <-> {pair[1]}: {count:,} values; "
-            f"sample={', '.join(samples)}"
-        )
-    for pair in sorted(suffix_pairs)[:20]:
-        count, samples = suffix_pairs[pair]
-        lines.append(
-            f"  domain suffix {pair[0]} <-> {pair[1]}: {count:,} overlaps; "
-            f"sample={', '.join(f'{parent} covers {child}' for parent, child in samples)}"
-        )
-    for pair in sorted(cidr_pairs)[:20]:
-        left_net, right_net = cidr_pairs[pair]
-        lines.append(f"  GeoIP {pair[0]} <-> {pair[1]}: {left_net} overlaps {right_net}")
-    lines.append("  Note: cross-category overlaps are diagnostic only; no category entries are removed.")
+    lines = [
+        "【跨分类重叠检查】",
+        (
+            f"完全相同域名：{sum(record[0] for record in exact_pairs.values()):,} 条，"
+            f"涉及 {len(exact_pairs):,} 组分类"
+        ),
+        (
+            f"父域名覆盖子域：{sum(record[0] for record in suffix_pairs.values()):,} 条，"
+            f"涉及 {len(suffix_pairs):,} 组分类"
+        ),
+        f"GeoIP 网段重叠：{len(cidr_pairs):,} 组分类",
+        "说明：仅用于提示潜在交叉，不会删除或改写任何规则。",
+    ]
+    return lines
+
     return lines
 
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
@@ -1793,48 +1761,33 @@ def main() -> None:
     write_geoip(args.out_geoip, out_ips)
 
     gs_sz, gi_sz = args.out_geosite.stat().st_size, args.out_geoip.stat().st_size
-    gs_sha, gi_sha = sha256_file(args.out_geosite), sha256_file(args.out_geoip)
 
     bm7_domain_raw = sum(len(domains) for domains, _ in bm7_cache.values())
     bm7_cidr_raw = sum(len(cidrs) for _, cidrs in bm7_cache.values())
-    source_fingerprint_report = [
-        f"Blackmatrix7 commit: {os.environ.get('BM7_COMMIT_SHA', 'unknown')}",
-        fingerprint_source("MetaCubeX geosite.dat", args.mcx_geosite),
-        fingerprint_source("MetaCubeX geoip.dat", args.mcx_geoip),
-        fingerprint_source("Surfing custom rules", args.surfing_dir / "box_bll/clash/etc/自定义规则.list"),
-        fingerprint_source("Surfing WebRTC", args.surfing_dir / "box_bll/clash/rules/WebRTC.list"),
-        fingerprint_source("AWAvenue Ads", args.awavenue_yaml),
-        fingerprint_source("Hackl0us CN IPv4", args.hackl0us_cn),
-        fingerprint_source("ispip CN IPv6", args.clang_cn_v6),
-        fingerprint_source("X-Shelby CN IPv4", args.shelby_cn_v4),
-        fingerprint_source("X-Shelby CN IPv6", args.shelby_cn_v6),
-        fingerprint_source("IPinfo Lite", args.ipinfo_lite_csv),
-    ]
     source_report = [
         (
-            "MetaCubeX: "
-            f"geosite={sum(len(items) for items in mcx_sites.values()):,}, "
-            f"geoip={sum(len(items) for items in mcx_ips.values()):,} raw entries"
+            "MetaCubeX："
+            f"geosite {sum(len(items) for items in mcx_sites.values()):,} 条，"
+            f"geoip {sum(len(items) for items in mcx_ips.values()):,} 条"
         ),
-        f"Blackmatrix7 (loaded categories): domain={bm7_domain_raw:,}, cidr={bm7_cidr_raw:,} raw entries",
+        f"Blackmatrix7：域名 {bm7_domain_raw:,} 条，网段 {bm7_cidr_raw:,} 条",
         (
-            "GitMetaio/Surfing: "
-            f"domain={len(surfing_custom_doms) + len(surfing_webrtc_doms):,}, "
-            f"cidr={len(surfing_custom_ips) + len(surfing_webrtc_ips):,} raw entries"
+            "GitMetaio/Surfing："
+            f"域名 {len(surfing_custom_doms) + len(surfing_webrtc_doms):,} 条，"
+            f"网段 {len(surfing_custom_ips) + len(surfing_webrtc_ips):,} 条"
         ),
-        f"TG-Twilight/AWAvenue: domain={len(aw_doms):,}, cidr={len(aw_ips):,} raw entries",
-        f"Hackl0us/GeoIP2-CN: cidr={len(hackl0us_cn_cidrs):,} raw entries",
-        f"ispip.clang.cn: cidr={len(clang_cn_v6_cidrs):,} raw entries",
+        f"AWAvenue Ads：域名 {len(aw_doms):,} 条，网段 {len(aw_ips):,} 条",
+        f"Hackl0us：IPv4 网段输入 {len(hackl0us_cn_cidrs):,} 条",
+        f"ispip.clang.cn：IPv6 网段输入 {len(clang_cn_v6_cidrs):,} 条",
+        f"X-Shelby：IPv4 {len(shelby_cn_v4_cidrs):,} 条，IPv6 {len(shelby_cn_v6_cidrs):,} 条",
         (
-            "X-Shelby/geoip: "
-            f"v4={len(shelby_cn_v4_cidrs):,}, v6={len(shelby_cn_v6_cidrs):,} raw entries"
-        ),
-        (
-            "IPinfo Lite: "
-            f"{'loaded' if args.ipinfo_lite_csv is not None else 'skipped'}, "
-            f"CN cidr={len(ipinfo_cn_cidrs):,} raw entries"
+            "IPinfo Lite："
+            f"{'已启用' if args.ipinfo_lite_csv is not None else '未启用'}，"
+            f"中国网段 {len(ipinfo_cn_cidrs):,} 条"
         ),
     ]
+    print(f"  geosite.dat：{len(out_sites):,} 个分类，{gs_sz:,} 字节")
+    print(f"  geoip.dat：{len(out_ips):,} 个分类，{gi_sz:,} 字节")
     print(f"  geosite.dat: {len(out_sites)} codes, {gs_sz:,} bytes, sha256={gs_sha[:16]}...")
     print(f"  geoip.dat  : {len(out_ips)} codes, {gi_sz:,} bytes, sha256={gi_sha[:16]}...")
 
@@ -1845,17 +1798,17 @@ def main() -> None:
         )
         source_report_seconds = time.perf_counter() - report_started
         print(
-            f"  Source contribution report: {source_report_seconds:.2f}s",
+            f"  来源贡献统计耗时：{source_report_seconds:.2f} 秒",
             flush=True,
         )
 
         if args.defer_cross_category_overlap_report:
             cross_category_report = [
                 "[Cross-Category Overlap Report]",
-                "  deferred: final hybrid report is generated after native categories are merged.",
+                "说明：混合模式将在原生分类合并后生成最终检查结果。",
             ]
             print(
-                "  Cross-category overlap report: deferred to final hybrid output.",
+                "跨分类重叠检查：延后至混合结果生成。",
                 flush=True,
             )
         else:
@@ -1865,57 +1818,45 @@ def main() -> None:
             )
             overlap_report_seconds = time.perf_counter() - report_started
             print(
-                f"  Cross-category overlap report: {overlap_report_seconds:.2f}s",
+                f"  跨分类重叠检查耗时：{overlap_report_seconds:.2f} 秒",
                 flush=True,
             )
+        domain_totals = {
+            key: sum(stats[key] for stats in domain_bucket_stats.values())
+            for key in ("raw", "exact", "excluded", "subsumed", "final")
+        }
         summary = [
-            f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
-            "sources:",
-            "  - MetaCubeX/meta-rules-dat (base geosite/geoip + Surfing .mrs upstream)",
-            "  - blackmatrix7/ios_rule_script (rule/Clash full *_Classical.yaml)",
-            "  - GitMetaio/Surfing (AWAvenue-Ads-Rule + 自定义规则.list + WebRTC.list)",
-            "  - Hackl0us/GeoIP2-CN (CN-ip-cidr.txt)",
-            "  - ispip.clang.cn/all_cn_ipv6.txt",
-            "  - X-Shelby/geoip (cn_v4.txt + cn_v6.txt)",
-            f"  - IPinfo Lite (country_code==CN, {len(ipinfo_cn_cidrs):,} raw CIDRs)" if ipinfo_cn_cidrs else "  - IPinfo Lite (skipped)",
-            f"geosite.dat: {gs_sz} bytes ({len(out_sites)} codes) sha256={gs_sha}",
-            f"geoip.dat: {gi_sz} bytes ({len(out_ips)} codes) sha256={gi_sha}",
+            f"构建时间：{datetime.datetime.now().isoformat(timespec='seconds')}",
+            "构建模式：原生规则融合",
             "",
-            "[Source Input Report]",
+            "【数据文件】",
+            f"geosite.dat：{len(out_sites):,} 个分类，{sum(len(items) for items in out_sites.values()):,} 条规则，{gs_sz:,} 字节",
+            f"geoip.dat：{len(out_ips):,} 个分类，{sum(len(items) for items in out_ips.values()):,} 条网段，{gi_sz:,} 字节",
+            "",
+            "【数据来源】",
             *source_report,
             "",
-            "[Source Fingerprint Report]",
-            *source_fingerprint_report,
-            "",
-            "[Core Overseas Protection]",
-            "categories: " + ", ".join(CORE_OVERSEAS_PROTECT_CATEGORIES),
-            f"custom suffixes: {len(strict_overseas_extra_domains)}",
+            "【规则处理汇总】",
             (
-                "merged-cn rules excluded before final merge: "
-                f"{domain_bucket_stats['merged-cn']['excluded']:,}"
+                f"域名：输入 {domain_totals['raw']:,} 条，精确去重后 {domain_totals['exact']:,} 条，"
+                f"排除 {domain_totals['excluded']:,} 条，后缀覆盖 {domain_totals['subsumed']:,} 条，"
+                f"最终 {domain_totals['final']:,} 条"
             ),
-            f"final CN geosite entries removed after merge: {final_cn_protected_removed:,}",
             (
-                "final CN geoip networks adjusted after merge: "
-                + ", ".join(f"{code}={data['adjusted']:,}" for code, data in final_geoip_protection_stats.items())
+                f"GeoSite 最终清理：无效 {final_geosite_totals['invalid']:,} 条，"
+                f"重复 {final_geosite_totals['duplicate']:,} 条，"
+                f"后缀覆盖 {final_geosite_totals['subsumed']:,} 条"
             ),
+            f"GeoIP：最终保留 {sum(len(items) for items in out_ips.values()):,} 条网段",
             "",
-            "[Domain Dedup Report]",
-            *domain_report,
-            "",
-            "[Final Geosite Dedup Report]",
+            "【核心海外规则保护】",
+            f"保护分类：{len(CORE_OVERSEAS_PROTECT_CATEGORIES)} 个，补充保护域名：{len(strict_overseas_extra_domains)} 个",
+            f"大陆域名规则预先排除：{domain_bucket_stats['merged-cn']['excluded']:,} 条",
+            f"最终从大陆 GeoSite 移除：{final_cn_protected_removed:,} 条",
             (
-                "totals: "
-                f"raw={final_geosite_totals['raw']:,}, exact={final_geosite_totals['exact']:,}, "
-                f"invalid={final_geosite_totals['invalid']:,}, "
-                f"duplicate={final_geosite_totals['duplicate']:,}, "
-                f"subsumed={final_geosite_totals['subsumed']:,}, "
-                f"final={final_geosite_totals['final']:,}"
+                "最终大陆 GeoIP 调整："
+                f"{sum(data['adjusted'] for data in final_geoip_protection_stats.values()):,} 个网段"
             ),
-            *final_geosite_report,
-            "",
-            "[GeoIP Collapse Report]",
-            *ip_report,
             "",
             *source_contribution_report,
             "",
