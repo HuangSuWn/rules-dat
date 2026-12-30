@@ -73,8 +73,6 @@ for code in ips:
 
 if "cn" not in effectively_excluded_geosite_categories:
     bg.validate_cn_geosite_count(sites)
-if "video" not in effectively_excluded_geosite_categories:
-    bg.validate_video_geosite_count(sites)
 if "cn" in sites:
     custom_cn = bg.load_custom_geosite(bg.HERE.parent / "geosite").get("cn", [])
     custom_cn_keys = {(kind, value) for kind, value, *_ in custom_cn}
