@@ -31,20 +31,29 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             (geo.T_DOMAIN, "bilibili.com", [attr_b]),
         ])
 
-    def test_category_inventory_reports_compact_category_counts(self):
+    def test_category_inventory_lists_each_category_and_its_count(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             site_path, ip_path, build_path = root / "geosite.dat", root / "geoip.dat", root / "BUILD.txt"
-            geo.write_geosite(site_path, {"proxy": [], "cn": []})
-            geo.write_geoip(ip_path, {"private": [], "cn": []})
+            geo.write_geosite(site_path, {
+                "proxy": [(geo.T_DOMAIN, "example.com", [])],
+                "cn": [],
+            })
+            geo.write_geoip(ip_path, {
+                "private": [(bytes([10, 0, 0, 0]), 8)],
+                "cn": [],
+            })
             build_path.write_text("build summary\n", encoding="utf-8")
 
             geo.append_category_inventory(build_path, site_path, ip_path)
             content = build_path.read_text(encoding="utf-8")
 
             self.assertIn("geosite.dat：2 个分类", content)
+            self.assertIn("  - cn：0 条规则", content)
+            self.assertIn("  - proxy：1 条规则", content)
             self.assertIn("geoip.dat：2 个分类", content)
-            self.assertNotIn("  - cn", content)
+            self.assertIn("  - cn：0 条网段", content)
+            self.assertIn("  - private：1 条网段", content)
 
     def test_rejects_invalid_geosite_entry_shape(self):
         with self.assertRaisesRegex(ValueError, "expected 2 or 3 fields"):
