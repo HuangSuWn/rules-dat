@@ -1850,7 +1850,7 @@ def main() -> None:
 
         report_started = time.perf_counter()
         cross_category_report = build_cross_category_overlap_report(
-            out_sites, out_ips
+            out_sites, out_ips, domains_normalized=True, report_timing=True
         )
         overlap_report_seconds = time.perf_counter() - report_started
         print(
