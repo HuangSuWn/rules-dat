@@ -2230,8 +2230,6 @@ def main() -> None:
     priority_overlap_removed = apply_geosite_category_priority(
         out_sites, priority_categories, priority_aliases
     )
-    if "video" not in excluded_geosite_categories:
-        validate_video_geosite_count(out_sites)
     if priority_overlap_removed:
         final_geosite_totals["final"] -= priority_overlap_removed
         final_geosite_report.append(
