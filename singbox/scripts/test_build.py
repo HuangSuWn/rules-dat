@@ -96,5 +96,31 @@ class SingBoxBuildFailureTests(unittest.TestCase):
         self.assertIn(logical, result["rules"])
 
 
+    def test_cn_category_has_priority_over_geolocation_not_cn(self):
+        parser = RuleParser()
+        cn_data = {
+            "version": 4,
+            "rules": [{"domain": ["shared.example", "cn-only.example"]}],
+        }
+        non_cn_data = {
+            "version": 4,
+            "rules": [{"domain": ["SHARED.EXAMPLE.", "outside.example"]}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            cn_path = Path(tmp) / "geosite-cn.json"
+            non_cn_path = Path(tmp) / "geosite-geolocation-!cn.json"
+            cn_path.write_text(json.dumps(cn_data), encoding="utf-8")
+            non_cn_path.write_text(json.dumps(non_cn_data), encoding="utf-8")
+
+            removed = parser.process_cn_geolocation_overlap(tmp)
+
+            self.assertEqual(removed, 1)
+            self.assertEqual(json.loads(cn_path.read_text(encoding="utf-8")), cn_data)
+            self.assertEqual(
+                json.loads(non_cn_path.read_text(encoding="utf-8")),
+                {"version": 4, "rules": [{"domain": ["outside.example"]}]},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
