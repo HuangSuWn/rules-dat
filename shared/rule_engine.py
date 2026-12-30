@@ -10,15 +10,58 @@ import re
 from collections.abc import Iterable, Mapping
 
 T_KEYWORD, T_REGEX, T_DOMAIN, T_FULL = 0, 1, 2, 3
-DOMAIN_VALID_RE = re.compile(r"^[a-z0-9._-]+$")
+DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9_-]+$")
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
 
 def normalize_domain(value: str) -> str | None:
-    value = value.strip().lower().lstrip("+.").rstrip(".")
-    if not value or not DOMAIN_VALID_RE.fullmatch(value):
+    """Normalize DNS names to lowercase ASCII/Punycode with label validation.
+
+    A leading dot or '+.' suffix marker and one terminal root dot are accepted.
+    Leading underscores remain supported for service-discovery labels such as
+    _sip._tcp.example.com; ordinary labels follow hostname hyphen boundaries.
+    """
+    if not isinstance(value, str):
         return None
-    return value
+    value = value.strip().translate({
+        ord("\u3002"): ".", ord("\uff0e"): ".", ord("\uff61"): "."
+    })
+    if value.startswith("+."):
+        value = value[2:]
+    elif value.startswith("."):
+        value = value[1:]
+    if value.endswith("."):
+        value = value[:-1]
+    value = value.lower()
+    if not value or len(value) > 1024:
+        return None
+
+    labels = value.split(".")
+    normalized = []
+    for label in labels:
+        if not label:
+            return None
+        if any(ord(char) > 127 for char in label):
+            try:
+                label = label.encode("idna").decode("ascii").lower()
+            except UnicodeError:
+                return None
+        if len(label) > 63 or not DOMAIN_LABEL_RE.fullmatch(label):
+            return None
+        if label.startswith("_"):
+            if len(label) == 1:
+                return None
+        elif not (
+            label[0].isalnum()
+            and label[-1].isalnum()
+        ):
+            return None
+        normalized.append(label)
+
+    result = ".".join(normalized)
+    if len(result) > 253:
+        return None
+    return result
 
 
 def clean_regex(pattern: str) -> str | None:
@@ -71,26 +114,42 @@ def deduplicate_domain_entries(
 ) -> tuple[list[tuple[int, str]], dict[str, int]]:
     """Normalize, exact-deduplicate and suffix-collapse typed domain entries."""
     raw_items = list(raw_items)
-    stats = {"raw": len(raw_items), "exact": 0, "excluded": 0, "subsumed": 0, "final": 0}
+    stats = {
+        "raw": len(raw_items), "exact": 0, "invalid": 0, "duplicate": 0,
+        "excluded": 0, "subsumed": 0, "final": 0,
+    }
     unique: set[tuple[int, str]] = set()
     for kind, raw_value in raw_items:
-        value = raw_value.strip().lower()
+        if not isinstance(raw_value, str):
+            stats["invalid"] += 1
+            continue
+        value = raw_value.strip()
         if kind in (suffix_type, full_type):
             normalized = normalize_domain(value)
             if normalized is None:
+                stats["invalid"] += 1
                 continue
             value = normalized
         elif kind == regex_type:
             normalized = clean_regex(value)
             if normalized is None:
+                stats["invalid"] += 1
                 continue
             value = normalized
         elif kind == keyword_type:
+            value = value.lower()
             if not value:
+                stats["invalid"] += 1
                 continue
+        elif not value:
+            stats["invalid"] += 1
+            continue
         if value:
             unique.add((kind, value))
+        else:
+            stats["invalid"] += 1
     stats["exact"] = len(unique)
+    stats["duplicate"] = stats["raw"] - stats["invalid"] - stats["exact"]
 
     filtered: set[tuple[int, str]] = set()
     for kind, value in unique:
