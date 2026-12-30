@@ -188,6 +188,9 @@ jobs:
           if [ -s honk/work/ipinfo_lite.csv.gz ]; then
             EXTRA_ARGS+=(--ipinfo-lite-csv honk/work/ipinfo_lite.csv.gz)
           fi
+          if [ "${{ needs.prepare-honk-mode.outputs.mode }}" = "hybrid" ]; then
+            EXTRA_ARGS+=(--defer-cross-category-overlap-report)
+          fi
           TZ=Asia/Shanghai python3 honk/scripts/build-geo.py \
             --mcx-geosite honk/work/metacubex-geosite.dat \
             --mcx-geoip honk/work/metacubex-geoip.dat \
