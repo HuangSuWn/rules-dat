@@ -271,13 +271,51 @@ class FinalCoreProtectionTests(unittest.TestCase):
 
         geo.protect_core_overseas_geosite(mapping, protected)
         geo.preserve_custom_cn_entries(mapping, custom_cn)
-        removed = geo.remove_custom_cn_overlaps(mapping, custom_cn)
+        removed = geo.apply_geosite_category_priority(mapping)
 
         self.assertEqual(
             {(kind, value) for kind, value, _ in mapping["cn"]},
             set(custom_cn),
         )
         self.assertEqual(removed, 4)
+        self.assertEqual(mapping["google"], [
+            (geo.T_DOMAIN, "google.com", []),
+        ])
+
+    def test_private_lan_cn_priority_filters_only_lower_categories(self):
+        mapping = {
+            "private": [
+                (geo.T_DOMAIN, "private.test", []),
+            ],
+            "lan": [
+                (geo.T_DOMAIN, "host.private.test", []),
+                (geo.T_DOMAIN, "lan.test", []),
+            ],
+            "cn": [
+                (geo.T_DOMAIN, "host.private.test", []),
+                (geo.T_DOMAIN, "host.lan.test", []),
+                (geo.T_DOMAIN, "cn.test", []),
+            ],
+            "google": [
+                (geo.T_FULL, "cdn.private.test", []),
+                (geo.T_FULL, "cdn.lan.test", []),
+                (geo.T_FULL, "cdn.cn.test", []),
+                (geo.T_DOMAIN, "google.com", []),
+            ],
+        }
+
+        removed = geo.apply_geosite_category_priority(mapping)
+
+        self.assertEqual(removed, 6)
+        self.assertEqual(mapping["private"], [
+            (geo.T_DOMAIN, "private.test", []),
+        ])
+        self.assertEqual(mapping["lan"], [
+            (geo.T_DOMAIN, "lan.test", []),
+        ])
+        self.assertEqual(mapping["cn"], [
+            (geo.T_DOMAIN, "cn.test", []),
+        ])
         self.assertEqual(mapping["google"], [
             (geo.T_DOMAIN, "google.com", []),
         ])
