@@ -659,8 +659,15 @@ class RuleParser:
             final_non_cn_data = updated_non_cn_data
             final_cn_data = cn_data
 
+            final_non_cn_data, semantic_removed = subtract_domain_overlaps(
+                final_cn_data, final_non_cn_data
+            )
             final_non_cn_data = deduplicate_json(final_non_cn_data)
             final_non_cn_data = convert_sets_to_lists(final_non_cn_data)
+            if semantic_removed:
+                logging.info(
+                    f"{category}: CN 优先清理既有 @!cn 重叠规则 {semantic_removed} 项"
+                )
 
             # 保存去重后的非cn文件
             save_json(final_non_cn_data, non_cn_path)
@@ -675,10 +682,18 @@ class RuleParser:
             non_cn_data = subtract_rules(general_data, cn_data)
             non_cn_path = os.path.join(directory, f"{category}@!cn.json")
 
-            final_non_cn_data = non_cn_data  # 保存非cn数据
-            final_cn_data = cn_data  # 保留原始的cn数据
+            final_non_cn_data = non_cn_data
+            final_cn_data = cn_data
 
-            # 无须去重
+            final_non_cn_data, semantic_removed = subtract_domain_overlaps(
+                final_cn_data, final_non_cn_data
+            )
+            final_non_cn_data = deduplicate_json(final_non_cn_data)
+            if semantic_removed:
+                logging.info(
+                    f"{category}: CN 优先清理生成的 @!cn 重叠规则 {semantic_removed} 项"
+                )
+
             save_json(final_non_cn_data, non_cn_path)
             save_json(final_cn_data, cn_path)
 
@@ -691,10 +706,16 @@ class RuleParser:
             cn_data = subtract_rules(general_data, non_cn_data)
             cn_path = os.path.join(directory, f"{category}@cn.json")
 
-            final_non_cn_data = non_cn_data  # 保留原始的非cn数据
-            final_cn_data = cn_data  # 更新后的cn数据
+            final_non_cn_data = non_cn_data
+            final_cn_data, semantic_removed = subtract_domain_overlaps(
+                final_non_cn_data, cn_data
+            )
+            final_cn_data = deduplicate_json(final_cn_data)
+            if semantic_removed:
+                logging.info(
+                    f"{category}: 根据既有 @!cn 清理生成的 @cn 重叠规则 {semantic_removed} 项"
+                )
 
-            # 无须去重
             save_json(final_non_cn_data, non_cn_path)
             save_json(final_cn_data, cn_path)
 
