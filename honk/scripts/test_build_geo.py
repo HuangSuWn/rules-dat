@@ -88,6 +88,50 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
         self.assertEqual(stats["duplicate"], 1)
 
 
+class CoreOverseasProtectionTests(unittest.TestCase):
+    def test_core_protection_catalog_includes_critical_services_but_not_emby(self):
+        protected = set(geo.CORE_OVERSEAS_PROTECT_CATEGORIES)
+        self.assertTrue({"googlefcm", "steam", "apple", "microsoft"} <= protected)
+        self.assertNotIn("emby", protected)
+
+    def test_core_protection_excludes_suffix_and_exact_keyword_without_boundary_overreach(self):
+        category_entries = {
+            category: [] for category in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+        }
+        category_entries["steam"] = [
+            (geo.T_DOMAIN, "steampowered.com"),
+        ]
+        category_entries["googlefcm"] = [
+            (geo.T_KEYWORD, "mtalk.google"),
+        ]
+        extra_domains = [(geo.T_DOMAIN, "protected.example")]
+        protected = geo.build_core_overseas_protection(category_entries, extra_domains)
+        protected_set = set(protected)
+        protected_trie = geo.build_trie_from_entries(protected)
+
+        result, stats = geo.dedup_domains(
+            [
+                (geo.T_DOMAIN, "steampowered.com"),
+                (geo.T_FULL, "api.steampowered.com"),
+                (geo.T_FULL, "notsteampowered.com"),
+                (geo.T_KEYWORD, "mtalk.google"),
+                (geo.T_DOMAIN, "protected.example"),
+                (geo.T_FULL, "other.example"),
+            ],
+            exclude_domains=protected_set,
+            exclude_trie=protected_trie,
+        )
+
+        self.assertEqual(
+            result,
+            [
+                (geo.T_FULL, "notsteampowered.com"),
+                (geo.T_FULL, "other.example"),
+            ],
+        )
+        self.assertEqual(stats["excluded"], 4)
+
+
 class CustomGeoIPLoadingTests(unittest.TestCase):
     def test_loads_and_collapses_custom_ipv4_networks(self):
         with tempfile.TemporaryDirectory() as tmp:
