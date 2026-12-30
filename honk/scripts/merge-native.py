@@ -36,7 +36,7 @@ def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict
         if target is None:
             target = source
         if not isinstance(target, str) or not target.strip():
-            raise ValueError(f"honk config {key} entries must have a target name or null")
+            raise ValueError(f"honk config {key} entries must have a non-empty target category name")
         source_code = geo.output_category_code(source.strip(), geoip=geoip)
         target_code = geo.output_category_code(target.strip(), geoip=geoip)
         if source_code in normalized and normalized[source_code] != target_code:
