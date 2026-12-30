@@ -229,7 +229,7 @@ def merge_geosite(
     for code, entries in combined.items():
         cleaned, _ = geo.deduplicate_geosite_entries(entries)
         output[code] = cleaned
-    protected_removed = protect_cn_geosite(output, normalized_native)
+    protected_removed = 0  # private > lan > cn priority supersedes overseas-first CN filtering.
     if custom_cn_entries:
         geo.preserve_custom_cn_entries(output, custom_cn_entries)
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
