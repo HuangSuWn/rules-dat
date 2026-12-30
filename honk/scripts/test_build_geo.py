@@ -245,6 +245,30 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "notapple.com", []),
         ])
 
+    def test_final_geosite_protection_matches_keyword_and_regex_selectors(self):
+        mapping = {
+            "cn": [
+                (geo.T_FULL, "colab.research.google.com", []),
+                (geo.T_FULL, "api.openai.com", []),
+                (geo.T_DOMAIN, "apple.com", []),
+                (geo.T_REGEX, r"^api\\.apple\\.com$", []),
+                (geo.T_KEYWORD, "apple", []),
+                (geo.T_FULL, "safe.example.cn", []),
+            ]
+        }
+        protected = [
+            (geo.T_KEYWORD, "colab"),
+            (geo.T_REGEX, r"^api\\.openai\\.com$"),
+            (geo.T_FULL, "api.apple.com"),
+        ]
+
+        removed = geo.protect_core_overseas_geosite(mapping, protected)
+
+        self.assertEqual(removed, 5)
+        self.assertEqual(mapping["cn"], [
+            (geo.T_FULL, "safe.example.cn", []),
+        ])
+
     def test_custom_cn_rules_override_other_categories_and_parent_suffix_covers_child(self):
         custom_cn = [
             (geo.T_DOMAIN, "mf.tzgm.cn"),
