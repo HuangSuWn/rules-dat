@@ -213,31 +213,43 @@ def deduplicate_geosite_entries(
     return result, stats
 
 
-def read_geosite(path: Path) -> dict[str, list[tuple[int, str, list[bytes]]]]:
+def read_geosite(
+    path: Path,
+    categories: set[str] | None = None,
+) -> dict[str, list[tuple[int, str, list[bytes]]]]:
+    """Read GeoSite data, optionally decoding only the requested categories."""
+    selected = (
+        {output_category_code(code) for code in categories}
+        if categories is not None else None
+    )
     data = path.read_bytes()
     out: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     for f, w, v in pb.iter_fields(data):
         if f != 1 or w != 2:
             continue
-        code = None
+        fields = list(pb.iter_fields(v))
+        code = next(
+            (pb.decode_utf8(value) for field, _, value in fields if field == 1),
+            None,
+        )
+        if not code or (selected is not None and output_category_code(code) not in selected):
+            continue
         entries = []
-        for f2, w2, v2 in pb.iter_fields(v):
-            if f2 == 1:
-                code = pb.decode_utf8(v2)
-            elif f2 == 2:
-                t, val = T_DOMAIN, None
-                attrs = []
-                for f3, w3, v3 in pb.iter_fields(v2):
-                    if f3 == 1:
-                        t = v3
-                    elif f3 == 2:
-                        val = pb.decode_utf8(v3)
-                    elif f3 == 3:
-                        attrs.append(v3)
-                if val is not None:
-                    entries.append((t, val, attrs))
-        if code:
-            out.setdefault(code, []).extend(entries)
+        for f2, w2, v2 in fields:
+            if f2 != 2 or w2 != 2:
+                continue
+            t, val = T_DOMAIN, None
+            attrs = []
+            for f3, w3, v3 in pb.iter_fields(v2):
+                if f3 == 1:
+                    t = v3
+                elif f3 == 2:
+                    val = pb.decode_utf8(v3)
+                elif f3 == 3:
+                    attrs.append(v3)
+            if val is not None:
+                entries.append((t, val, attrs))
+        out.setdefault(code, []).extend(entries)
     return out
 
 
@@ -255,28 +267,40 @@ def write_geosite(path: Path, mapping: dict[str, list[tuple[int, str, list[bytes
     path.write_bytes(b"".join(parts))
 
 
-def read_geoip(path: Path) -> dict[str, list[tuple[bytes, int]]]:
+def read_geoip(
+    path: Path,
+    categories: set[str] | None = None,
+) -> dict[str, list[tuple[bytes, int]]]:
+    """Read GeoIP data, optionally decoding only the requested categories."""
+    selected = (
+        {output_category_code(code, geoip=True) for code in categories}
+        if categories is not None else None
+    )
     data = path.read_bytes()
     out: dict[str, list[tuple[bytes, int]]] = {}
     for f, w, v in pb.iter_fields(data):
         if f != 1 or w != 2:
             continue
-        code = None
+        fields = list(pb.iter_fields(v))
+        code = next(
+            (pb.decode_utf8(value) for field, _, value in fields if field == 1),
+            None,
+        )
+        if not code or (selected is not None and output_category_code(code, geoip=True) not in selected):
+            continue
         cidrs = []
-        for f2, w2, v2 in pb.iter_fields(v):
-            if f2 == 1:
-                code = pb.decode_utf8(v2)
-            elif f2 == 2:
-                ip = pref = None
-                for f3, w3, v3 in pb.iter_fields(v2):
-                    if f3 == 1:
-                        ip = v3
-                    elif f3 == 2:
-                        pref = v3
-                if ip is not None and pref is not None:
-                    cidrs.append((ip, pref))
-        if code:
-            out.setdefault(code, []).extend(cidrs)
+        for f2, w2, v2 in fields:
+            if f2 != 2 or w2 != 2:
+                continue
+            ip = pref = None
+            for f3, w3, v3 in pb.iter_fields(v2):
+                if f3 == 1:
+                    ip = v3
+                elif f3 == 2:
+                    pref = v3
+            if ip is not None and pref is not None:
+                cidrs.append((ip, pref))
+        out.setdefault(code, []).extend(cidrs)
     return out
 
 
@@ -835,6 +859,11 @@ GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 
 # Guard against silently publishing an incomplete mainland China GeoSite set.
 MIN_CN_GEOSITE_ENTRIES = 100_000
+# The current video bucket has 896 rules; 500 catches major upstream loss
+# without treating ordinary source churn as a build failure.
+MIN_VIDEO_GEOSITE_ENTRIES = 500
+# IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
+MIN_IPINFO_LITE_CN_CIDRS = 10_000
 
 
 def apply_geosite_category_priority(
@@ -1430,6 +1459,78 @@ def validate_cn_geosite_count(
     return count
 
 
+def validate_video_geosite_count(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Reject silent loss of the core China video/streaming domain bucket."""
+    count = len(mapping.get("video") or [])
+    if count < MIN_VIDEO_GEOSITE_ENTRIES:
+        raise ValueError(
+            f"geosite:video unexpectedly small: {count:,} entries "
+            f"(minimum: {MIN_VIDEO_GEOSITE_ENTRIES:,})"
+        )
+    return count
+
+
+def read_ipinfo_lite_cn(path: Path | None) -> list[str]:
+    """Read IPinfo Lite CN networks and fail closed on malformed or empty exports."""
+    if path is None:
+        return []
+    if not path.is_file() or path.stat().st_size == 0:
+        raise ValueError(f"IPinfo Lite file is missing or empty: {path}")
+
+    opener = gzip.open if path.suffix.lower() == ".gz" else open
+    cidrs: list[str] = []
+    row_count = 0
+    malformed_rows = 0
+    invalid_cn_networks = 0
+    with opener(path, "rt", encoding="utf-8-sig", errors="replace", newline="") as handle:
+        reader = csv.reader(handle)
+        header = next(reader, None)
+        if not header:
+            raise ValueError("IPinfo Lite CSV is empty")
+        normalized_header = [item.strip().lower() for item in header]
+        try:
+            network_index = normalized_header.index("network")
+            country_index = normalized_header.index("country_code")
+        except ValueError as exc:
+            raise ValueError(
+                "IPinfo Lite CSV must contain network and country_code columns"
+            ) from exc
+
+        required_index = max(network_index, country_index)
+        for row in reader:
+            row_count += 1
+            if len(row) <= required_index:
+                malformed_rows += 1
+                continue
+            if row[country_index].strip().upper() != "CN":
+                continue
+            raw_network = row[network_index].strip()
+            try:
+                network = ipaddress.ip_network(raw_network, strict=False)
+            except ValueError:
+                invalid_cn_networks += 1
+                continue
+            cidrs.append(str(network))
+
+    malformed_limit = max(100, row_count // 1000)
+    invalid_limit = max(100, len(cidrs) // 1000)
+    if malformed_rows > malformed_limit:
+        raise ValueError(
+            f"IPinfo Lite CSV has too many malformed rows: {malformed_rows:,}/{row_count:,}"
+        )
+    if invalid_cn_networks > invalid_limit:
+        raise ValueError(
+            f"IPinfo Lite CN rows contain too many invalid networks: {invalid_cn_networks:,}"
+        )
+    if len(cidrs) < MIN_IPINFO_LITE_CN_CIDRS:
+        raise ValueError(
+            f"IPinfo Lite CN extraction unexpectedly small: {len(cidrs):,} CIDRs "
+            f"(minimum: {MIN_IPINFO_LITE_CN_CIDRS:,})"
+        )
+    return cidrs
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="构建多源融合且深度去重的 honk geosite.dat / geoip.dat")
@@ -1965,28 +2066,6 @@ def main() -> None:
         _, cidrs = parse_rule_text(p.read_text(encoding="utf-8", errors="replace"), "auto")
         return cidrs
 
-    def read_ipinfo_lite_cn(p: Path | None) -> list[str]:
-        if p is None or not p.exists() or p.stat().st_size == 0:
-            return []
-        opener = gzip.open if p.suffix == ".gz" else open
-        cidrs: list[str] = []
-        with opener(p, "rt", encoding="utf-8", errors="replace") as f:
-            reader = csv.reader(f)
-            header = next(reader, None)
-            if not header:
-                return []
-            try:
-                net_i = header.index("network")
-                cc_i = header.index("country_code")
-            except ValueError:
-                return []
-            for row in reader:
-                if len(row) > cc_i and row[cc_i] == "CN":
-                    net_s = row[net_i].strip()
-                    if net_s:
-                        cidrs.append(net_s)
-        return cidrs
-
     ipinfo_cn_cidrs = read_ipinfo_lite_cn(args.ipinfo_lite_csv)
     if args.ipinfo_lite_csv is not None:
         print(f"  IPinfo Lite CN 提取: {len(ipinfo_cn_cidrs):,} 条 CIDR（仅按国家码 CN 筛选）")
@@ -2150,6 +2229,8 @@ def main() -> None:
     priority_overlap_removed = apply_geosite_category_priority(
         out_sites, priority_categories, priority_aliases
     )
+    if "video" not in excluded_geosite_categories:
+        validate_video_geosite_count(out_sites)
     if priority_overlap_removed:
         final_geosite_totals["final"] -= priority_overlap_removed
         final_geosite_report.append(
