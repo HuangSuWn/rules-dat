@@ -1113,6 +1113,7 @@ def main() -> None:
     ap.add_argument("--out-geosite", required=True, type=Path)
     ap.add_argument("--out-geoip", required=True, type=Path)
     ap.add_argument("--build-txt", type=Path, default=None)
+    ap.add_argument("--defer-cross-category-overlap-report", action="store_true", help="在最终 Hybrid 合并后生成跨分类报告，跳过中间 Native 报告")
     args = ap.parse_args()
 
     print("[1/5] 读取 MetaCubeX 基础库...")
@@ -1848,15 +1849,25 @@ def main() -> None:
             flush=True,
         )
 
-        report_started = time.perf_counter()
-        cross_category_report = build_cross_category_overlap_report(
-            out_sites, out_ips, domains_normalized=True, report_timing=True
-        )
-        overlap_report_seconds = time.perf_counter() - report_started
-        print(
-            f"  Cross-category overlap report: {overlap_report_seconds:.2f}s",
-            flush=True,
-        )
+        if args.defer_cross_category_overlap_report:
+            cross_category_report = [
+                "[Cross-Category Overlap Report]",
+                "  deferred: final hybrid report is generated after native categories are merged.",
+            ]
+            print(
+                "  Cross-category overlap report: deferred to final hybrid output.",
+                flush=True,
+            )
+        else:
+            report_started = time.perf_counter()
+            cross_category_report = build_cross_category_overlap_report(
+                out_sites, out_ips, domains_normalized=True, report_timing=True
+            )
+            overlap_report_seconds = time.perf_counter() - report_started
+            print(
+                f"  Cross-category overlap report: {overlap_report_seconds:.2f}s",
+                flush=True,
+            )
         summary = [
             f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
             "sources:",
