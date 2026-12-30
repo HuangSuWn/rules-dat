@@ -1062,26 +1062,38 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
 
 
 CONFIG_KEY_PATHS = {
-    "exclude_categories": ("exclude", "categories"),
-    "exclude_geosite_categories": ("exclude", "geosite"),
-    "geosite_category_priority": ("priority", "geosite"),
-    "native_geosite_categories": ("native", "geosite"),
-    "native_geoip_categories": ("native", "geoip"),
-    "native_geosite_rename": ("native", "rename", "geosite"),
-    "native_geoip_rename": ("native", "rename", "geoip"),
+    "exclude_categories": (("exclude", "all"), ("exclude", "categories")),
+    "exclude_geosite_categories": (
+        ("exclude", "geosite_only"),
+        ("exclude", "geosite"),
+    ),
+    "geosite_category_priority": (("priority", "geosite"),),
+    "native_geosite_categories": (("native", "geosite"),),
+    "native_geoip_categories": (("native", "geoip"),),
+    "native_geosite_rename": (
+        ("native", "geosite"),
+        ("native", "rename", "geosite"),
+    ),
+    "native_geoip_rename": (
+        ("native", "geoip"),
+        ("native", "rename", "geoip"),
+    ),
 }
 
 
 def get_config_value(config: dict, key: str, default=None):
-    """Read the new grouped config format, while accepting legacy flat keys."""
-    path = CONFIG_KEY_PATHS.get(key)
-    if path:
+    """Read consolidated config groups and remain compatible with older layouts."""
+    for path in CONFIG_KEY_PATHS.get(key, ()):
         current = config
         for part in path:
             if not isinstance(current, dict) or part not in current:
                 break
             current = current[part]
         else:
+            if key.endswith("_rename") and not isinstance(current, dict):
+                continue
+            if key.endswith("_categories") and isinstance(current, dict):
+                return list(current)
             return current
     return config.get(key, default)
 
