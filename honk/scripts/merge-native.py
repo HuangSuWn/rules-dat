@@ -247,6 +247,10 @@ def merge_geoip(
             for net in list(collapsed4) + list(collapsed6)
         ]
     protected_removed, protected_hits = protect_cn_geoip(output, normalized_native)
+    if excluded_categories and "cn" in excluded_categories:
+        raise ValueError(
+            "exclude_categories must not remove the required geoip:cn category"
+        )
     excluded_count = (
         remove_excluded_categories(output, excluded_categories, required_category="cn")
         if excluded_categories is not None else 0
