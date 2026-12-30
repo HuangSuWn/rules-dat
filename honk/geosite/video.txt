@@ -16,3 +16,19 @@ suffix:bytecdn.cn
 suffix:bytegslb.com
 suffix:volcgslb.com
 suffix:pstatp.com
+# 红果 / 番茄短剧正片 CDN 与字节系前端资源
+suffix:qznovelvod.com
+suffix:douyinliving.com
+suffix:bytefcdn.com
+
+# 快手核心业务域名与专用 CDN（不导入来源中无法确认用途的随机域名）
+suffix:gifshow.com
+suffix:kuaishou.cn
+suffix:kuaishou.com
+suffix:kuaishouapp.cn
+suffix:kuaishouapp.com
+suffix:kuaishouapp.net
+suffix:kwaicdn.com
+suffix:kwaicdnx.com
+suffix:ssrcdn.com
+suffix:ssscdn.com
