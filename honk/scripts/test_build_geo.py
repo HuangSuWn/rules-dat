@@ -1007,11 +1007,23 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ipinfo.csv"
             rows = ["country_code,extra,network"]
-            rows.extend("CN,x,10.0.0.0/8" for _ in range(10_000))
+            rows.extend(
+                f"CN,x,{ipaddress.ip_address(0x0A000000 + index)}/32"
+                for index in range(10_000)
+            )
             path.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
             result = geo.read_ipinfo_lite_cn(path)
             self.assertEqual(len(result), 10_000)
-            self.assertEqual(result[0], "10.0.0.0/8")
+            self.assertEqual(result[0], "10.0.0.0/32")
+
+            duplicate_path = Path(tmp) / "ipinfo-duplicates.csv"
+            duplicate_path.write_text(
+                "network,country_code\\n"
+                + "10.0.0.0/8,CN\\n" * 10_000,
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "extraction unexpectedly small"):
+                geo.read_ipinfo_lite_cn(duplicate_path)
 
     def test_ipinfo_lite_rejects_missing_columns_and_empty_cn_extract(self):
         with tempfile.TemporaryDirectory() as tmp:
