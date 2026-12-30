@@ -1836,6 +1836,7 @@ def main() -> None:
             "",
             "【分类优先级与 IP 保护】",
             f"GeoSite：private > lan > video > cn > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
+            f"GeoSite 排除分类：{', '.join(sorted(excluded_geosite_categories)) if excluded_geosite_categories else '无'}",
             (
                 "GeoIP 大陆网段保护调整："
                 f"{sum(data['adjusted'] for data in final_geoip_protection_stats.values()):,} 个网段"
