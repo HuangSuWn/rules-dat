@@ -42,10 +42,9 @@ required_sites = sorted({
     for code in required_site_sources
     if bg.output_category_code(code) not in excluded_geosite_categories
 })
-# Priority filtering may legitimately empty any lower-priority category
-# when all of its selectors are covered by private > lan > cn. Require the
-# category block to remain present, while separate size checks below protect
-# critical categories (CN and ads) against unexpectedly empty output.
+# Priority filtering may empty lower-priority categories when their
+# selectors are covered by earlier enabled categories. Explicitly excluded
+# categories are omitted from the required-category checks below.
 for code in required_sites:
     assert code in sites, f"missing geosite code: {code}"
 
