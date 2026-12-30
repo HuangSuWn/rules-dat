@@ -611,22 +611,21 @@ class BM7SourceValidationTests(unittest.TestCase):
             ["bilibili"],
         )
 
-    def test_consolidated_native_mapping_and_exclusion_groups(self):
+    def test_explicit_native_include_and_rename_groups(self):
         config = {
             "exclude": {
                 "all": ["fakeip-filter", "ai"],
-                "geosite_only": ["video"],
+                "geosite": ["video"],
             },
             "priority": {"geosite": ["private", "lan", "video", "cn"]},
             "native": {
                 "geosite": {
-                    "cn": None,
-                    "lan": None,
-                    "chinamedia": "video",
+                    "include": ["cn", "lan"],
+                    "rename": {"chinamedia": "video"},
                 },
                 "geoip": {
-                    "cn": None,
-                    "lan": "private",
+                    "include": ["cn"],
+                    "rename": {"lan": "private"},
                 },
             },
         }
@@ -640,15 +639,39 @@ class BM7SourceValidationTests(unittest.TestCase):
         )
         self.assertEqual(
             geo.get_config_value(config, "native_geosite_categories"),
-            ["cn", "lan", "chinamedia"],
+            ["cn", "lan"],
         )
         self.assertEqual(
             geo.get_config_value(config, "native_geoip_categories"),
-            ["cn", "lan"],
+            ["cn"],
+        )
+        self.assertEqual(
+            geo.get_config_value(config, "native_geosite_rename"),
+            {"chinamedia": "video"},
+        )
+        self.assertEqual(
+            geo.get_config_value(config, "native_geoip_rename"),
+            {"lan": "private"},
         )
         self.assertEqual(
             geo.load_geosite_category_priority(config),
             ("private", "lan", "video", "cn"),
+        )
+
+    def test_legacy_native_mapping_layout_remains_supported(self):
+        config = {
+            "native": {
+                "geosite": {"cn": None, "chinamedia": "video"},
+                "geoip": {"cn": None, "lan": "private"},
+            }
+        }
+        self.assertEqual(
+            geo.get_config_value(config, "native_geosite_categories"),
+            ["cn", "chinamedia"],
+        )
+        self.assertEqual(
+            geo.get_config_value(config, "native_geosite_rename"),
+            {"cn": None, "chinamedia": "video"},
         )
 
     def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
