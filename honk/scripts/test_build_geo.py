@@ -353,5 +353,77 @@ class BM7SourceValidationTests(unittest.TestCase):
                 geo.load_bm7_category(root, "Lan")
 
 
+    def test_final_geosite_regex_preserves_case_sensitive_pattern_text(self):
+        upper = r"^Foo\\.Example$"
+        lower = r"^foo\\.example$"
+        result, stats = geo.deduplicate_geosite_entries([
+            (geo.T_REGEX, upper, []),
+            (geo.T_REGEX, lower, []),
+            (geo.T_REGEX, upper, []),
+        ])
+        self.assertEqual(
+            {(kind, value) for kind, value, _ in result},
+            {(geo.T_REGEX, upper), (geo.T_REGEX, lower)},
+        )
+        self.assertEqual(stats["duplicate"], 1)
+
+    def test_final_geosite_normalizes_idn_and_service_labels(self):
+        result, stats = geo.deduplicate_geosite_entries([
+            (geo.T_DOMAIN, "BÜCHER。Example.", []),
+            (geo.T_DOMAIN, "_sip._tcp.Example.com", []),
+            (geo.T_DOMAIN, "bad..example", []),
+            (geo.T_DOMAIN, "a" * 64 + ".example", []),
+        ])
+        self.assertEqual(
+            {(kind, value) for kind, value, _ in result},
+            {
+                (geo.T_DOMAIN, "xn--bcher-kva.example"),
+                (geo.T_DOMAIN, "_sip._tcp.example.com"),
+            },
+        )
+        self.assertEqual(stats["invalid"], 2)
+
+    def test_cross_category_overlap_report_is_diagnostic_only(self):
+        sites = {
+            "proxy": [(geo.T_DOMAIN, "example.com", [])],
+            "youtube": [(geo.T_FULL, "api.example.com", [])],
+            "google": [(geo.T_FULL, "same.example", [])],
+            "telegram": [(geo.T_DOMAIN, "same.example", [])],
+        }
+        def packed(cidr):
+            net = ipaddress.ip_network(cidr)
+            return net.network_address.packed, net.prefixlen
+        ips = {
+            "cn": [packed("1.1.1.0/24")],
+            "google": [packed("1.1.1.128/25")],
+            "private": [packed("10.0.0.0/8")],
+        }
+        site_before = {key:list(value) for key,value in sites.items()}
+        ip_before = {key:list(value) for key,value in ips.items()}
+        report = geo.build_cross_category_overlap_report(sites, ips)
+        joined = "\\n".join(report)
+        self.assertIn("domain suffix proxy <-> youtube", joined)
+        self.assertIn("domain exact google <-> telegram", joined)
+        self.assertIn("GeoIP cn <-> google", joined)
+        self.assertIn("diagnostic only", joined)
+        self.assertEqual(sites, site_before)
+        self.assertEqual(ips, ip_before)
+
+    def test_source_contribution_report_counts_shared_and_exclusive_rules(self):
+        domain_sources = {
+            "MetaCubeX": [(geo.T_DOMAIN, "shared.example"), (geo.T_FULL, "mcx.example")],
+            "Blackmatrix7": [(geo.T_DOMAIN, "shared.example"), (geo.T_FULL, "bm7.example")],
+        }
+        cidr_sources = {
+            "MetaCubeX": ["1.1.1.0/24", "1.1.1.0/24"],
+            "Blackmatrix7": ["1.1.1.0/24", "8.8.8.0/24"],
+        }
+        report = geo.build_source_contribution_report(domain_sources, cidr_sources)
+        joined = "\\n".join(report)
+        self.assertIn("MetaCubeX: raw=2, normalized_unique=2, shared_with_other_sources=1, unique_to_source=1", joined)
+        self.assertIn("Blackmatrix7: raw=2, normalized_unique=2, shared_with_other_sources=1, unique_to_source=1", joined)
+        self.assertIn("valid_unique=1, shared_with_other_sources=1, unique_to_source=0", joined)
+
+
 if __name__ == "__main__":
     unittest.main()
