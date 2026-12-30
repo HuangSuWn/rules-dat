@@ -633,6 +633,9 @@ def protect_core_overseas_geosite(
     protected_entries: list[tuple[int, str]],
 ) -> int:
     """Remove CN selectors that overlap protected overseas domain selectors."""
+    if "cn" not in mapping:
+        return 0
+
     # GeoSite entries carry a third attributes field (often a list), so only
     # selector type/value may be used as hash keys or matcher inputs.
     selectors = [(entry[0], entry[1]) for entry in protected_entries]
