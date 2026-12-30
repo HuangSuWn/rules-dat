@@ -1,5 +1,5 @@
-built_at: 2026-12-30T22:17:29+08:00
-构建时间：2026-12-30T14:16:49
+built_at: 2026-12-30T23:00:58+08:00
+构建时间：2026-12-30T15:00:25
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
@@ -7,7 +7,8 @@ built_at: 2026-12-30T22:17:29+08:00
 分类重命名：GeoSite 6 个，GeoIP 1 个
 大陆 IP 网段保护：调整 180 个网段
 CN 优先去重：geolocation-!cn 移除 183 条
-GeoSite 优先级：private > lan > cn > 其他，移除 80 条
+GeoSite 优先级：private > lan > video > cn > 其他，移除 96 条
+GeoSite 单独排除：无
 排除分类：GeoSite 0 个，GeoIP 0 个
 
 【原生来源贡献】
@@ -24,7 +25,7 @@ GeoSite 优先级：private > lan > cn > 其他，移除 80 条
 
 【最终分类统计】
 geosite.dat：9 个分类
-  - cn：114,051
+  - cn：114,025
   - geolocation-!cn：29,614
   - github：49
   - google：898
@@ -32,7 +33,7 @@ geosite.dat：9 个分类
   - openai：47
   - private：141
   - telegram：28
-  - video：1
+  - video：18
 geoip.dat：5 个分类
   - cn：24,374
   - google：6,698
