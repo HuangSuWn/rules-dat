@@ -188,6 +188,7 @@ jobs:
           git -C honk/work/ios_rule_script sparse-checkout set rule/Clash
           BM7_COMMIT_SHA="$(git -C honk/work/ios_rule_script rev-parse HEAD)"
           echo "BM7_COMMIT_SHA=$BM7_COMMIT_SHA" >> "$GITHUB_ENV"
+          export BM7_COMMIT_SHA
           echo "Blackmatrix7 source commit: $BM7_COMMIT_SHA"
 
           # Preserve upstream identity (release tag, Last-Modified, ETag and size)
