@@ -208,7 +208,7 @@ class SingBoxImportTests(unittest.TestCase):
             parsed = builder.geo.read_geosite(output)
             self.assertEqual(parsed["video"], [])
             self.assertEqual(parsed["google"], [
-                (builder.geo.T_DOMAIN, "google.com", []),
+                (builder.geo.T_FULL, "google.com", []),
             ])
 
     def test_geosite_exclusion_runs_before_priority(self):
