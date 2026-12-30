@@ -168,39 +168,64 @@ def parse_and_convert_to_dataframe(link):
     return df, rules
 
 
+def _simple_string_rule(rule):
+    """Return true only for one-field rules that can be safely flattened."""
+    if not isinstance(rule, dict) or len(rule) != 1:
+        return False
+    values = next(iter(rule.values()))
+    if isinstance(values, str):
+        return True
+    return isinstance(values, (list, tuple, set)) and all(
+        isinstance(value, str) for value in values
+    )
+
+
+def _canonical_rule(rule):
+    return json.dumps(
+        rule, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+
+
 def subtract_rules(base_data, subtract_data):
-    """从 base_data 中剔除 subtract_data 的规则，并且加入步骤以保存数据"""
+    """Subtract simple selectors by value and compound selectors only by exact rule."""
+    saved_data = {}
+    structured_subtract = set()
 
-    # 1. 保存 subtract_data 中的条目到 saved_data
-    saved_data = {
-        "process_name": [],
-        "domain": [],
-        "domain_suffix": [],
-        "ip_cidr": [],
-        "domain_regex": []
-    }
+    for rule in subtract_data:
+        if _simple_string_rule(rule):
+            category, values = next(iter(rule.items()))
+            values = [values] if isinstance(values, str) else list(values)
+            saved_data.setdefault(category, set()).update(values)
+        elif isinstance(rule, dict):
+            # Subtracting one part of a compound/logic expression would change
+            # its meaning, so only remove an exactly identical structured rule.
+            structured_subtract.add(_canonical_rule(rule))
 
-    # 收集 subtract_data 中的条目
-    for key in saved_data.keys():
-        # 将 subtract_data 中的对应规则添加到 saved_data
-        for rule in subtract_data:
-            if isinstance(rule, dict) and key in rule:
-                saved_data[key].extend(rule[key])
-
-    # 2. 合并 base_data 和 subtract_data
     merged_data = merge_rules(base_data, subtract_data)
-    # 3. 调用 deduplicate_json 去重
     deduplicated_data = deduplicate_json(merged_data)
 
-    # 4. 从去重后的数据中剔除 saved_data 中的条目
-    for key in saved_data.keys():
-        if saved_data[key]:
-            for item in deduplicated_data:
-                if isinstance(item, dict) and key in item:
-                    item[key] = [val for val in item[key] if val not in saved_data[key]]
+    result = [
+        item for item in deduplicated_data
+        if not (
+            isinstance(item, dict)
+            and not _simple_string_rule(item)
+            and _canonical_rule(item) in structured_subtract
+        )
+    ]
 
-    # 返回最终处理后的数据
-    return deduplicated_data
+    for item in result:
+        if not _simple_string_rule(item):
+            continue
+        category, values = next(iter(item.items()))
+        excluded = saved_data.get(category)
+        if excluded:
+            kept = [value for value in values if value not in excluded]
+            if kept:
+                item[category] = kept
+            else:
+                item.clear()
+
+    return [item for item in result if item]
 
 
 def load_json(filepath):
@@ -224,43 +249,48 @@ def save_json(data, filepath):
 
 
 def deduplicate_json(data):
-    """保留原有正则排除语义，并调用 Honk / sing-box 共用去重引擎。"""
+    """Deduplicate simple selectors while preserving compound and logical rules."""
     regexes = set()
     for rule in data:
-        if isinstance(rule, dict):
-            values = rule.get("domain_regex", [])
-            if isinstance(values, str):
-                values = [values]
-            if isinstance(values, (list, tuple, set)):
-                regexes.update(value for value in values if isinstance(value, str))
+        if _simple_string_rule(rule):
+            category, values = next(iter(rule.items()))
+            if category == "domain_regex":
+                values = [values] if isinstance(values, str) else values
+                regexes.update(values)
 
-    filtered_rules = []
+    simple_rules = []
+    structured_rules = []
+    structured_seen = set()
+
     for rule in data:
         if not isinstance(rule, dict):
             continue
-        cleaned_rule = {}
-        for category, values in rule.items():
-            if isinstance(values, str):
-                values = [values]
-            if not isinstance(values, (list, tuple, set)):
-                cleaned_rule[category] = values
-                continue
-            values = list(values)
-            if category == "domain" and regexes:
-                values = [
-                    value for value in values
-                    if not any(match_domain_regex(value, regex) for regex in regexes)
-                ]
-            elif category == "domain_suffix" and regexes:
-                values = [
-                    value for value in values
-                    if not any(match_domain_suffix_regex(value, regex) for regex in regexes)
-                ]
-            cleaned_rule[category] = values
-        filtered_rules.append(cleaned_rule)
+        if not _simple_string_rule(rule):
+            key = _canonical_rule(rule)
+            if key not in structured_seen:
+                structured_seen.add(key)
+                structured_rules.append(rule)
+            continue
 
-    cleaned = deduplicate_rule_mapping(filtered_rules)
-    return [{category: values} for category, values in cleaned.items()]
+        category, raw_values = next(iter(rule.items()))
+        values = [raw_values] if isinstance(raw_values, str) else list(raw_values)
+        if category == "domain" and regexes:
+            values = [
+                value for value in values
+                if not any(match_domain_regex(value, regex) for regex in regexes)
+            ]
+        elif category == "domain_suffix" and regexes:
+            values = [
+                value for value in values
+                if not any(match_domain_suffix_regex(value, regex) for regex in regexes)
+            ]
+        simple_rules.append({category: values})
+
+    cleaned = deduplicate_rule_mapping(simple_rules)
+    result = [{category: values} for category, values in cleaned.items()]
+    result.extend(structured_rules)
+    return result
+
 
 def convert_sets_to_lists(data):
     """递归地将字典中的所有 set 转换为 list"""
