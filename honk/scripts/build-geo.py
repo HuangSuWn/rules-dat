@@ -283,12 +283,12 @@ def append_category_inventory(build_file: Path, geosite_path: Path, geoip_path: 
         f"geosite.dat：{len(geosite):,} 个分类",
     ]
     for code, entries in sorted(geosite.items(), key=lambda item: item[0].casefold()):
-        lines.append(f"  - {code}：{len(entries):,} 条规则")
+        lines.append(f"  - {code}：{len(entries):,}")
     lines.extend([
         f"geoip.dat：{len(geoip):,} 个分类",
     ])
     for code, cidrs in sorted(geoip.items(), key=lambda item: item[0].casefold()):
-        lines.append(f"  - {code}：{len(cidrs):,} 条网段")
+        lines.append(f"  - {code}：{len(cidrs):,}")
     with build_file.open("a", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
 
