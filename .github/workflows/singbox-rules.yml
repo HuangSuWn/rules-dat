@@ -112,8 +112,9 @@ jobs:
           retention-days: 1
 
   build-honk-geodata:
+    # Native geodata collection/build can run alongside regression tests.
+    # Hybrid/native publication remains gated on the test job later in the workflow.
     needs:
-      - test-shared-engine
       - prepare-honk-mode
     if: needs.prepare-honk-mode.outputs.mode == 'native' || needs.prepare-honk-mode.outputs.mode == 'hybrid'
     runs-on: ubuntu-latest
@@ -135,9 +136,11 @@ jobs:
           mkdir -p honk/work/Surfing/box_bll/clash/etc honk/work/Surfing/box_bll/clash/rules honk/dist
 
           dl() {
-            local url="$1" out="$2"
+            local url="$1" out="$2" effective_url
             echo "Downloading $url -> $out"
-            curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors --max-time 180 -o "$out" "$url"
+            effective_url="$(curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors --max-time 180 \
+              -D "${out}.headers" -o "$out" -w '%{url_effective}' "$url")"
+            printf '%s\n' "$effective_url" > "${out}.url"
           }
 
           # Download independent upstream inputs concurrently to avoid serial network waits.
@@ -162,10 +165,15 @@ jobs:
 
           # IPinfo Lite remains optional and is downloaded without exposing its token.
           if [ -n "${IPINFO_TOKEN:-}" ]; then
-            curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors --max-time 180 \
-              --get --data-urlencode "token=${IPINFO_TOKEN}" \
-              -o "honk/work/ipinfo_lite.csv.gz" \
-              "https://ipinfo.io/data/ipinfo_lite.csv.gz" &
+            (
+              curl -fsSL --retry 4 --retry-delay 5 --retry-all-errors --max-time 180 \
+                -D "honk/work/ipinfo_lite.csv.gz.headers" \
+                --get --data-urlencode "token=${IPINFO_TOKEN}" \
+                -o "honk/work/ipinfo_lite.csv.gz" \
+                "https://ipinfo.io/data/ipinfo_lite.csv.gz"
+              printf '%s\n' "https://ipinfo.io/data/ipinfo_lite.csv.gz" \
+                > "honk/work/ipinfo_lite.csv.gz.url"
+            ) &
             pids+=("$!")
           else
             echo "::warning::IPINFO_TOKEN secret not set; skipping IPinfo Lite"
@@ -181,6 +189,78 @@ jobs:
           BM7_COMMIT_SHA="$(git -C honk/work/ios_rule_script rev-parse HEAD)"
           echo "BM7_COMMIT_SHA=$BM7_COMMIT_SHA" >> "$GITHUB_ENV"
           echo "Blackmatrix7 source commit: $BM7_COMMIT_SHA"
+
+          # Preserve upstream identity (release tag, Last-Modified, ETag and size)
+          # without recording the IPinfo token or exposing query parameters.
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from urllib.parse import urlsplit, urlunsplit
+
+          root = Path("honk/work")
+          sources = {
+              "MetaCubeX geosite": "metacubex-geosite.dat",
+              "MetaCubeX geoip": "metacubex-geoip.dat",
+              "GitMetaio Surfing rules": "Surfing/box_bll/clash/etc/自定义规则.list",
+              "GitMetaio WebRTC": "Surfing/box_bll/clash/rules/WebRTC.list",
+              "TG-Twilight AWAvenue": "awavenue_ads.yaml",
+              "Hackl0us GeoIP2-CN": "hackl0us_cn.txt",
+              "X-Shelby IPv4": "shelby_cn_v4.txt",
+              "X-Shelby IPv6": "shelby_cn_v6.txt",
+              "ispip.clang.cn IPv6": "clang_cn_v6.txt",
+              "IPinfo Lite": "ipinfo_lite.csv.gz",
+          }
+          metadata = {
+              "Blackmatrix7": {
+                  "version": os.environ.get("BM7_COMMIT_SHA", "unknown"),
+                  "bytes": None,
+              }
+          }
+
+          for name, relative in sources.items():
+              path = root / relative
+              if not path.is_file():
+                  if name == "IPinfo Lite":
+                      metadata[name] = {"version": "未配置或未下载", "bytes": 0}
+                  continue
+
+              headers_path = Path(str(path) + ".headers")
+              url_path = Path(str(path) + ".url")
+              headers = {}
+              if headers_path.is_file():
+                  for line in headers_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                      if line.startswith("HTTP/"):
+                          headers = {}
+                      elif ":" in line:
+                          key, value = line.split(":", 1)
+                          headers[key.strip().lower()] = value.strip()
+
+              resolved_url = url_path.read_text(encoding="utf-8").strip() if url_path.is_file() else ""
+              parts = urlsplit(resolved_url)
+              safe_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+              tag_match = re.search(r"/releases/(?:download|tag)/([^/]+)/", safe_url)
+              version = (
+                  tag_match.group(1) if tag_match
+                  else headers.get("last-modified")
+                  or headers.get("etag", "").strip('"')
+                  or "未提供版本标识"
+              )
+              metadata[name] = {
+                  "version": version,
+                  "resolved_url": safe_url,
+                  "last_modified": headers.get("last-modified"),
+                  "etag": headers.get("etag"),
+                  "bytes": path.stat().st_size,
+              }
+
+          (root / "source-metadata.json").write_text(
+              json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n",
+              encoding="utf-8",
+          )
+          print("Recorded upstream version metadata for", len(metadata), "sources.")
+          PY
 
           ls -lh honk/work/*.dat honk/work/*.txt honk/work/*.yaml honk/work/*.gz 2>/dev/null || true
 
@@ -201,6 +281,7 @@ jobs:
             --clang-cn-v6 honk/work/clang_cn_v6.txt \
             --shelby-cn-v4 honk/work/shelby_cn_v4.txt \
             --shelby-cn-v6 honk/work/shelby_cn_v6.txt \
+            --source-metadata honk/work/source-metadata.json \
             "${EXTRA_ARGS[@]}" \
             --out-geosite honk/dist/geosite.dat \
             --out-geoip honk/dist/geoip.dat \
