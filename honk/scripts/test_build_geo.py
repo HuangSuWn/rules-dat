@@ -18,7 +18,7 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
     def test_geoip_single_source_category_skips_redundant_collapse(self):
         entries = [
             (bytes([10, 0, 0, 0]), 24),
-            (bytes([10, 0, 1, 0]), 24),
+            (bytes([10, 0, 2, 0]), 24),
         ]
         with mock.patch.object(
             geo, "collapse_networks",
