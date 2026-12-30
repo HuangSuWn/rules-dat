@@ -357,10 +357,10 @@ class NativeMergeTests(unittest.TestCase):
                 "--out-dir", str(out_dir),
                 "--config", str(config_path),
             ]
-            with patch.object(builder, "HERE", scripts_dir), \\
-                 patch.object(builder.geo, "load_custom_geoip", return_value={}), \\
-                 patch.object(sys, "argv", argv):
-                builder.main()
+            with patch.object(builder, "HERE", scripts_dir):
+                with patch.object(builder.geo, "load_custom_geoip", return_value={}):
+                    with patch.object(sys, "argv", argv):
+                        builder.main()
 
             summary = (out_dir / "BUILD.txt").read_text(encoding="utf-8")
             self.assertIn(f"sing-box-derived base: {out_dir}", summary)
