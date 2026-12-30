@@ -657,6 +657,31 @@ class NativeMergeTests(unittest.TestCase):
             self.assertEqual(stats["geosite_categories_removed"], 1)
             self.assertEqual(stats["geoip_categories_removed"], 0)
 
+    def test_finalizer_reads_priority_order_from_config_mapping(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            builder.geo.write_geosite(root / "geosite.dat", {
+                "cn": [(builder.geo.T_DOMAIN, "example.test", [])],
+                "video": [(builder.geo.T_FULL, "cdn.example.test", [])],
+                "google": [
+                    (builder.geo.T_FULL, "cdn.example.test", []),
+                    (builder.geo.T_DOMAIN, "google.com", []),
+                ],
+            })
+            builder.geo.write_geoip(root / "geoip.dat", {
+                "cn": [(bytes([192, 0, 2, 0]), 24)],
+            })
+
+            builder.exclude_final_categories(
+                root,
+                {"geosite_category_priority": ["cn", "video"]},
+            )
+            sites = builder.geo.read_geosite(root / "geosite.dat")
+            self.assertEqual(sites["video"], [])
+            self.assertEqual(sites["google"], [
+                (builder.geo.T_DOMAIN, "google.com", []),
+            ])
+
     def test_global_cn_exclusion_still_protects_required_geoip_cn(self):
         with self.assertRaisesRegex(ValueError, "required geoip:cn"):
             builder.exclude_final_categories(
