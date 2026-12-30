@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping
 
 T_KEYWORD, T_REGEX, T_DOMAIN, T_FULL = 0, 1, 2, 3
 DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9_-]+$")
+SERVICE_LABEL_RE = re.compile(r"^_[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
 
@@ -49,12 +50,9 @@ def normalize_domain(value: str) -> str | None:
         if len(label) > 63 or not DOMAIN_LABEL_RE.fullmatch(label):
             return None
         if label.startswith("_"):
-            if len(label) == 1:
+            if not SERVICE_LABEL_RE.fullmatch(label):
                 return None
-        elif not (
-            label[0].isalnum()
-            and label[-1].isalnum()
-        ):
+        elif not (label[0].isalnum() and label[-1].isalnum()):
             return None
         normalized.append(label)
 
