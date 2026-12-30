@@ -613,27 +613,97 @@ def build_core_overseas_protection(
     return protected
 
 
-def protect_core_overseas_geosite(mapping: dict[str, list[tuple]], protected_entries: list[tuple[int, str]]) -> int:
-    """Re-apply exact and suffix exclusions after all Geosite sources are merged."""
-    protected_set = set(protected_entries)
-    protected_trie = build_trie_from_entries(protected_entries)
+def _compile_geosite_regex(value: str) -> re.Pattern[str] | None:
+    cleaned = clean_regex(value)
+    if not cleaned:
+        return None
+    try:
+        return re.compile(cleaned)
+    except re.error:
+        return None
+
+
+def _unescape_regex_literals(value: str) -> str:
+    """Expose escaped punctuation for conservative domain-literal checks."""
+    return re.sub(r"\\([^A-Za-z0-9])", r"\1", value)
+
+
+def protect_core_overseas_geosite(
+    mapping: dict[str, list[tuple]],
+    protected_entries: list[tuple[int, str]],
+) -> int:
+    """Remove CN selectors that overlap protected overseas domain selectors."""
+    exact_entries = set(protected_entries)
+    domain_rules = [
+        (kind, value) for kind, value in protected_entries
+        if kind in (T_DOMAIN, T_FULL)
+    ]
+    domain_values = [value for _, value in domain_rules]
+    suffix_trie = build_trie_from_entries(protected_entries)
     protected_ancestors = set()
-    for protected_kind, protected_value in protected_entries:
-        if protected_kind in (T_DOMAIN, T_FULL):
-            labels = protected_value.split(".")
-            for index in range(len(labels)):
-                protected_ancestors.add(".".join(labels[index:]))
+    for _, value in domain_rules:
+        labels = value.split(".")
+        for index in range(len(labels)):
+            protected_ancestors.add(".".join(labels[index:]))
+
+    protected_keywords = [
+        value for kind, value in protected_entries if kind == T_KEYWORD
+    ]
+    protected_regexes = [
+        pattern for kind, value in protected_entries
+        if kind == T_REGEX
+        for pattern in [_compile_geosite_regex(value)]
+        if pattern is not None
+    ]
+    protected_regex_literals = [
+        _unescape_regex_literals(value)
+        for kind, value in protected_entries if kind == T_REGEX
+    ]
+
+    def overlaps(kind: int, value: str) -> bool:
+        if (kind, value) in exact_entries:
+            return True
+
+        if kind in (T_DOMAIN, T_FULL):
+            if suffix_trie.covered_by(value):
+                return True
+            if kind == T_DOMAIN and value in protected_ancestors:
+                return True
+            if any(keyword in value for keyword in protected_keywords):
+                return True
+            if kind == T_FULL and any(pattern.search(value) for pattern in protected_regexes):
+                return True
+
+        elif kind == T_KEYWORD:
+            if any(value in domain for domain in domain_values):
+                return True
+            if any(value in keyword or keyword in value for keyword in protected_keywords):
+                return True
+            if any(value in literal for literal in protected_regex_literals):
+                return True
+
+        elif kind == T_REGEX:
+            candidate = _compile_geosite_regex(value)
+            if candidate is not None:
+                for protected_kind, domain in domain_rules:
+                    candidates = [domain]
+                    if protected_kind == T_DOMAIN:
+                        candidates.extend(
+                            f"{label}.{domain}" for label in ("api", "www", "cdn")
+                        )
+                    if any(candidate.search(host) for host in candidates):
+                        return True
+            literal = _unescape_regex_literals(value)
+            if any(keyword in literal for keyword in protected_keywords):
+                return True
+
+        return False
 
     kept = []
     removed = 0
     for entry in mapping.get("cn", []):
-        kind, value, *rest = entry
-        overlaps = (kind, value) in protected_set
-        if kind in (T_DOMAIN, T_FULL):
-            overlaps = overlaps or protected_trie.covered_by(value)
-            if kind == T_DOMAIN and value in protected_ancestors:
-                overlaps = True
-        if overlaps:
+        kind, value, *_ = entry
+        if overlaps(kind, value):
             removed += 1
         else:
             kept.append(entry)
@@ -1660,6 +1730,33 @@ def main() -> None:
         excl_trie=cn_mirror_trie,
     )
 
+    core_overseas_category_entries = {
+        "openai": ov_openai,
+        "ai": ov_ai,
+        "github": ov_github,
+        "ehentai": ov_ehentai,
+        "pixiv": ov_pixiv,
+        "discord": ov_discord,
+        "tiktok": ov_tiktok,
+        "twitter": ov_twitter,
+        "telegram": ov_telegram,
+        "youtube": ov_youtube,
+        "google": ov_google,
+        "googlefcm": ov_fcm,
+        "instagram": ov_instagram,
+        "netflix": ov_netflix,
+        "spotify": ov_spotify,
+        "facebook": ov_fb,
+        "pikpak": ov_pikpak,
+        "steam": ov_steam,
+        "apple": ov_apple,
+        "microsoft": ov_ms,
+    }
+    protected_core_overseas_entries = build_core_overseas_protection(
+        core_overseas_category_entries,
+        list(CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
+    )
+
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
     # CN 是核心大陆直连分类。先完整收集大陆来源，再按
     # honk/config.json 中的 geosite_category_priority 统一扣减低优先级分类。
@@ -1892,15 +1989,6 @@ def main() -> None:
             )
             print(line)
             final_geosite_report.append(line.strip())
-    restored_custom_cn = preserve_custom_cn_entries(
-        out_sites, custom_sites.get("cn", [])
-    )
-    if restored_custom_cn:
-        final_geosite_totals["final"] += restored_custom_cn
-        final_geosite_report.append(
-            f"geosite/cn: custom priority preserved {restored_custom_cn} entries"
-        )
-
     # Remove disabled categories before CN protection and priority filtering.
     # This lets the next enabled category inherit priority without losing rules
     # to a category that will not be written to the final GeoSite database.
@@ -1915,6 +2003,28 @@ def main() -> None:
             "  GeoSite disabled categories: "
             + ", ".join(excluded_present)
             + f" ({excluded_entry_count:,} entries removed)"
+        )
+
+    core_overseas_removed = protect_core_overseas_geosite(
+        out_sites, protected_core_overseas_entries
+    )
+    if core_overseas_removed:
+        final_geosite_totals["final"] -= core_overseas_removed
+        final_geosite_report.append(
+            "geosite/cn: core overseas protection removed "
+            f"{core_overseas_removed} overlapping entries"
+        )
+
+    # Explicit repository CN supplements intentionally override core overseas protection.
+    restored_custom_cn = 0
+    if "cn" not in excluded_geosite_categories:
+        restored_custom_cn = preserve_custom_cn_entries(
+            out_sites, custom_sites.get("cn", [])
+        )
+    if restored_custom_cn:
+        final_geosite_totals["final"] += restored_custom_cn
+        final_geosite_report.append(
+            f"geosite/cn: custom priority preserved {restored_custom_cn} entries"
         )
 
     final_geolocation_not_cn_removed = protect_geolocation_not_cn(out_sites)
