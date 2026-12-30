@@ -103,6 +103,8 @@ def convert_geosite(directory: Path, output: Path, exclude_categories: set[str] 
         raise ValueError("Missing canonical CN category: Honk requires geosite:cn")
     if not merged:
         raise ValueError("No supported domain rules found in geosite/geositeip JSON files")
+    stats["priority_overlaps_removed"] = geo.apply_geosite_category_priority(merged)
+    stats["entries"] = sum(len(entries) for entries in merged.values())
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geosite(output, dict(sorted(merged.items())))
     return stats
@@ -179,6 +181,7 @@ def main() -> None:
         "构建模式：sing-box 规则转换",
         "规则来源：sing-box 已构建规则集",
         f"排除分类：{', '.join(sorted(excluded_categories)) if excluded_categories else '无'}",
+        f"GeoSite 优先级：private > lan > cn > 其他，移除 {site_stats['priority_overlaps_removed']} 条低优先级重叠规则",
         f"geosite.dat：{site_stats['files']} 个文件（排除 {site_stats['excluded_files']} 个），{site_stats['entries']:,} 条规则",
         f"geoip.dat：{ip_stats['files']} 个文件（排除 {ip_stats['excluded_files']} 个），{ip_stats['entries']:,} 条网段",
     ]
