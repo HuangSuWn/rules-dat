@@ -1480,7 +1480,7 @@ def read_ipinfo_lite_cn(path: Path | None) -> list[str]:
         raise ValueError(f"IPinfo Lite file is missing or empty: {path}")
 
     opener = gzip.open if path.suffix.lower() == ".gz" else open
-    cidrs: list[str] = []
+    cidrs: set[str] = set()
     row_count = 0
     malformed_rows = 0
     invalid_cn_networks = 0
@@ -1512,7 +1512,7 @@ def read_ipinfo_lite_cn(path: Path | None) -> list[str]:
             except ValueError:
                 invalid_cn_networks += 1
                 continue
-            cidrs.append(str(network))
+            cidrs.add(str(network))
 
     malformed_limit = max(100, row_count // 1000)
     invalid_limit = max(100, len(cidrs) // 1000)
@@ -1529,7 +1529,7 @@ def read_ipinfo_lite_cn(path: Path | None) -> list[str]:
             f"IPinfo Lite CN extraction unexpectedly small: {len(cidrs):,} CIDRs "
             f"(minimum: {MIN_IPINFO_LITE_CN_CIDRS:,})"
         )
-    return cidrs
+    return sorted(cidrs)
 
 
 def main() -> None:
