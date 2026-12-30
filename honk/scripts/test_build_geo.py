@@ -423,7 +423,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         report = geo.build_cross_category_overlap_report(
             sites, {}, domains_normalized=True
         )
-        joined = "\\n".join(report)
+        joined = "\n".join(report)
         self.assertIn(
             "exact domain values shared across categories: 5 across 1 category pairs",
             joined,
@@ -448,7 +448,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         report = geo.build_cross_category_overlap_report(
             sites, {}, domains_normalized=True
         )
-        joined = "\\n".join(report)
+        joined = "\n".join(report)
         self.assertIn(
             "parent-suffix coverage across categories: 3 across 3 category pairs",
             joined,
