@@ -1,4 +1,4 @@
-built_at: 2026-12-30T15:11:08+08:00
+built_at: 2026-12-30T15:20:15+08:00
 source_mode: sing-box
 sing-box source: singbox/dist
 excluded categories: ai, fakeip-filter, pixiv, youtube
