@@ -10,6 +10,13 @@
   ],
   "_geosite_exclude_note": "仅排除 geosite.dat 分类，不影响 geoip.dat；可填写 private、lan、video、cn 或其他 GeoSite 分类",
   "exclude_geosite_categories": [],
+  "_geosite_priority_note": "GeoSite 优先级，数组从高到低；不在列表中的分类统一排在已配置分类之后",
+  "geosite_category_priority": [
+    "private",
+    "lan",
+    "video",
+    "cn"
+  ],
   "_geosite_note": "补充 native 分类；仅 hybrid 模式",
   "native_geosite_categories": [
     "cn",
