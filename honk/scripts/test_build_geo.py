@@ -32,7 +32,7 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
         self.assertEqual(result, {"google": entries})
 
     def test_geoip_multi_source_category_is_collapsed_after_merge(self):
-        result, collapsed_count = geo.merge_geoip_categories([
+        result, collapsed_count, reused_count = geo.merge_geoip_categories([
             ("CN", [(bytes([10, 0, 0, 0]), 25)]),
             ("merged-CN", [(bytes([10, 0, 0, 128]), 25)]),
         ])
@@ -55,7 +55,7 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
         self.assertEqual(result["cn"], [(bytes([10, 0, 0, 0]), 24)])
 
     def test_geoip_empty_single_source_category_is_preserved(self):
-        result, collapsed_count = geo.merge_geoip_categories([
+        result, collapsed_count, reused_count = geo.merge_geoip_categories([
             ("EMPTY", []),
         ])
         self.assertEqual(collapsed_count, 0)
