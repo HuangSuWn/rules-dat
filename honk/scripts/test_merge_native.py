@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import tempfile
 import ipaddress
+import json
+import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import importlib.util
@@ -307,6 +310,63 @@ class NativeMergeTests(unittest.TestCase):
                     "native-upper.example",
                 },
             )
+
+    def test_hybrid_main_writes_build_metadata_without_missing_singbox_argument(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts_dir = root / "honk" / "scripts"
+            geosite_dir = root / "honk" / "geosite"
+            geoip_dir = root / "honk" / "geoip"
+            out_dir = root / "out"
+            native_dir = root / "native"
+            for path in (scripts_dir, geosite_dir, geoip_dir, out_dir, native_dir):
+                path.mkdir(parents=True, exist_ok=True)
+
+            def packed(cidr):
+                network = ipaddress.ip_network(cidr)
+                return network.network_address.packed, network.prefixlen
+
+            builder.geo.write_geosite(out_dir / "geosite.dat", {
+                "cn": [(builder.geo.T_DOMAIN, "safe.example.cn", [])],
+            })
+            builder.geo.write_geoip(out_dir / "geoip.dat", {
+                "cn": [packed("192.0.2.0/24")],
+            })
+            builder.geo.write_geosite(native_dir / "geosite.dat", {
+                "test-native": [(builder.geo.T_DOMAIN, "native.example", [])],
+            })
+            builder.geo.write_geoip(native_dir / "geoip.dat", {
+                "test-native": [packed("203.0.113.0/24")],
+            })
+            (native_dir / "BUILD.txt").write_text(
+                "[Source Fingerprint Report]\\nsource: test\\n",
+                encoding="utf-8",
+            )
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps({
+                "native_geosite_categories": ["test-native"],
+                "native_geoip_categories": ["test-native"],
+                "native_geosite_rename": {},
+                "native_geoip_rename": {},
+                "exclude_categories": [],
+            }), encoding="utf-8")
+
+            argv = [
+                "merge-native.py",
+                "--native-dist", str(native_dir),
+                "--out-dir", str(out_dir),
+                "--config", str(config_path),
+            ]
+            with patch.object(builder, "HERE", scripts_dir), \\
+                 patch.object(builder.geo, "load_custom_geoip", return_value={}), \\
+                 patch.object(sys, "argv", argv):
+                builder.main()
+
+            summary = (out_dir / "BUILD.txt").read_text(encoding="utf-8")
+            self.assertIn(f"sing-box-derived base: {out_dir}", summary)
+            self.assertIn("native source: " + str(native_dir), summary)
+            self.assertIn("[Native Source Fingerprint Report]", summary)
+            self.assertIn("source: test", summary)
 
     def test_protected_geoip_categories_include_apple(self):
         self.assertIn("apple", builder.PROTECTED_GEOIP_CATEGORIES)
