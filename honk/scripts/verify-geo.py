@@ -65,16 +65,11 @@ for code in ips:
 assert len(sites["cn"]) > 50_000, f"cn unexpectedly small: {len(sites['cn'])}"
 assert len(sites["ads"]) > 20_000, f"ads unexpectedly small: {len(sites['ads'])}"
 
-core_entries = {
-    code: [(kind, value) for kind, value, _ in sites.get(code, [])]
-    for code in bg.CORE_OVERSEAS_PROTECT_CATEGORIES
+site_priority_probe = {
+    code: list(entries) for code, entries in sites.items()
 }
-protected_domains = bg.build_core_overseas_protection(
-    core_entries, list(bg.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
-)
-site_probe = {"cn": list(sites["cn"])}
-assert bg.protect_core_overseas_geosite(site_probe, protected_domains) == 0, (
-    "geosite:cn overlaps core overseas rules"
+assert bg.apply_geosite_category_priority(site_priority_probe) == 0, (
+    "geosite.dat still contains entries fully covered by a higher-priority category"
 )
 ip_probe = dict(ips)
 ip_protection = bg.protect_core_overseas_geoip(ip_probe)
