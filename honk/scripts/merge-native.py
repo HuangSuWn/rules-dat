@@ -347,7 +347,7 @@ def main() -> None:
         native_build_file.read_text(encoding="utf-8").splitlines()
         if native_build_file.is_file() else []
     )
-    native_source_names = set()
+    native_source_entry_counts: dict[str, int] = {}
     if "【来源贡献统计】" in native_build_lines:
         start = native_build_lines.index("【来源贡献统计】") + 1
         end = next(
@@ -355,12 +355,20 @@ def main() -> None:
             len(native_build_lines),
         )
         for line in native_build_lines[start:end]:
-            if line.startswith("  ") and "：" in line:
-                source_name = line.strip().split("：", 1)[0]
-                if source_name and source_name not in {"域名规则", "中国 IP 网段"}:
-                    native_source_names.add(source_name)
+            if not line.startswith("  ") or "：" not in line:
+                continue
+            source_name, details = line.strip().split("：", 1)
+            if source_name in {"域名规则", "中国 IP 网段"}:
+                continue
+            match = re.search(r"原始\\s+([\\d,]+)\\s*条", details)
+            if match:
+                original_count = int(match.group(1).replace(",", ""))
+                native_source_entry_counts[source_name] = (
+                    native_source_entry_counts.get(source_name, 0) + original_count
+                )
     native_source_contribution_section = [
-        f"- {name}：下载成功" for name in sorted(native_source_names)
+        f"- {name}：原始条目 {count:,}"
+        for name, count in sorted(native_source_entry_counts.items())
     ]
 
     overlap_started = time.perf_counter()
