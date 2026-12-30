@@ -1,4 +1,4 @@
-built_at: 2026-12-30T16:14:14+08:00
+built_at: 2026-12-30T16:38:07+08:00
 source_mode: hybrid (sing-box base + selected native categories)
 sing-box-derived base: honk/dist
 native source: honk/native-dist
@@ -24,6 +24,7 @@ custom geoip categories: private
 geosite renamed categories: 6
 geoip renamed categories: 1
 post-merge CN protection: geosite removed 501 entries; geoip adjusted 180 CN input networks
+post-merge exclusions: geosite removed 0 categories; geoip removed 0 categories
 
 [Final Category Inventory]
 geosite.dat (9):
