@@ -246,6 +246,39 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "safe.example.cn", []),
         ])
 
+    def test_cn_priority_removes_covered_entries_from_geolocation_not_cn(self):
+        same_attr = b"region=shared"
+        different_attr = b"region=different"
+        cn = [
+            (geo.T_DOMAIN, "example.com", [same_attr]),
+            (geo.T_FULL, "exact.example", [same_attr]),
+            (geo.T_KEYWORD, "brand", [same_attr]),
+            (geo.T_REGEX, r"^regex\\.example$", [same_attr]),
+            (geo.T_DOMAIN, "different.example", [different_attr]),
+        ]
+        non_cn = [
+            (geo.T_FULL, "api.example.com", [same_attr]),
+            (geo.T_DOMAIN, "sub.example.com", [same_attr]),
+            (geo.T_FULL, "exact.example", [same_attr]),
+            (geo.T_FULL, "brand-shop.example", [same_attr]),
+            (geo.T_FULL, "regex.example", [same_attr]),
+            (geo.T_FULL, "deep.different.example", [b"region=other"]),
+            (geo.T_FULL, "keep.example", []),
+        ]
+        mapping = {"cn": list(cn), "geolocation-!cn": list(non_cn)}
+
+        removed = geo.protect_geolocation_not_cn(mapping)
+
+        self.assertEqual(removed, 5)
+        self.assertEqual(mapping["cn"], cn)
+        self.assertEqual(
+            mapping["geolocation-!cn"],
+            [
+                (geo.T_FULL, "deep.different.example", [b"region=other"]),
+                (geo.T_FULL, "keep.example", []),
+            ],
+        )
+
     def test_final_geoip_protection_removes_apple_reintroduced_by_base_data(self):
         def packed(cidr):
             n = ipaddress.ip_network(cidr)
