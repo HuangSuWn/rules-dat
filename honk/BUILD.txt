@@ -1,6 +1,19 @@
-built_at: 2026-12-31T01:26:07+08:00
-构建时间：2026-12-30T17:25:52
+built_at: 2026-12-31T02:02:48+08:00
+构建时间：2026-12-30T18:02:34
 构建模式：混合（sing-box 基础规则 + 原生分类）
+
+【上游版本】
+  Blackmatrix7：0b6897dc17e0c513d25449c935a9694818e32f0c
+  GitMetaio Surfing rules：2f791de2372a16948bd130a8d1382fd1aea3d7f88ddcfe3963a1fdcc542ec542（450 B）
+  GitMetaio WebRTC：30ef6c598f42ce2956613db6a761ce6b87b50cbf8ebbd07acca398893ae05d98（800 B）
+  Hackl0us GeoIP2-CN：6675c926964f57dd6e2461e46ebd9d7e4a3e4000b2e4929633e653d7a3117e25（110,925 B）
+  IPinfo Lite：Wed, 30 Dec 2026 08:07:13 GMT（24,087,749 B）
+  MetaCubeX geoip：Wed, 30 Dec 2026 02:54:39 GMT（16,857,557 B）
+  MetaCubeX geosite：Wed, 30 Dec 2026 02:54:42 GMT（4,403,753 B）
+  TG-Twilight AWAvenue：437986ea2ea00862234d87a145ec1af36fe667b896e564e42e78b884957a89b6（27,781 B）
+  X-Shelby IPv4：Wed, 30 Dec 2026 04:23:33 GMT（126,310 B）
+  X-Shelby IPv6：Wed, 30 Dec 2026 04:23:33 GMT（87,315 B）
+  ispip.clang.cn IPv6：Wed, 30 Dec 2026 16:01:27 GMT（32,525 B）
 
 【混合合并统计】
 原生分类合并：GeoSite 14 个，GeoIP 5 个，自定义 GeoIP 1 个
