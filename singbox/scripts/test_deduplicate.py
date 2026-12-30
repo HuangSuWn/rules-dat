@@ -12,20 +12,20 @@ from utils import deduplicate_json, subtract_rules
 
 class SingBoxRegexRegressionTests(unittest.TestCase):
     def test_domain_regex_excludes_matching_exact_domains_only(self):
-        result = deduplicate_json([{
-            "domain_regex": [r"^blocked\.example$"],
-            "domain": ["blocked.example", "safe.example"],
-        }])
+        result = deduplicate_json([
+            {"domain_regex": [r"^blocked\.example$"]},
+            {"domain": ["blocked.example", "safe.example"]},
+        ])
         self.assertEqual(result, [
             {"domain": ["safe.example"]},
             {"domain_regex": [r"^blocked\.example$"]},
         ])
 
     def test_domain_suffix_regex_exclusion_is_preserved(self):
-        result = deduplicate_json([{
-            "domain_regex": [r"^blocked\.example$"],
-            "domain_suffix": ["blocked.example", "safe.example"],
-        }])
+        result = deduplicate_json([
+            {"domain_regex": [r"^blocked\.example$"]},
+            {"domain_suffix": ["blocked.example", "safe.example"]},
+        ])
         self.assertEqual(result, [
             {"domain_regex": [r"^blocked\.example$"]},
             {"domain_suffix": ["safe.example"]},
@@ -67,7 +67,7 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
         self.assertIn(keep_compound, result)
         self.assertNotIn(remove_logical, result)
         self.assertEqual(
-            [rule for rule in result if "domain" in rule],
+            [rule for rule in result if set(rule) == {"domain"}],
             [{"domain": ["safe.example"]}],
         )
 
