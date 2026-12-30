@@ -74,6 +74,16 @@ CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
 # Rust regex crate 不支持环视和反向引用
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
+// Extra mainland TV/video sources not already present in Blackmatrix7 ChinaMedia.
+// Keep BiliBili, DouYin and ChinaMedia in their existing dedicated buckets.
+CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
+    "BesTV",
+    "HuaShuTV",
+    "LeTV",
+    "PPTV",
+)
+
+
 # 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
 EXTRA_NON_PUBLIC_V4 = [
     ipaddress.IPv4Network("100.64.0.0/10"),
@@ -1449,7 +1459,11 @@ def main() -> None:
     build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"])
     build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"])
     build_domain_bucket("merged-xiaohongshu", ["xiaohongshu"], ["XiaoHongShu"])
-    build_domain_bucket("merged-chinamedia", ["category-media-cn"], ["ChinaMedia"])
+    build_domain_bucket(
+        "merged-chinamedia",
+        ["category-media-cn"],
+        ["ChinaMedia", *CHINA_VIDEO_EXTRA_BM7_CATEGORIES],
+    )
 
     # 3.5 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
     ov_openai = build_domain_bucket("merged-openai", ["openai"], ["OpenAI"])
