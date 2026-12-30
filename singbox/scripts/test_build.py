@@ -197,5 +197,39 @@ class SingBoxBuildFailureTests(unittest.TestCase):
             )
 
 
+    def test_generate_json_file_fetches_multiple_sources_and_keeps_stable_merge(self):
+        parser = RuleParser()
+        source_rules = {
+            "https://example.test/a.json": {
+                "version": 4,
+                "rules": [{"domain": ["a.example"]}],
+            },
+            "https://example.test/b.json": {
+                "version": 4,
+                "rules": [{"domain": ["b.example"]}],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "merged.json"
+            with patch.object(
+                parser,
+                "parse_link_file_to_json",
+                side_effect=lambda link: source_rules[link],
+            ) as parse_source:
+                parser.generate_json_file(
+                    ["https://example.test/b.json", "https://example.test/a.json"],
+                    str(output),
+                    "parallel-test",
+                )
+
+            self.assertEqual(parse_source.call_count, 2)
+            result = json.loads(output.read_text(encoding="utf-8"))
+            domains = {
+                domain
+                for rule in result["rules"]
+                for domain in rule.get("domain", [])
+            }
+            self.assertEqual(domains, {"a.example", "b.example"})
+
 if __name__ == "__main__":
     unittest.main()
