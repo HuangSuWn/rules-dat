@@ -529,6 +529,26 @@ class FinalCoreProtectionTests(unittest.TestCase):
 
 
 class PublicCIDRFilteringTests(unittest.TestCase):
+    def test_cidr_aggregation_reports_counts_and_preserves_coverage(self):
+        raw = [
+            "10.10.0.0/24",
+            "10.10.1.0/24",
+            "10.10.0.128/25",
+            "2001:db8::/127",
+            "2001:db8::2/127",
+        ]
+
+        _, v4, v6, stats = geo.collapse_cidrs(raw, public_only=False)
+
+        self.assertEqual([str(network) for network in v4], ["10.10.0.0/23"])
+        self.assertEqual([str(network) for network in v6], ["2001:db8::/126"])
+        self.assertEqual(stats["raw_v4"], 3)
+        self.assertEqual(stats["raw_v6"], 2)
+        self.assertEqual(stats["aggregated_v4"], 1)
+        self.assertEqual(stats["aggregated_v6"], 1)
+        self.assertEqual(stats["col_v4"], 1)
+        self.assertEqual(stats["col_v6"], 1)
+
     def test_partially_overlapping_cgnat_range_is_subtracted_not_whole_dropped(self):
         _, v4, v6, stats = geo.collapse_cidrs(["100.0.0.0/9"], public_only=True)
         self.assertEqual([str(network) for network in v4], ["100.0.0.0/10"])
