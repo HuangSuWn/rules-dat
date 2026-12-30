@@ -1061,6 +1061,29 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
     return categories
 
 
+CONFIG_KEY_PATHS = {
+    "exclude_categories": ("exclude", "categories"),
+    "exclude_geosite_categories": ("exclude", "geosite"),
+    "geosite_category_priority": ("priority", "geosite"),
+    "native_geosite_categories": ("native", "geosite"),
+    "native_geoip_categories": ("native", "geoip"),
+    "native_geosite_rename": ("native", "rename", "geosite"),
+    "native_geoip_rename": ("native", "rename", "geoip"),
+}
+
+
+def get_config_value(config: dict, key: str, default=None):
+    """Read the new grouped config format, while accepting legacy flat keys."""
+    current = config
+    for part in CONFIG_KEY_PATHS.get(key, ()):
+        if not isinstance(current, dict) or part not in current:
+            break
+        current = current[part]
+    else:
+        return current
+    return config.get(key, default)
+
+
 def load_geosite_category_priority(
     config_source: Path | dict | None = None,
 ) -> tuple[str, ...]:
@@ -1072,7 +1095,7 @@ def load_geosite_category_priority(
         if not config_path.is_file():
             return GEOSITE_CATEGORY_PRIORITY
         config = json.loads(config_path.read_text(encoding="utf-8"))
-    values = config.get("geosite_category_priority", list(GEOSITE_CATEGORY_PRIORITY))
+    values = get_config_value(config, "geosite_category_priority", list(GEOSITE_CATEGORY_PRIORITY))
     if not isinstance(values, list) or any(
         not isinstance(value, str) or not value.strip() for value in values
     ):
@@ -1085,13 +1108,16 @@ def load_geosite_category_priority(
     return normalized
 
 
-def load_excluded_geosite_categories(config_path: Path | None = None) -> set[str]:
+def load_excluded_geosite_categories(config_source: Path | dict | None = None) -> set[str]:
     """Load optional GeoSite-only exclusions without affecting GeoIP categories."""
-    config_path = config_path or (HERE.parent / "config.json")
-    if not config_path.is_file():
-        return set()
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    values = config.get("exclude_geosite_categories", [])
+    if isinstance(config_source, dict):
+        config = config_source
+    else:
+        config_path = config_source or (HERE.parent / "config.json")
+        if not config_path.is_file():
+            return set()
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    values = get_config_value(config, "exclude_geosite_categories", [])
     if not isinstance(values, list) or any(
         not isinstance(value, str) or not value.strip() for value in values
     ):
