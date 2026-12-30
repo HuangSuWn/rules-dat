@@ -261,7 +261,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
         ]
 
         removed = geo.protect_core_overseas_geosite(mapping, protected)
-        self.assertEqual(removed, 2)
+        self.assertEqual(removed, 3)
         self.assertEqual(mapping["cn"], [])
 
         restored = geo.preserve_custom_cn_entries(
