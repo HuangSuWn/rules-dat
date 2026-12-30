@@ -4,6 +4,7 @@ import ipaddress
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("build-geo.py")
@@ -14,6 +15,39 @@ spec.loader.exec_module(geo)
 
 
 class NativeGeoSiteOutputTests(unittest.TestCase):
+    def test_geoip_single_source_category_skips_redundant_collapse(self):
+        entries = [
+            (bytes([10, 0, 0, 0]), 24),
+            (bytes([10, 0, 1, 0]), 24),
+        ]
+        with mock.patch.object(
+            geo, "collapse_networks",
+            side_effect=AssertionError("single-source compiled category must not be collapsed again"),
+        ):
+            result, collapsed_count = geo.merge_geoip_categories([
+                ("GOOGLE", entries),
+            ])
+        self.assertEqual(collapsed_count, 0)
+        self.assertEqual(result, {"google": entries})
+
+    def test_geoip_multi_source_category_is_collapsed_after_merge(self):
+        result, collapsed_count = geo.merge_geoip_categories([
+            ("CN", [(bytes([10, 0, 0, 0]), 25)]),
+            ("merged-CN", [(bytes([10, 0, 0, 128]), 25)]),
+        ])
+        self.assertEqual(collapsed_count, 1)
+        self.assertEqual(
+            result["cn"],
+            [(bytes([10, 0, 0, 0]), 24)],
+        )
+
+    def test_geoip_empty_single_source_category_is_preserved(self):
+        result, collapsed_count = geo.merge_geoip_categories([
+            ("EMPTY", []),
+        ])
+        self.assertEqual(collapsed_count, 0)
+        self.assertEqual(result, {"empty": []})
+
     def test_merges_two_and_three_field_entries_after_category_normalization(self):
         attr_a = b"attr-a"
         attr_b = b"attr-b"
