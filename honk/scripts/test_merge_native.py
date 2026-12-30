@@ -568,8 +568,31 @@ class NativeMergeTests(unittest.TestCase):
             self.assertIn("geosite.dat：2 个分类", summary)
             self.assertIn("geoip.dat：2 个分类", summary)
 
-    def test_final_exclusions_reject_required_cn_category(self):
-        with self.assertRaisesRegex(ValueError, "must not remove the required cn"):
+    def test_geosite_cn_can_be_excluded_without_removing_geoip_cn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            builder.geo.write_geosite(root / "geosite.dat", {
+                "cn": [(builder.geo.T_DOMAIN, "example.cn", [])],
+                "google": [(builder.geo.T_DOMAIN, "google.com", [])],
+            })
+            builder.geo.write_geoip(root / "geoip.dat", {
+                "cn": [(bytes([192, 0, 2, 0]), 24)],
+            })
+
+            stats = builder.exclude_final_categories(
+                root,
+                {"exclude_geosite_categories": ["cn"]},
+            )
+            sites = builder.geo.read_geosite(root / "geosite.dat")
+            ips = builder.geo.read_geoip(root / "geoip.dat")
+            self.assertNotIn("cn", sites)
+            self.assertIn("google", sites)
+            self.assertIn("cn", ips)
+            self.assertEqual(stats["geosite_categories_removed"], 1)
+            self.assertEqual(stats["geoip_categories_removed"], 0)
+
+    def test_global_cn_exclusion_still_protects_required_geoip_cn(self):
+        with self.assertRaisesRegex(ValueError, "required geoip:cn"):
             builder.exclude_final_categories(
                 Path("/tmp/unused"),
                 {"exclude_categories": ["cn"]},
