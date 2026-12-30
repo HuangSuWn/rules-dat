@@ -253,7 +253,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_DOMAIN, "example.com", [same_attr]),
             (geo.T_FULL, "exact.example", [same_attr]),
             (geo.T_KEYWORD, "brand", [same_attr]),
-            (geo.T_REGEX, r"^regex\\.example$", [same_attr]),
+            (geo.T_REGEX, r"^regex\.example$", [same_attr]),
             (geo.T_DOMAIN, "different.example", [different_attr]),
         ]
         non_cn = [
