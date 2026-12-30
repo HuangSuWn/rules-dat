@@ -114,7 +114,6 @@ jobs:
   build-honk-geodata:
     needs:
       - test-shared-engine
-      - build-singbox
       - prepare-honk-mode
     if: needs.prepare-honk-mode.outputs.mode == 'native' || needs.prepare-honk-mode.outputs.mode == 'hybrid'
     runs-on: ubuntu-latest
@@ -218,19 +217,56 @@ jobs:
             ls -lh
           )
 
-      - name: Preserve native Honk build for hybrid mode
+      - name: Upload native Honk build for hybrid merge
         if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        run: |
-          set -Eeuo pipefail
-          mkdir -p honk/native-dist
-          cp -a honk/dist/. honk/native-dist/
+        uses: actions/upload-artifact@v6
+        with:
+          name: honk-native-dist
+          path: honk/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload native Honk build
+        if: needs.prepare-honk-mode.outputs.mode == 'native'
+        uses: actions/upload-artifact@v6
+        with:
+          name: honk-dist
+          path: honk/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+
+  merge-hybrid-honk:
+    needs:
+      - test-shared-engine
+      - prepare-honk-mode
+      - build-singbox
+      - build-honk-geodata
+    if: always() && needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.test-shared-engine.result == 'success' && needs.build-singbox.result == 'success' && needs.build-honk-geodata.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
 
       - name: Download sing-box build for hybrid mode
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
         uses: actions/download-artifact@v7
         with:
           name: singbox-dist
           path: singbox/dist/
+
+      - name: Download native Honk build for hybrid merge
+        uses: actions/download-artifact@v7
+        with:
+          name: honk-native-dist
+          path: honk/native-dist/
 
       - name: Convert sing-box rules and merge native Honk categories
         if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
@@ -347,15 +383,6 @@ jobs:
         with:
           path: /tmp/honk-android/src/target/debug/honk-tool
           key: honk-tool-${{ runner.os }}-${{ steps.hybrid-honk-version.outputs.version }}-${{ steps.hybrid-honk-version.outputs.commit }}
-
-      - name: Upload native Honk build
-        if: needs.prepare-honk-mode.outputs.mode == 'native'
-        uses: actions/upload-artifact@v6
-        with:
-          name: honk-dist
-          path: honk/dist/
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Publish hybrid outputs without starting another runner
         if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
