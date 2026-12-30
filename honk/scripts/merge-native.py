@@ -7,6 +7,7 @@ import argparse
 import datetime
 import ipaddress
 import json
+import time
 from pathlib import Path
 import importlib.util
 
@@ -359,6 +360,16 @@ def main() -> None:
         )
         native_source_contribution_section = native_build_lines[start:end]
 
+    overlap_started = time.perf_counter()
+    hybrid_overlap_report = geo.build_cross_category_overlap_report(
+        geo.read_geosite(args.out_dir / "geosite.dat"),
+        geo.read_geoip(args.out_dir / "geoip.dat"),
+    )
+    print(
+        f"  Hybrid cross-category overlap report: {time.perf_counter() - overlap_started:.2f}s",
+        flush=True,
+    )
+
     final_summary = [
         f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
         "source_mode: hybrid (sing-box base + selected native categories)",
@@ -373,10 +384,7 @@ def main() -> None:
         *(native_source_contribution_section or ["unavailable"]),
         *summary[1:],
         "",
-        *geo.build_cross_category_overlap_report(
-            geo.read_geosite(args.out_dir / "geosite.dat"),
-            geo.read_geoip(args.out_dir / "geoip.dat"),
-        ),
+        *hybrid_overlap_report,
     ]
     build_file.write_text("\n".join(final_summary) + "\n", encoding="utf-8")
     geo.append_category_inventory(
