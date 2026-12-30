@@ -393,43 +393,71 @@ def parse_rule_text(text: str, default_behavior: str = "auto") -> tuple[list[tup
 
 
 def load_bm7_category(clash_dir: Path, rel_path: str) -> tuple[list[tuple[int, str]], list[str]]:
-    """读取 blackmatrix7/ios_rule_script 分类的完整规则集。"""
+    """Read a selected Blackmatrix7 category and fail on missing/empty inputs."""
     cat_dir = clash_dir / rel_path
     if not cat_dir.is_dir():
         raise FileNotFoundError(f"bm7 category dir missing: {cat_dir}")
     name = cat_dir.name
 
-    # 优先完整 Classical 文件（涵盖全部域名 + 关键字 + 正则 + IP）
+    def require_entries(path: Path, result: tuple[list[tuple[int, str]], list[str]]):
+        domains, cidrs = result
+        if not domains and not cidrs:
+            raise ValueError(
+                f"bm7 category {rel_path} has no parseable rules in {path}"
+            )
+        return domains, cidrs
+
+    # Prefer the complete Classical file (domains, keywords, regexes and IPs).
     classical = cat_dir / f"{name}_Classical.yaml"
     if classical.is_file():
-        return parse_rule_text(classical.read_text(encoding="utf-8", errors="replace"), "classical")
+        parsed = parse_rule_text(
+            classical.read_text(encoding="utf-8", errors="replace"),
+            "classical",
+        )
+        return require_entries(classical, parsed)
 
-    # 其次合并 Domain + IP 文件（如 ChinaIPs 等仅拆分的目录）
+    # Otherwise combine the split Domain and IP files.
     dom_f = cat_dir / f"{name}_Domain.yaml"
     ip_f = cat_dir / f"{name}_IP.yaml"
     if dom_f.is_file() or ip_f.is_file():
-        doms: list[tuple[int, str]] = []
+        domains: list[tuple[int, str]] = []
         cidrs: list[str] = []
         if dom_f.is_file():
-            d, c = parse_rule_text(dom_f.read_text(encoding="utf-8", errors="replace"), "domain")
-            doms.extend(d)
-            cidrs.extend(c)
+            parsed_domains, parsed_cidrs = parse_rule_text(
+                dom_f.read_text(encoding="utf-8", errors="replace"),
+                "domain",
+            )
+            domains.extend(parsed_domains)
+            cidrs.extend(parsed_cidrs)
         if ip_f.is_file():
-            d, c = parse_rule_text(ip_f.read_text(encoding="utf-8", errors="replace"), "auto")
-            doms.extend(d)
-            cidrs.extend(c)
-        return doms, cidrs
+            parsed_domains, parsed_cidrs = parse_rule_text(
+                ip_f.read_text(encoding="utf-8", errors="replace"),
+                "auto",
+            )
+            domains.extend(parsed_domains)
+            cidrs.extend(parsed_cidrs)
+        return require_entries(dom_f if dom_f.is_file() else ip_f, (domains, cidrs))
 
-    # 普通小分类（<Name>.yaml 即完整文件）
+    # Some smaller categories still publish a single <Name>.yaml or .list file.
     plain = cat_dir / f"{name}.yaml"
     if plain.is_file():
-        return parse_rule_text(plain.read_text(encoding="utf-8", errors="replace"), "classical")
+        parsed = parse_rule_text(
+            plain.read_text(encoding="utf-8", errors="replace"),
+            "classical",
+        )
+        return require_entries(plain, parsed)
 
-    lst = cat_dir / f"{name}.list"
-    if lst.is_file():
-        return parse_rule_text(lst.read_text(encoding="utf-8", errors="replace"), "classical")
+    list_file = cat_dir / f"{name}.list"
+    if list_file.is_file():
+        parsed = parse_rule_text(
+            list_file.read_text(encoding="utf-8", errors="replace"),
+            "classical",
+        )
+        return require_entries(list_file, parsed)
 
-    return [], []
+    raise FileNotFoundError(
+        f"bm7 category {rel_path} contains no supported Classical, Domain/IP, YAML or list file"
+    )
 
 
 def load_mcx_site(
