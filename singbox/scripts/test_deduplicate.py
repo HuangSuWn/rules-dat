@@ -21,16 +21,15 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
             {"domain_regex": [r"^blocked\.example$"]},
         ])
 
-    def test_domain_suffix_regex_exclusion_is_preserved(self):
+    def test_domain_regex_does_not_remove_entire_domain_suffix_scope(self):
         result = deduplicate_json([
             {"domain_regex": [r"^blocked\.example$"]},
             {"domain_suffix": ["blocked.example", "safe.example"]},
         ])
         self.assertEqual(result, [
             {"domain_regex": [r"^blocked\.example$"]},
-            {"domain_suffix": ["safe.example"]},
+            {"domain_suffix": ["blocked.example", "safe.example"]},
         ])
-
 
     def test_compound_and_logical_rules_are_not_flattened(self):
         compound = {"domain": ["api.example.com"], "port": [443]}
