@@ -280,15 +280,59 @@ def read_geoip(path: Path) -> dict[str, list[tuple[bytes, int]]]:
     return out
 
 
+def _is_preaggregated_geoip(entries: list[tuple[bytes, int]]) -> bool:
+    """Check in linear time whether packed CIDRs are already canonical/collapsed."""
+    previous_key = None
+    previous_network = None
+    max_end_by_family: dict[int, int] = {}
+
+    for raw_ip, prefix in entries:
+        bits = len(raw_ip) * 8
+        if bits not in (32, 128) or not isinstance(prefix, int) or not 0 <= prefix <= bits:
+            raise ValueError(f"Invalid packed GeoIP network: {raw_ip!r}/{prefix}")
+
+        start = int.from_bytes(raw_ip, "big")
+        host_bits = bits - prefix
+        if host_bits:
+            host_mask = (1 << host_bits) - 1
+            if start & host_mask:
+                return False
+
+        family = len(raw_ip)
+        key = (family, start, prefix)
+        if previous_key is not None and key < previous_key:
+            return False
+
+        size = 1 << host_bits
+        end = start + size - 1
+        previous_end = max_end_by_family.get(family)
+        if previous_end is not None and start <= previous_end:
+            return False
+
+        if previous_network is not None:
+            prev_family, prev_start, prev_prefix = previous_network
+            if prev_family == family and prev_prefix == prefix:
+                prev_size = 1 << (bits - prev_prefix)
+                if prev_start + prev_size == start and prev_start % (2 * prev_size) == 0:
+                    return False
+
+        max_end_by_family[family] = end
+        previous_key = key
+        previous_network = (family, start, prefix)
+
+    return True
+
+
 def merge_geoip_categories(
     categories: list[tuple[str, list[tuple[bytes, int]]]],
-) -> tuple[dict[str, list[tuple[bytes, int]]], int]:
-    """Merge normalized GeoIP categories and collapse only multi-source buckets.
+) -> tuple[dict[str, list[tuple[bytes, int]]], int, int]:
+    """Merge normalized GeoIP categories and collapse only buckets that need it.
 
-    MetaCubeX GeoIP .dat categories are already compiled/aggregated upstream.
-    Re-running ipaddress.collapse_addresses over every untouched category is
-    redundant. Any category receiving a second non-empty local/custom source
-    is still fully normalized and collapsed exactly as before.
+    MetaCubeX GeoIP .dat categories are already compiled upstream. Locally
+    generated/custom buckets are also pre-aggregated before reaching this
+    function. A linear packed-CIDR check identifies those that can be reused;
+    only multi-source, unsorted, overlapping, non-canonical or sibling buckets
+    are passed through ipaddress.collapse_addresses again.
     """
     grouped: dict[str, list[tuple[bytes, int]]] = {}
     needs_collapse: set[str] = set()
@@ -302,16 +346,7 @@ def merge_geoip_categories(
 
     output: dict[str, list[tuple[bytes, int]]] = {}
     for code, entries in grouped.items():
-        if code not in needs_collapse:
-            # Validate packed CIDR shape without constructing thousands of
-            # ipaddress objects for trusted, already-compiled source buckets.
-            for raw_ip, prefix in entries:
-                bits = len(raw_ip) * 8
-                if bits not in (32, 128) or not isinstance(prefix, int) or not 0 <= prefix <= bits:
-                    raise ValueError(f"Invalid packed GeoIP network in {code}: {raw_ip!r}/{prefix}")
-                host_bits = bits - prefix
-                if host_bits and int.from_bytes(raw_ip, "big") & ((1 << host_bits) - 1):
-                    raise ValueError(f"Non-canonical packed GeoIP network in {code}: {raw_ip!r}/{prefix}")
+        if code not in needs_collapse and _is_preaggregated_geoip(entries):
             output[code] = entries
             continue
 
@@ -328,8 +363,11 @@ def merge_geoip_categories(
             for network in collapsed
         ]
 
-    return output, len(needs_collapse)
-
+    collapsed_count = sum(
+        1 for code, entries in grouped.items()
+        if code in needs_collapse or not _is_preaggregated_geoip(entries)
+    )
+    return output, collapsed_count, len(output) - collapsed_count
 
 def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None:
     parts = []
@@ -2133,12 +2171,12 @@ def main() -> None:
     )
 
     phase_started = time.perf_counter()
-    out_ips, collapsed_geoip_categories = merge_geoip_categories(
+    out_ips, collapsed_geoip_categories, reused_geoip_categories = merge_geoip_categories(
         list(mcx_ips.items()) + list(merged_ips.items()) + list(custom_geoips.items())
     )
     print(
         f"  GeoIP 分类融合耗时：{time.perf_counter() - phase_started:.2f} 秒 "
-        f"（聚合 {collapsed_geoip_categories} 个多源分类，其余沿用已编译数据）",
+        f"（重新聚合 {collapsed_geoip_categories} 类，直接复用 {reused_geoip_categories} 类）",
         flush=True,
     )
 
