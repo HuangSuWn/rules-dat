@@ -646,6 +646,9 @@ def preserve_custom_cn_entries(
 
 GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 
+# Guard against silently publishing an incomplete mainland China GeoSite set.
+MIN_CN_GEOSITE_ENTRIES = 100_000
+
 
 def apply_geosite_category_priority(
     mapping: dict[str, list[tuple]],
@@ -1196,6 +1199,44 @@ def load_excluded_geosite_categories(config_source: Path | dict | None = None) -
             "honk config exclude_geosite_categories must be an array of non-empty category names"
         )
     return {output_category_code(value.strip()) for value in values}
+
+def load_effective_excluded_geosite_categories(
+    config_source: Path | dict | None = None,
+) -> set[str]:
+    """Return categories excluded from GeoSite by either global or GeoSite-only rules."""
+    if isinstance(config_source, dict):
+        config = config_source
+    else:
+        config_path = config_source or (HERE.parent / "config.json")
+        if not config_path.is_file():
+            return set()
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+
+    global_values = get_config_value(config, "exclude_categories", [])
+    if not isinstance(global_values, list) or any(
+        not isinstance(value, str) or not value.strip() for value in global_values
+    ):
+        raise ValueError(
+            "honk config exclude.all must be an array of non-empty category names"
+        )
+    global_excluded = {
+        output_category_code(value.strip()) for value in global_values
+    }
+    return global_excluded | load_excluded_geosite_categories(config)
+
+
+def validate_cn_geosite_count(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Reject GeoSite output when mainland-China entries fall below the safety floor."""
+    count = len(mapping.get("cn") or [])
+    if count < MIN_CN_GEOSITE_ENTRIES:
+        raise ValueError(
+            f"geosite:cn unexpectedly small: {count:,} entries "
+            f"(minimum: {MIN_CN_GEOSITE_ENTRIES:,})"
+        )
+    return count
+
 
 
 def main() -> None:
