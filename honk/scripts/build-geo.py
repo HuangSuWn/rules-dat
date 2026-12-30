@@ -345,9 +345,12 @@ def merge_geoip_categories(
         current.extend(entries)
 
     output: dict[str, list[tuple[bytes, int]]] = {}
+    collapsed_count = 0
+    reused_count = 0
     for code, entries in grouped.items():
         if code not in needs_collapse and _is_preaggregated_geoip(entries):
             output[code] = entries
+            reused_count += 1
             continue
 
         networks = (
@@ -362,12 +365,9 @@ def merge_geoip_categories(
             (network.network_address.packed, network.prefixlen)
             for network in collapsed
         ]
+        collapsed_count += 1
 
-    collapsed_count = sum(
-        1 for code, entries in grouped.items()
-        if code in needs_collapse or not _is_preaggregated_geoip(entries)
-    )
-    return output, collapsed_count, len(output) - collapsed_count
+    return output, collapsed_count, reused_count
 
 def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None:
     parts = []
