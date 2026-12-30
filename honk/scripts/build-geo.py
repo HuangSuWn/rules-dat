@@ -40,6 +40,7 @@ import pbmini as pb  # noqa: E402
 from shared.rule_engine import (  # noqa: E402
     collapse_networks,
     deduplicate_domain_entries,
+    normalize_domain,
 )
 
 # honk crates/honk-core/src/routing/geo.rs 编码：
@@ -71,7 +72,6 @@ CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
 
 # Rust regex crate 不支持环视和反向引用
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
-DOMAIN_VALID_RE = re.compile(r"^[a-z0-9._-]+$")
 
 # 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
 EXTRA_NON_PUBLIC_V4 = [
@@ -140,10 +140,13 @@ def deduplicate_geosite_entries(
         else:
             raise ValueError("Invalid GeoSite entry: expected 2 or 3 fields")
 
-        value = raw_value.strip().lower()
+        if not isinstance(raw_value, str):
+            invalid += 1
+            continue
+        value = raw_value.strip()
         if kind in (T_DOMAIN, T_FULL):
-            value = value.lstrip("+.").rstrip(".")
-            if not value or not DOMAIN_VALID_RE.fullmatch(value):
+            value = normalize_domain(value)
+            if value is None:
                 invalid += 1
                 continue
         elif kind == T_REGEX:
@@ -151,9 +154,11 @@ def deduplicate_geosite_entries(
             if value is None:
                 invalid += 1
                 continue
-        elif kind == T_KEYWORD and not value:
-            invalid += 1
-            continue
+        elif kind == T_KEYWORD:
+            value = value.lower()
+            if not value:
+                invalid += 1
+                continue
         elif not value:
             invalid += 1
             continue
@@ -350,12 +355,12 @@ def parse_rule_text(text: str, default_behavior: str = "auto") -> tuple[list[tup
             kind_u = kind.strip().upper()
             val = rest.split(",", 1)[0].strip().strip("'\"")
             if kind_u == "DOMAIN":
-                v = val.lower().rstrip(".")
-                if v and DOMAIN_VALID_RE.match(v):
+                v = normalize_domain(val)
+                if v:
                     domains.append((T_FULL, v))
             elif kind_u == "DOMAIN-SUFFIX":
-                v = val.lower().lstrip("+.").rstrip(".")
-                if v and DOMAIN_VALID_RE.match(v):
+                v = normalize_domain(val)
+                if v:
                     domains.append((T_DOMAIN, v))
             elif kind_u == "DOMAIN-KEYWORD":
                 v = val.lower()
@@ -381,13 +386,19 @@ def parse_rule_text(text: str, default_behavior: str = "auto") -> tuple[list[tup
 
         # 3) Clash behavior: domain 行（'+.foo.com' / '.foo.com' / '*.foo.com' / 'foo.com'）
         if default_behavior in ("auto", "domain"):
-            v = s.lower().rstrip(".")
-            if v.startswith("+.") or v.startswith("*.") or v.startswith("."):
-                sub = v.lstrip("+*.")
-                if sub and DOMAIN_VALID_RE.match(sub):
+            v = s.strip().lower()
+            if v.startswith("+.") or v.startswith("*."):
+                sub = normalize_domain(v[2:])
+                if sub:
                     domains.append((T_DOMAIN, sub))
-            elif DOMAIN_VALID_RE.match(v) and "." in v:
-                domains.append((T_FULL, v))
+            elif v.startswith("."):
+                sub = normalize_domain(v[1:])
+                if sub:
+                    domains.append((T_DOMAIN, sub))
+            else:
+                normalized = normalize_domain(v)
+                if normalized and "." in normalized:
+                    domains.append((T_FULL, normalized))
 
     return domains, cidrs
 
@@ -487,8 +498,8 @@ def load_mcx_site(
             if v:
                 out.append((T_KEYWORD, v))
         elif t in (T_DOMAIN, T_FULL):
-            v = val.strip().lower().lstrip("+.").rstrip(".")
-            if v and DOMAIN_VALID_RE.match(v):
+            v = normalize_domain(val)
+            if v:
                 out.append((t, v))
     return out
 
@@ -774,6 +785,156 @@ def fingerprint_source(label: str, path: Path | None) -> str:
     return f"{label}: size={path.stat().st_size:,} sha256={sha256_file(path)}"
 
 
+def build_source_contribution_report(
+    domain_sources: dict[str, list[tuple[int, str]]],
+    cidr_sources: dict[str, list[str]],
+) -> list[str]:
+    """Report exact cross-source reuse without removing source-specific rules."""
+    lines = ["[Source Contribution Report]", "Domain sources (after in-source normalization):"]
+    domain_sets: dict[str, set[tuple[int, str]]] = {}
+    for name, entries in domain_sources.items():
+        normalized, _ = deduplicate_domain_entries(
+            entries, keyword_type=T_KEYWORD, regex_type=T_REGEX,
+            suffix_type=T_DOMAIN, full_type=T_FULL,
+        )
+        domain_sets[name] = set(normalized)
+    domain_owners: dict[tuple[int, str], int] = {}
+    for values in domain_sets.values():
+        for value in values:
+            domain_owners[value] = domain_owners.get(value, 0) + 1
+    for name in sorted(domain_sources):
+        values = domain_sets[name]
+        shared = sum(1 for value in values if domain_owners.get(value, 0) > 1)
+        lines.append(
+            f"  {name}: raw={len(domain_sources[name]):,}, normalized_unique={len(values):,}, "
+            f"shared_with_other_sources={shared:,}, unique_to_source={len(values) - shared:,}"
+        )
+
+    lines.append("CN GeoIP sources (exact normalized CIDRs; containment overlaps are separate):")
+    cidr_sets: dict[str, set[str]] = {}
+    for name, entries in cidr_sources.items():
+        values = set()
+        for raw in entries:
+            try:
+                values.add(str(ipaddress.ip_network(str(raw).strip(), strict=False)))
+            except ValueError:
+                continue
+        cidr_sets[name] = values
+    cidr_owners: dict[str, int] = {}
+    for values in cidr_sets.values():
+        for value in values:
+            cidr_owners[value] = cidr_owners.get(value, 0) + 1
+    for name in sorted(cidr_sources):
+        values = cidr_sets[name]
+        shared = sum(1 for value in values if cidr_owners.get(value, 0) > 1)
+        lines.append(
+            f"  {name}: raw={len(cidr_sources[name]):,}, valid_unique={len(values):,}, "
+            f"shared_with_other_sources={shared:,}, unique_to_source={len(values) - shared:,}"
+        )
+    lines.append("  Note: contribution statistics are diagnostic only; no source is discarded.")
+    return lines
+
+
+def build_cross_category_overlap_report(
+    geosite: dict[str, list[tuple]],
+    geoip: dict[str, list[tuple[bytes, int]]],
+) -> list[str]:
+    """Report cross-category domain/CIDR overlaps without altering categories."""
+    domain_categories: dict[str, set[str]] = {}
+    suffix_categories: dict[str, set[str]] = {}
+    for code, entries in geosite.items():
+        for entry in entries:
+            kind, raw_value = entry[:2]
+            if kind not in (T_DOMAIN, T_FULL):
+                continue
+            value = normalize_domain(raw_value)
+            if value is None:
+                continue
+            domain_categories.setdefault(value, set()).add(code)
+            if kind == T_DOMAIN:
+                suffix_categories.setdefault(value, set()).add(code)
+
+    exact_pairs: dict[tuple[str, str], set[str]] = {}
+    suffix_pairs: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for value, categories in domain_categories.items():
+        ordered = sorted(categories)
+        for index, left in enumerate(ordered):
+            for right in ordered[index + 1:]:
+                exact_pairs.setdefault((left, right), set()).add(value)
+        labels = value.split(".")
+        for index in range(1, len(labels)):
+            parent = ".".join(labels[index:])
+            for parent_category in suffix_categories.get(parent, set()):
+                for child_category in categories:
+                    if child_category != parent_category:
+                        pair = tuple(sorted((child_category, parent_category)))
+                        suffix_pairs.setdefault(pair, set()).add((parent, value))
+
+    ip_networks: dict[str, list] = {}
+    for code, entries in geoip.items():
+        networks = []
+        for raw, prefix in entries:
+            try:
+                networks.append(ipaddress.ip_network(
+                    (ipaddress.ip_address(raw), prefix), strict=False
+                ))
+            except ValueError:
+                continue
+        ip_networks[code] = list(collapse_networks(networks))
+
+    # Both per-category lists are collapsed and sorted, so a two-pointer sweep
+    # finds one representative overlap per category pair without quadratic scans.
+    cidr_pairs: dict[tuple[str, str], tuple[str, str]] = {}
+    codes = sorted(ip_networks)
+    for index, left_code in enumerate(codes):
+        left_nets = ip_networks[left_code]
+        for right_code in codes[index + 1:]:
+            right_nets = ip_networks[right_code]
+            i = j = 0
+            while i < len(left_nets) and j < len(right_nets):
+                left_net, right_net = left_nets[i], right_nets[j]
+                if left_net.version < right_net.version:
+                    i += 1
+                    continue
+                if right_net.version < left_net.version:
+                    j += 1
+                    continue
+                if left_net.overlaps(right_net):
+                    cidr_pairs[(left_code, right_code)] = (str(left_net), str(right_net))
+                    break
+                if int(left_net.broadcast_address) < int(right_net.network_address):
+                    i += 1
+                else:
+                    j += 1
+
+    lines = ["[Cross-Category Overlap Report]"]
+    lines.append(
+        f"  exact domain values shared across categories: {sum(len(v) for v in exact_pairs.values()):,} "
+        f"across {len(exact_pairs):,} category pairs"
+    )
+    lines.append(
+        f"  parent-suffix coverage across categories: {sum(len(v) for v in suffix_pairs.values()):,} "
+        f"across {len(suffix_pairs):,} category pairs"
+    )
+    lines.append(f"  overlapping GeoIP category pairs: {len(cidr_pairs):,}")
+    for pair in sorted(exact_pairs)[:20]:
+        lines.append(
+            f"  domain exact {pair[0]} <-> {pair[1]}: {len(exact_pairs[pair]):,} values; "
+            f"sample={', '.join(sorted(exact_pairs[pair])[:3])}"
+        )
+    for pair in sorted(suffix_pairs)[:20]:
+        samples = sorted(suffix_pairs[pair])[:3]
+        lines.append(
+            f"  domain suffix {pair[0]} <-> {pair[1]}: {len(suffix_pairs[pair]):,} overlaps; "
+            f"sample={', '.join(f'{parent} covers {child}' for parent, child in samples)}"
+        )
+    for pair in sorted(cidr_pairs)[:20]:
+        left_net, right_net = cidr_pairs[pair]
+        lines.append(f"  GeoIP {pair[0]} <-> {pair[1]}: {left_net} overlaps {right_net}")
+    lines.append("  Note: cross-category overlaps are diagnostic only; no category entries are removed.")
+    return lines
+
+
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
     """Load one custom geosite category from each honk/geosite/<category>.txt file."""
     categories: dict[str, list[tuple[int, str]]] = {}
@@ -795,8 +956,8 @@ def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
                 raise ValueError(
                     f"{path}:{line_no}: expected suffix:domain.example"
                 )
-            domain = value.strip().lower().lstrip("+.").rstrip(".")
-            if not domain or not DOMAIN_VALID_RE.fullmatch(domain):
+            domain = normalize_domain(value)
+            if domain is None:
                 raise ValueError(f"{path}:{line_no}: invalid domain suffix: {value!r}")
             entries.append((T_DOMAIN, domain))
 
@@ -855,6 +1016,10 @@ def main() -> None:
     mcx_sites = read_geosite(args.mcx_geosite)
     mcx_ips = read_geoip(args.mcx_geoip)
     print(f"  MetaCubeX: geosite={len(mcx_sites)} codes, geoip={len(mcx_ips)} codes")
+    domain_source_entries: dict[str, list[tuple[int, str]]] = {
+        "MetaCubeX": [], "Blackmatrix7": [], "GitMetaio/Surfing": [],
+        "TG-Twilight/AWAvenue": [], "Repository supplements": [],
+    }
 
     # 缓存 bm7 解析结果，避免同一分类重复解析
     bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]] = {}
@@ -869,17 +1034,22 @@ def main() -> None:
         bm7_cats: list[str],
         extra_domains: list[tuple[int, str]] | None = None,
         extra_cidrs: list[str] | None = None,
+        extra_domain_source: str | None = None,
     ) -> tuple[list[tuple[int, str]], list[str]]:
         doms: list[tuple[int, str]] = []
         cidrs: list[str] = []
         for c in mcx_codes:
-            doms.extend(load_mcx_site(mcx_sites, c))
+            loaded_domains = load_mcx_site(mcx_sites, c)
+            doms.extend(loaded_domains)
+            domain_source_entries["MetaCubeX"].extend(loaded_domains)
         for cat in bm7_cats:
             d, ip_list = get_bm7(cat)
             doms.extend(d)
+            domain_source_entries["Blackmatrix7"].extend(d)
             cidrs.extend(ip_list)
         if extra_domains:
             doms.extend(extra_domains)
+            domain_source_entries[extra_domain_source or "Repository supplements"].extend(extra_domains)
         if extra_cidrs:
             cidrs.extend(extra_cidrs)
         return doms, cidrs
@@ -920,8 +1090,11 @@ def main() -> None:
         excl_domains: set[tuple[int, str]] | None = None,
         excl_trie: SuffixTrie | None = None,
         exclusion_label: str | None = None,
+        extra_domain_source: str | None = None,
     ) -> list[tuple[int, str]]:
-        doms, cidrs = collect_bucket(mcx_codes, bm7_cats, extra_domains, extra_cidrs)
+        doms, cidrs = collect_bucket(
+            mcx_codes, bm7_cats, extra_domains, extra_cidrs, extra_domain_source
+        )
         deduped, st = dedup_domains(doms, excl_domains, excl_trie)
         merged_sites[code] = deduped
         domain_bucket_stats[code] = st
@@ -949,6 +1122,7 @@ def main() -> None:
         [],
         extra_domains=surfing_custom_doms,
         extra_cidrs=surfing_custom_ips,
+        extra_domain_source="GitMetaio/Surfing",
     )
     cn_mirror = build_domain_bucket(
         "merged-cn-mirror",
@@ -993,6 +1167,7 @@ def main() -> None:
         ["AdvertisingLite", "Hijacking", "BlockHttpDNS"],
         extra_domains=aw_doms,
         extra_cidrs=aw_ips,
+        extra_domain_source="TG-Twilight/AWAvenue",
         excl_domains=ads_allow_set,
         excl_trie=ads_allow_trie,
     )
@@ -1004,6 +1179,7 @@ def main() -> None:
         ["STUN"],
         extra_domains=surfing_webrtc_doms,
         extra_cidrs=surfing_webrtc_ips,
+        extra_domain_source="GitMetaio/Surfing",
     )
 
     # 3.4 大陆三大内容平台 + 大陆影音
@@ -1367,6 +1543,22 @@ def main() -> None:
     shelby_cn_v4_cidrs = read_cidr_file(args.shelby_cn_v4)
     shelby_cn_v6_cidrs = read_cidr_file(args.shelby_cn_v6)
     clang_cn_v6_cidrs = read_cidr_file(args.clang_cn_v6)
+    bm7_cn_cidrs = (
+        bm7_chinaips_cidrs
+        + bm7_bucket_ips.get("merged-cn", [])
+        + bm7_bucket_ips.get("merged-chinamedia", [])
+        + bm7_bucket_ips.get("merged-bilibili", [])
+        + bm7_bucket_ips.get("merged-cn-mirror", [])
+    )
+    cn_ip_source_entries = {
+        "MetaCubeX": mcx_cn_cidrs,
+        "Blackmatrix7": bm7_cn_cidrs,
+        "Hackl0us/GeoIP2-CN": hackl0us_cn_cidrs,
+        "ispip.clang.cn": clang_cn_v6_cidrs,
+        "X-Shelby IPv4": shelby_cn_v4_cidrs,
+        "X-Shelby IPv6": shelby_cn_v6_cidrs,
+        "IPinfo Lite": ipinfo_cn_cidrs,
+    }
     cn_raw_cidrs = (
         mcx_cn_cidrs
         + hackl0us_cn_cidrs
@@ -1374,11 +1566,7 @@ def main() -> None:
         + shelby_cn_v6_cidrs
         + clang_cn_v6_cidrs
         + ipinfo_cn_cidrs
-        + bm7_chinaips_cidrs
-        + bm7_bucket_ips.get("merged-cn", [])
-        + bm7_bucket_ips.get("merged-chinamedia", [])
-        + bm7_bucket_ips.get("merged-bilibili", [])
-        + bm7_bucket_ips.get("merged-cn-mirror", [])
+        + bm7_cn_cidrs
     )
 
     protect_ov_v4 = list(ipaddress.collapse_addresses(
@@ -1589,6 +1777,10 @@ def main() -> None:
             "",
             "[GeoIP Collapse Report]",
             *ip_report,
+            "",
+            *build_source_contribution_report(domain_source_entries, cn_ip_source_entries),
+            "",
+            *build_cross_category_overlap_report(out_sites, out_ips),
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
 
