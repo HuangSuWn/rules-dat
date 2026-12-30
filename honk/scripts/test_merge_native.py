@@ -384,7 +384,7 @@ class NativeMergeTests(unittest.TestCase):
                 "suffix:custom.blocked.example\n", encoding="utf-8"
             )
             (native_dir / "BUILD.txt").write_text(
-                "【来源贡献统计】\n域名规则：\n  来源A：原始 10 条，有效 8 条\n中国 IP 网段：\n  来源A：原始 5 条，有效 4 条\n  来源B：原始 3 条，有效 3 条\n",
+                "【来源贡献统计】\n域名规则：\n  来源A：10\n中国 IP 网段：\n  来源A：5\n  来源B：3\n",
                 encoding="utf-8",
             )
             config_path = root / "config.json"
