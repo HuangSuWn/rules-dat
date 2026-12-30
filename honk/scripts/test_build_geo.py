@@ -55,6 +55,28 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             self.assertIn("  - cn：0", content)
             self.assertIn("  - private：1", content)
 
+    def test_category_inventory_reuses_supplied_in_memory_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_path = root / "BUILD.txt"
+            build_path.write_text("build summary\\n", encoding="utf-8")
+
+            geo.append_category_inventory(
+                build_path,
+                root / "missing-geosite.dat",
+                root / "missing-geoip.dat",
+                geosite_counts={"cn": 4, "proxy": 2},
+                geoip_counts={"cn": 3, "private": 1},
+            )
+            content = build_path.read_text(encoding="utf-8")
+
+            self.assertIn("geosite.dat：2 个分类", content)
+            self.assertIn("  - cn：4", content)
+            self.assertIn("  - proxy：2", content)
+            self.assertIn("geoip.dat：2 个分类", content)
+            self.assertIn("  - cn：3", content)
+            self.assertIn("  - private：1", content)
+
     def test_rejects_invalid_geosite_entry_shape(self):
         with self.assertRaisesRegex(ValueError, "expected 2 or 3 fields"):
             geo.merge_geosite_categories([("test", [(geo.T_DOMAIN,)])])
