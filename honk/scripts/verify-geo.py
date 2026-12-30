@@ -73,6 +73,26 @@ for code in ips:
 
 if "cn" not in effectively_excluded_geosite_categories:
     bg.validate_cn_geosite_count(sites)
+if "cn" in sites:
+    custom_cn = bg.load_custom_geosite(bg.HERE.parent / "geosite").get("cn", [])
+    custom_cn_keys = {(kind, value) for kind, value, *_ in custom_cn}
+    core_categories = {
+        code: list(sites.get(code, []))
+        for code in bg.CORE_OVERSEAS_PROTECT_CATEGORIES
+    }
+    protected_core = bg.build_core_overseas_protection(
+        core_categories,
+        list(bg.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
+    )
+    cn_probe = {
+        "cn": [
+            entry for entry in sites["cn"]
+            if (entry[0], entry[1]) not in custom_cn_keys
+        ]
+    }
+    assert bg.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
+        "geosite:cn still overlaps protected core overseas selectors"
+    )
 if "ads" not in excluded_geosite_categories:
     assert len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}"
 
