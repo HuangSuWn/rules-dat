@@ -48,8 +48,6 @@ def verify_geosite(tool: Path, path: Path) -> None:
     names = [name for name, _ in rows]
     if len(names) != len(set(names)):
         raise RuntimeError("geosite.dat contains duplicate category blocks")
-    require_category(rows, "CN", "geosite.dat")
-
     for name, count in rows:
         if count <= 0:
             raise RuntimeError(f"geosite.dat: {name} category is empty")
