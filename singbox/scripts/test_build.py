@@ -96,6 +96,81 @@ class SingBoxBuildFailureTests(unittest.TestCase):
         self.assertIn(logical, result["rules"])
 
 
+    def test_category_merge_rechecks_existing_non_cn_against_cn_priority(self):
+        parser = RuleParser()
+        category = "geosite-category-demo"
+        with tempfile.TemporaryDirectory() as tmp:
+            general_path = Path(tmp) / f"{category}.json"
+            cn_path = Path(tmp) / f"{category}@cn.json"
+            non_cn_path = Path(tmp) / f"{category}@!cn.json"
+            general_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["new.example"]}],
+            }), encoding="utf-8")
+            cn_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_keyword": ["brand"]}],
+            }), encoding="utf-8")
+            non_cn_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["brand-shop.example", "outside.example"]}],
+            }), encoding="utf-8")
+
+            parser.process_single_category(tmp, category, [
+                general_path.name, cn_path.name, non_cn_path.name,
+            ])
+
+            result = json.loads(non_cn_path.read_text(encoding="utf-8"))
+            self.assertEqual(result["rules"], [
+                {"domain": ["new.example", "outside.example"]},
+            ])
+
+    def test_generated_non_cn_is_checked_against_cn_when_only_cn_file_exists(self):
+        parser = RuleParser()
+        category = "geosite-category-demo"
+        with tempfile.TemporaryDirectory() as tmp:
+            general_path = Path(tmp) / f"{category}.json"
+            cn_path = Path(tmp) / f"{category}@cn.json"
+            non_cn_path = Path(tmp) / f"{category}@!cn.json"
+            general_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["brand-shop.example", "keep.example"]}],
+            }), encoding="utf-8")
+            cn_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_keyword": ["brand"]}],
+            }), encoding="utf-8")
+
+            parser.process_single_category(tmp, category, [
+                general_path.name, cn_path.name,
+            ])
+
+            result = json.loads(non_cn_path.read_text(encoding="utf-8"))
+            self.assertEqual(result["rules"], [{"domain": ["keep.example"]}])
+
+    def test_generated_cn_excludes_existing_non_cn_when_only_non_cn_file_exists(self):
+        parser = RuleParser()
+        category = "geosite-category-demo"
+        with tempfile.TemporaryDirectory() as tmp:
+            general_path = Path(tmp) / f"{category}.json"
+            non_cn_path = Path(tmp) / f"{category}@!cn.json"
+            cn_path = Path(tmp) / f"{category}@cn.json"
+            general_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["brand-shop.example", "keep.example"]}],
+            }), encoding="utf-8")
+            non_cn_path.write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_keyword": ["brand"]}],
+            }), encoding="utf-8")
+
+            parser.process_single_category(tmp, category, [
+                general_path.name, non_cn_path.name,
+            ])
+
+            result = json.loads(cn_path.read_text(encoding="utf-8"))
+            self.assertEqual(result["rules"], [{"domain": ["keep.example"]}])
+
     def test_cn_category_has_priority_over_geolocation_not_cn(self):
         parser = RuleParser()
         cn_data = {
