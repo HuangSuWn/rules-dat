@@ -654,52 +654,57 @@ def apply_geosite_category_priority(
     processed: set[str] = set()
     removed = 0
 
-    def overlaps(kind: int, value: str, protected: list[tuple[int, str]]) -> bool:
-        if not protected:
-            return False
-
+    def build_overlap_matcher(protected: list[tuple[int, str]]):
         exact_entries = set(protected)
         domain_rules = [
             (rule_kind, rule_value)
             for rule_kind, rule_value in protected
             if rule_kind in (T_DOMAIN, T_FULL)
         ]
-        suffixes = [
+        suffix_trie = build_trie_from_entries([
             (rule_kind, rule_value)
             for rule_kind, rule_value in domain_rules
             if rule_kind == T_DOMAIN
-        ]
-        suffix_trie = build_trie_from_entries(suffixes)
+        ])
         protected_ancestors = set()
         for _, rule_value in domain_rules:
             labels = rule_value.split(".")
             for index in range(len(labels)):
                 protected_ancestors.add(".".join(labels[index:]))
 
-        if (kind, value) in exact_entries:
-            return True
-        if kind in (T_DOMAIN, T_FULL):
-            if suffix_trie.covered_by(value):
-                return True
-            if kind == T_DOMAIN and value in protected_ancestors:
-                return True
-
         protected_keywords = [
             rule_value for rule_kind, rule_value in protected
             if rule_kind == T_KEYWORD
         ]
-        if kind in (T_DOMAIN, T_FULL, T_KEYWORD) and any(
-            keyword in value for keyword in protected_keywords
-        ):
-            return True
+        protected_regexes = []
+        for rule_kind, rule_value in protected:
+            if rule_kind == T_REGEX:
+                pattern = clean_regex(rule_value)
+                if pattern:
+                    try:
+                        protected_regexes.append(re.compile(pattern))
+                    except re.error:
+                        continue
 
-        if kind == T_FULL:
-            for rule_kind, rule_value in protected:
-                if rule_kind == T_REGEX:
-                    pattern = clean_regex(rule_value)
-                    if pattern and re.search(pattern, value):
-                        return True
-        return False
+        def matches(kind: int, value: str) -> bool:
+            if (kind, value) in exact_entries:
+                return True
+            if kind in (T_DOMAIN, T_FULL):
+                if suffix_trie.covered_by(value):
+                    return True
+                if kind == T_DOMAIN and value in protected_ancestors:
+                    return True
+            if kind in (T_DOMAIN, T_FULL, T_KEYWORD) and any(
+                keyword in value for keyword in protected_keywords
+            ):
+                return True
+            if kind == T_FULL and any(
+                pattern.search(value) for pattern in protected_regexes
+            ):
+                return True
+            return False
+
+        return matches
 
     for category in GEOSITE_CATEGORY_PRIORITY:
         if category not in mapping:
@@ -711,13 +716,14 @@ def apply_geosite_category_priority(
             for kind, value, *_ in mapping.get(category, [])
         )
 
+        matches = build_overlap_matcher(protected_entries)
         for lower_category in list(mapping):
             if lower_category in processed or lower_category == category:
                 continue
             kept = []
             for entry in mapping[lower_category]:
                 kind, value, *rest = entry
-                if overlaps(kind, value, protected_entries):
+                if matches(kind, value):
                     removed += 1
                 else:
                     kept.append(entry)
