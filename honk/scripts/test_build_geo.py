@@ -281,7 +281,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_DOMAIN, "google.com", []),
         ])
 
-    def test_private_lan_cn_priority_filters_only_lower_categories(self):
+    def test_private_lan_video_cn_priority_filters_only_lower_categories(self):
         mapping = {
             "private": [
                 (geo.T_DOMAIN, "private.test", []),
@@ -290,14 +290,21 @@ class FinalCoreProtectionTests(unittest.TestCase):
                 (geo.T_DOMAIN, "host.private.test", []),
                 (geo.T_DOMAIN, "lan.test", []),
             ],
+            "video": [
+                (geo.T_DOMAIN, "host.private.test", []),
+                (geo.T_DOMAIN, "host.lan.test", []),
+                (geo.T_DOMAIN, "video.test", []),
+            ],
             "cn": [
                 (geo.T_DOMAIN, "host.private.test", []),
                 (geo.T_DOMAIN, "host.lan.test", []),
+                (geo.T_DOMAIN, "host.video.test", []),
                 (geo.T_DOMAIN, "cn.test", []),
             ],
             "google": [
                 (geo.T_FULL, "cdn.private.test", []),
                 (geo.T_FULL, "cdn.lan.test", []),
+                (geo.T_FULL, "cdn.video.test", []),
                 (geo.T_FULL, "cdn.cn.test", []),
                 (geo.T_DOMAIN, "google.com", []),
             ],
@@ -305,12 +312,15 @@ class FinalCoreProtectionTests(unittest.TestCase):
 
         removed = geo.apply_geosite_category_priority(mapping)
 
-        self.assertEqual(removed, 6)
+        self.assertEqual(removed, 10)
         self.assertEqual(mapping["private"], [
             (geo.T_DOMAIN, "private.test", []),
         ])
         self.assertEqual(mapping["lan"], [
             (geo.T_DOMAIN, "lan.test", []),
+        ])
+        self.assertEqual(mapping["video"], [
+            (geo.T_DOMAIN, "video.test", []),
         ])
         self.assertEqual(mapping["cn"], [
             (geo.T_DOMAIN, "cn.test", []),
