@@ -532,7 +532,7 @@ class NativeMergeTests(unittest.TestCase):
                     (builder.geo.T_FULL, "api.apple.com", []),
                     (builder.geo.T_FULL, "colab.research.google.com", []),
                     (builder.geo.T_FULL, "api.openai.com", []),
-                    (builder.geo.T_REGEX, r"^api\\.apple\\.com$", []),
+                    (builder.geo.T_REGEX, r"^api\.apple\.com$", []),
                     (builder.geo.T_KEYWORD, "apple", []),
                     (builder.geo.T_FULL, "safe.example.cn", []),
                 ],
@@ -540,7 +540,7 @@ class NativeMergeTests(unittest.TestCase):
             builder.geo.write_geosite(native, {
                 "apple": [(builder.geo.T_DOMAIN, "apple.com", [])],
                 "google": [(builder.geo.T_KEYWORD, "colab", [])],
-                "openai": [(builder.geo.T_REGEX, r"^api\\.openai\\.com$", [])],
+                "openai": [(builder.geo.T_REGEX, r"^api\.openai\.com$", [])],
             })
 
             stats = builder.merge_geosite(
