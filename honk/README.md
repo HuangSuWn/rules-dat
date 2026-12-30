@@ -69,8 +69,8 @@ suffix:example.net
 - 同分类内执行精确去重与 DNS 后缀覆盖消除；GeoSite 属性不同的条目不会互相覆盖。
 - GeoIP 按 IPv4 / IPv6 分开进行 CIDR 聚合；海外核心服务与大陆 CN 的冲突扣减继续保留。
 - sing-box 复合规则和逻辑 AND/OR 规则按规范化结构识别等价项，保留原有字段、数值类型和逻辑结构，不拆散条件。
-- 构建产物的 `BUILD.txt` 新增 `Source Contribution Report`，统计 MetaCubeX、Blackmatrix7、Surfing、AWAvenue 及 7 组 CN GeoIP 输入的去重贡献；另有 `Cross-Category Overlap Report`，列出跨分类域名后缀覆盖和 GeoIP CIDR 重叠样例。
-- 跨来源贡献与跨分类重叠报告均为诊断信息，不会自动删除跨分类条目，避免破坏有意共享的业务规则。Hybrid 最终报告会基于最终合并后的数据重新计算跨分类重叠。
+- 构建产物的 `BUILD.txt` 保留来源贡献统计，用于查看 MetaCubeX、Blackmatrix7、Surfing、AWAvenue 及 CN GeoIP 输入的来源数据情况。
+- Hybrid 模式的原生来源贡献按来源汇总原始条目数量，不显示下载状态；构建报告不再生成跨分类重叠检查。
 
 ## 自动发布计划
 
