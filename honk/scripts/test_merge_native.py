@@ -200,6 +200,38 @@ class NativeMergeTests(unittest.TestCase):
             {"video"},
         )
 
+    def test_consolidated_native_mapping_selects_and_renames_categories(self):
+        config = {
+            "native": {
+                "geosite": {
+                    "cn": None,
+                    "lan": None,
+                    "chinamedia": "video",
+                    "overseas": "geolocation-!cn",
+                },
+                "geoip": {
+                    "cn": None,
+                    "lan": "private",
+                },
+            },
+        }
+        self.assertEqual(
+            builder.normalize_list(config, "native_geosite_categories"),
+            {"cn", "lan", "chinamedia", "overseas"},
+        )
+        self.assertEqual(
+            builder.normalize_rename_map(config, "native_geosite_rename"),
+            {"chinamedia": "video", "overseas": "geolocation-!cn"},
+        )
+        self.assertEqual(
+            builder.normalize_list(config, "native_geoip_categories", geoip=True),
+            {"cn", "lan"},
+        )
+        self.assertEqual(
+            builder.normalize_rename_map(config, "native_geoip_rename", geoip=True),
+            {"lan": "private"},
+        )
+
     def test_custom_geoip_merges_without_requiring_native_category(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
