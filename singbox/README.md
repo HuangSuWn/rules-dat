@@ -33,4 +33,4 @@ GitHub Actions 使用根目录的 `Rules Build & Publish` 工作流统一构建 
 https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/sing-box/<文件名>
 ```
 
-Honk geodata 的构建与发布流程保持独立。
+Honk 的 native / sing-box / hybrid 产物均由上述统一工作流按配置构建、校验并发布。
