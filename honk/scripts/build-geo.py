@@ -45,6 +45,31 @@ from shared.rule_engine import (  # noqa: E402
 #   0 = Keyword, 1 = Regex, 2 = Domain(后缀), 3 = Full(完整域名)
 T_KEYWORD, T_REGEX, T_DOMAIN, T_FULL = 0, 1, 2, 3
 
+# 这些分类的规则在 merged-cn 构建前已完成中国镜像扣减（如适用）。
+# 新增核心海外服务时，应先在这里登记，再提供对应的分类条目。
+CORE_OVERSEAS_PROTECT_CATEGORIES = (
+    "openai",
+    "ai",
+    "github",
+    "ehentai",
+    "pixiv",
+    "discord",
+    "tiktok",
+    "twitter",
+    "telegram",
+    "youtube",
+    "google",
+    "googlefcm",
+    "instagram",
+    "netflix",
+    "spotify",
+    "facebook",
+    "pikpak",
+    "steam",
+    "apple",
+    "microsoft",
+)
+
 # Rust regex crate 不支持环视和反向引用
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 DOMAIN_VALID_RE = re.compile(r"^[a-z0-9._-]+$")
@@ -494,6 +519,30 @@ def build_trie_from_entries(entries: list[tuple[int, str]]) -> SuffixTrie:
     return trie
 
 
+def build_core_overseas_protection(
+    category_entries: dict[str, list[tuple[int, str]]],
+    extra_domains: list[tuple[int, str]] | None = None,
+) -> list[tuple[int, str]]:
+    """Collect explicitly allowlisted core overseas categories and custom suffixes."""
+    missing = [
+        category for category in CORE_OVERSEAS_PROTECT_CATEGORIES
+        if category not in category_entries
+    ]
+    if missing:
+        raise ValueError(
+            "Missing core overseas protection categories: " + ", ".join(missing)
+        )
+
+    protected = [
+        entry
+        for category in CORE_OVERSEAS_PROTECT_CATEGORIES
+        for entry in category_entries[category]
+    ]
+    if extra_domains:
+        protected.extend(extra_domains)
+    return protected
+
+
 def dedup_domains(
     raw_items: list[tuple[int, str]],
     exclude_domains: set[tuple[int, str]] | None = None,
@@ -770,6 +819,7 @@ def main() -> None:
     merged_sites: dict[str, list[tuple[int, str]]] = {}
     bm7_bucket_ips: dict[str, list[str]] = {}
     domain_report: list[str] = []
+    domain_bucket_stats: dict[str, dict[str, int]] = {}
 
     def build_domain_bucket(
         code: str,
@@ -779,16 +829,23 @@ def main() -> None:
         extra_cidrs: list[str] | None = None,
         excl_domains: set[tuple[int, str]] | None = None,
         excl_trie: SuffixTrie | None = None,
+        exclusion_label: str | None = None,
     ) -> list[tuple[int, str]]:
         doms, cidrs = collect_bucket(mcx_codes, bm7_cats, extra_domains, extra_cidrs)
         deduped, st = dedup_domains(doms, excl_domains, excl_trie)
         merged_sites[code] = deduped
+        domain_bucket_stats[code] = st
         if cidrs:
             bm7_bucket_ips[code] = cidrs
         display_code = output_category_code(code)
+        exclusion_summary = (
+            f"{exclusion_label}={st['excluded']}"
+            if exclusion_label
+            else f"excl={st['excluded']}"
+        )
         line = (
             f"  {display_code:22s}: raw={st['raw']:6d} -> exact={st['exact']:6d} "
-            f"(excl={st['excluded']:5d}, subsumed={st['subsumed']:5d}) -> final={st['final']:6d}"
+            f"({exclusion_summary}, subsumed={st['subsumed']:5d}) -> final={st['final']:6d}"
         )
         print(line)
         domain_report.append(line.strip())
@@ -1053,33 +1110,41 @@ def main() -> None:
     )
 
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
-    # 扣减强海外核心服务域名，确保大陆规则绝不误劫持海外服务（如 GitHub/OpenAI/Telegram/Google 等）
-    strict_overseas_protect = (
-        ov_openai
-        + ov_ai
-        + ov_github
-        + ov_ehentai
-        + ov_pixiv
-        + ov_discord
-        + ov_tiktok
-        + ov_twitter
-        + ov_telegram
-        + ov_youtube
-        + ov_google
-        + ov_instagram
-        + ov_netflix
-        + ov_spotify
-        + ov_fb
-        + ov_pikpak
-        + [
-            (T_DOMAIN, "sehuatang.org"),
-            (T_DOMAIN, "dmn12.vip"),
-            (T_DOMAIN, "ttou.j03og.app"),
-            (T_DOMAIN, "tu.ymawv.la"),
-            (T_DOMAIN, "djhdhs.us"),
-            (T_DOMAIN, "etboo.cc"),
-            (T_DOMAIN, "ghfast.top"),
-        ]
+    # 核心海外服务保护名单集中维护；Apple / Microsoft / Steam 使用已扣除 cn_mirror 的分类结果。
+    strict_overseas_category_entries = {
+        "openai": ov_openai,
+        "ai": ov_ai,
+        "github": ov_github,
+        "ehentai": ov_ehentai,
+        "pixiv": ov_pixiv,
+        "discord": ov_discord,
+        "tiktok": ov_tiktok,
+        "twitter": ov_twitter,
+        "telegram": ov_telegram,
+        "youtube": ov_youtube,
+        "google": ov_google,
+        "googlefcm": ov_fcm,
+        "instagram": ov_instagram,
+        "netflix": ov_netflix,
+        "spotify": ov_spotify,
+        "facebook": ov_fb,
+        "pikpak": ov_pikpak,
+        "steam": ov_steam,
+        "apple": ov_apple,
+        "microsoft": ov_ms,
+    }
+    strict_overseas_extra_domains = [
+        (T_DOMAIN, "sehuatang.org"),
+        (T_DOMAIN, "dmn12.vip"),
+        (T_DOMAIN, "ttou.j03og.app"),
+        (T_DOMAIN, "tu.ymawv.la"),
+        (T_DOMAIN, "djhdhs.us"),
+        (T_DOMAIN, "etboo.cc"),
+        (T_DOMAIN, "ghfast.top"),
+    ]
+    strict_overseas_protect = build_core_overseas_protection(
+        strict_overseas_category_entries,
+        strict_overseas_extra_domains,
     )
     strict_ov_set = set(strict_overseas_protect)
     strict_ov_trie = build_trie_from_entries(strict_overseas_protect)
@@ -1090,6 +1155,7 @@ def main() -> None:
         ["ChinaMax", "Direct", "Cloud/CloudCN", "ChinaMedia"],
         excl_domains=strict_ov_set,
         excl_trie=strict_ov_trie,
+        exclusion_label="core-protect-cut",
     )
 
     # 3.7 海外全量兜底域名（MetaCubeX geolocation-!cn + bm7 Global + Proxy）
@@ -1363,6 +1429,14 @@ def main() -> None:
             "",
             "[Source Input Report]",
             *source_report,
+            "",
+            "[Core Overseas Protection]",
+            "categories: " + ", ".join(CORE_OVERSEAS_PROTECT_CATEGORIES),
+            f"custom suffixes: {len(strict_overseas_extra_domains)}",
+            (
+                "merged-cn rules excluded: "
+                f"{domain_bucket_stats['merged-cn']['excluded']:,}"
+            ),
             "",
             "[Domain Dedup Report]",
             *domain_report,
