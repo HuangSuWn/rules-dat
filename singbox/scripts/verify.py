@@ -9,13 +9,19 @@ import tempfile
 from pathlib import Path
 
 
-def _validate_rule_json(path: Path) -> None:
+def _validate_rule_json(path: Path, *, allow_compiled_version: bool = False) -> None:
     with path.open("r", encoding="utf-8") as handle:
         data = json.load(handle)
     if not isinstance(data, dict):
         raise ValueError("top-level JSON value must be an object")
-    if data.get("version") != 4:
-        raise ValueError("expected rule-set version 4")
+
+    version = data.get("version")
+    allowed_versions = (3, 4) if allow_compiled_version else (4,)
+    if version not in allowed_versions:
+        if allow_compiled_version:
+            raise ValueError("expected decompiled rule-set version 3 or 4")
+        raise ValueError("expected source rule-set version 4")
+
     rules = data.get("rules")
     if not isinstance(rules, list) or not rules:
         raise ValueError("expected a non-empty rules array")
@@ -65,7 +71,7 @@ def verify(output_dir: Path) -> int:
                     raise RuntimeError(result.stderr.strip() or f"exit code {result.returncode}")
                 if not output_json.is_file():
                     raise RuntimeError("decompile command produced no JSON output")
-                _validate_rule_json(output_json)
+                _validate_rule_json(output_json, allow_compiled_version=True)
             except Exception as exc:
                 errors.append(f"{path.name}: SRS parse/decompile failed: {exc}")
 
