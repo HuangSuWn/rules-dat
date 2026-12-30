@@ -227,17 +227,20 @@ class NativeMergeTests(unittest.TestCase):
                 },
             )
 
-    def test_hybrid_merge_restores_unprotected_custom_cn_entry(self):
+    def test_hybrid_merge_gives_custom_cn_priority_over_other_categories(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / "base.dat"
             native = root / "native.dat"
+            custom_cn = [
+                (builder.geo.T_DOMAIN, "mf.tzgm.cn"),
+                (builder.geo.T_DOMAIN, "gvt1.com"),
+                (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
+            ]
             builder.geo.write_geosite(base, {
                 "cn": [
                     (builder.geo.T_DOMAIN, "tzgm.cn", []),
-                    (builder.geo.T_DOMAIN, "mf.tzgm.cn", []),
-                    (builder.geo.T_DOMAIN, "gvt1.com", []),
-                    (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com", []),
+                    *[(kind, value, []) for kind, value in custom_cn],
                 ],
             })
             builder.geo.write_geosite(native, {
@@ -245,23 +248,26 @@ class NativeMergeTests(unittest.TestCase):
                 "google": [
                     (builder.geo.T_FULL, "api.tzgm.cn", []),
                     (builder.geo.T_DOMAIN, "gvt1.com", []),
+                    (builder.geo.T_FULL, "redirector.gvt1.com", []),
                     (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com", []),
+                    (builder.geo.T_FULL, "redirector.xn--ngstr-lra8j.com", []),
+                    (builder.geo.T_DOMAIN, "google.com", []),
                 ],
             })
 
             builder.merge_geosite(
                 base,
                 native,
-                {"cn"},
-                custom_cn_entries=[
-                    (builder.geo.T_DOMAIN, "mf.tzgm.cn"),
-                    (builder.geo.T_DOMAIN, "gvt1.com"),
-                    (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
-                ],
+                {"cn", "google"},
+                custom_cn_entries=custom_cn,
             )
             sites = builder.geo.read_geosite(base)
-            self.assertEqual(sites["cn"], [
-                (builder.geo.T_DOMAIN, "mf.tzgm.cn", []),
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in sites["cn"]},
+                set(custom_cn),
+            )
+            self.assertEqual(sites["google"], [
+                (builder.geo.T_DOMAIN, "google.com", []),
             ])
 
     def test_hybrid_geosite_protection_uses_unmerged_core_category(self):
