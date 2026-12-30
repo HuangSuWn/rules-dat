@@ -33,6 +33,8 @@ def main() -> None:
     excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
     if "cn" not in excluded_geosite_categories:
         geo.validate_cn_geosite_count(sites)
+    if args.native_dist and "video" not in excluded_geosite_categories:
+        geo.validate_video_geosite_count(sites)
 
     if args.native_dist:
         native_sites = geo.read_geosite(args.native_dist / "geosite.dat")
