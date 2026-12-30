@@ -504,15 +504,24 @@ class NativeMergeTests(unittest.TestCase):
         mapping = {
             "cn": [
                 (builder.geo.T_FULL, "api.apple.com", []),
+                (builder.geo.T_FULL, "colab.research.google.com", []),
+                (builder.geo.T_FULL, "api.openai.com", []),
+                (builder.geo.T_REGEX, r"^api\\.apple\\.com$", []),
+                (builder.geo.T_KEYWORD, "apple", []),
                 (builder.geo.T_FULL, "safe.example.cn", []),
             ]
         }
-        source = {"apple": [(builder.geo.T_DOMAIN, "apple.com", [])]}
+        source = {
+            "apple": [(builder.geo.T_DOMAIN, "apple.com", [])],
+            "google": [(builder.geo.T_KEYWORD, "colab", [])],
+            "openai": [(builder.geo.T_REGEX, r"^api\\.openai\\.com$", [])],
+        }
         removed = builder.protect_cn_geosite(mapping, source)
-        self.assertEqual(removed, 1)
+        self.assertEqual(removed, 5)
         self.assertEqual(mapping["cn"], [
             (builder.geo.T_FULL, "safe.example.cn", []),
         ])
+
 
     def test_hybrid_protection_uses_unmerged_native_core_categories(self):
         def packed(cidr):
@@ -540,13 +549,10 @@ class NativeMergeTests(unittest.TestCase):
             "youtube": [(builder.geo.T_DOMAIN, "youtube.com", [])],
         }
         removed = builder.protect_cn_geosite(mapping)
-        self.assertEqual(removed, 2)
+        self.assertEqual(removed, 3)
         self.assertEqual(
             {(kind, value) for kind, value, *_ in mapping["cn"]},
-            {
-                (builder.geo.T_DOMAIN, "cn.example"),
-                (builder.geo.T_KEYWORD, "google.com"),
-            },
+            {(builder.geo.T_DOMAIN, "cn.example")},
         )
 
     def test_post_merge_geoip_subtracts_overseas_networks_from_cn(self):
@@ -702,65 +708,43 @@ class NativeMergeTests(unittest.TestCase):
             self.assertIn("geosite.dat：2 个分类", summary)
             self.assertIn("geoip.dat：2 个分类", summary)
 
-    def test_geosite_cn_can_be_excluded_without_removing_geoip_cn(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            builder.geo.write_geosite(root / "geosite.dat", {
-                "cn": [(builder.geo.T_DOMAIN, "example.cn", [])],
-                "google": [(builder.geo.T_DOMAIN, "google.com", [])],
-            })
-            builder.geo.write_geoip(root / "geoip.dat", {
-                "cn": [(bytes([192, 0, 2, 0]), 24)],
-            })
+    def test_geosite_cn_exclusion_does_not_remove_geoip_cn(self):
+        sites = {
+            "cn": [(builder.geo.T_DOMAIN, "example.cn", [])],
+            "google": [(builder.geo.T_DOMAIN, "google.com", [])],
+        }
+        ips = {
+            "cn": [(bytes([192, 0, 2, 0]), 24)],
+        }
 
-            stats = builder.exclude_final_categories(
-                root,
-                {"exclude_geosite_categories": ["cn"]},
-            )
-            sites = builder.geo.read_geosite(root / "geosite.dat")
-            ips = builder.geo.read_geoip(root / "geoip.dat")
-            self.assertNotIn("cn", sites)
-            self.assertIn("google", sites)
-            self.assertIn("cn", ips)
-            self.assertEqual(stats["geosite_categories_removed"], 1)
-            self.assertEqual(stats["geoip_categories_removed"], 0)
+        removed = builder.remove_excluded_categories(sites, {"cn"})
+        builder.remove_excluded_categories(ips, set(), required_category="cn")
 
-    def test_finalizer_reads_priority_order_from_config_mapping(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            builder.geo.write_geosite(root / "geosite.dat", {
-                "cn": [(builder.geo.T_DOMAIN, "example.test", [])],
-                "video": [(builder.geo.T_FULL, "cdn.example.test", [])],
-                "google": [
-                    (builder.geo.T_FULL, "cdn.example.test", []),
-                    (builder.geo.T_DOMAIN, "google.com", []),
-                ],
-            })
-            builder.geo.write_geoip(root / "geoip.dat", {
-                "cn": [(bytes([192, 0, 2, 0]), 24)],
-            })
+        self.assertEqual(removed, 1)
+        self.assertNotIn("cn", sites)
+        self.assertIn("google", sites)
+        self.assertIn("cn", ips)
 
-            builder.exclude_final_categories(
-                root,
-                {"geosite_category_priority": ["cn", "video"]},
-            )
-            sites = builder.geo.read_geosite(root / "geosite.dat")
-            self.assertEqual(sites["video"], [])
-            self.assertEqual(sites["google"], [
-                (builder.geo.T_DOMAIN, "google.com", []),
-            ])
+
 
     def test_global_cn_exclusion_still_protects_required_geoip_cn(self):
-        with self.assertRaisesRegex(ValueError, "required geoip:cn"):
-            builder.exclude_final_categories(
-                Path("/tmp/unused"),
-                {"exclude_categories": ["cn"]},
-            )
-        with self.assertRaisesRegex(ValueError, "required geoip:cn"):
-            builder.exclude_final_categories(
-                Path("/tmp/unused"),
-                {"exclude": {"categories": ["cn"]}},
-            )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base-geoip.dat"
+            native = root / "native-geoip.dat"
+            builder.geo.write_geoip(base, {
+                "cn": [(bytes([192, 0, 2, 0]), 24)],
+            })
+            builder.geo.write_geoip(native, {})
+
+            with self.assertRaisesRegex(ValueError, "required geoip:cn"):
+                builder.merge_geoip(
+                    base,
+                    native,
+                    set(),
+                    excluded_categories={"cn"},
+                )
+
 
     def test_protected_geoip_categories_include_apple(self):
         self.assertIn("apple", builder.PROTECTED_GEOIP_CATEGORIES)
