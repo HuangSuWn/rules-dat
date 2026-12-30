@@ -109,7 +109,9 @@ class NativeMergeTests(unittest.TestCase):
             builder.geo.append_category_inventory(build_path, base_site, base_ip)
             inventory = build_path.read_text(encoding="utf-8")
             self.assertIn("geosite.dat：2 个分类", inventory)
+            self.assertIn("  - proxy：2 条规则", inventory)
             self.assertIn("geoip.dat：2 个分类", inventory)
+            self.assertIn("  - proxy：2 条网段", inventory)
 
     def test_rename_map_categories_are_validated(self):
         with self.assertRaisesRegex(ValueError, "must be an object"):
