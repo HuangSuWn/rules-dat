@@ -59,6 +59,50 @@ class NativeMergeTests(unittest.TestCase):
             self.assertEqual(len(ips["cn"]), 1)
             self.assertEqual(ips["cn"][0][1], 24)
 
+    def test_hybrid_merge_keeps_cn_and_subtracts_geolocation_not_cn_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            builder.geo.write_geosite(base, {
+                "cn": [(builder.geo.T_DOMAIN, "base.example.com", [])],
+                "geolocation-!cn": [
+                    (builder.geo.T_FULL, "api.base.example.com", []),
+                    (builder.geo.T_FULL, "keep.example", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {
+                "cn": [(builder.geo.T_FULL, "native.example.com", [])],
+                "overseas": [
+                    (builder.geo.T_FULL, "native.example.com", []),
+                    (builder.geo.T_FULL, "native-overseas.example", []),
+                ],
+            })
+
+            stats = builder.merge_geosite(
+                base,
+                native,
+                {"cn", "overseas"},
+                {"overseas": "geolocation-!cn"},
+            )
+            sites = builder.geo.read_geosite(base)
+
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in sites["cn"]},
+                {
+                    (builder.geo.T_DOMAIN, "base.example.com"),
+                    (builder.geo.T_FULL, "native.example.com"),
+                },
+            )
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in sites["geolocation-!cn"]},
+                {
+                    (builder.geo.T_FULL, "keep.example"),
+                    (builder.geo.T_FULL, "native-overseas.example"),
+                },
+            )
+            self.assertEqual(stats["geolocation_not_cn_entries_removed"], 2)
+
     def test_missing_allowlisted_native_category_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
