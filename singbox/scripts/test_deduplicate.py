@@ -72,5 +72,59 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
         )
 
 
+    def test_structured_rules_deduplicate_equivalent_selector_values(self):
+        first = {
+            "domain": ["BÜCHER.Example.", "api.example.com"],
+            "port": [443, 80],
+        }
+        equivalent = {
+            "port": [80, 443, 443],
+            "domain": ["api.example.com", "xn--bcher-kva.example"],
+        }
+        result = deduplicate_json([first, equivalent])
+        self.assertEqual(result, [first])
+
+    def test_logical_children_are_canonicalized_without_flattening(self):
+        first = {
+            "type": "logical",
+            "mode": "and",
+            "rules": [
+                {"domain_suffix": [".Example.org"]},
+                {"port": [8443, 443]},
+            ],
+        }
+        equivalent = {
+            "mode": "and",
+            "rules": [
+                {"port": [443, 8443, 8443]},
+                {"domain_suffix": ["example.org."]},
+            ],
+            "type": "logical",
+        }
+        self.assertEqual(deduplicate_json([first, equivalent]), [first])
+
+    def test_numeric_and_string_ports_remain_distinct(self):
+        numeric = {"port": [443, 80, 443]}
+        string = {"port": ["443", "80"]}
+        result = deduplicate_json([numeric, string, {"port": [80, 443]}])
+        self.assertEqual(result, [numeric, string])
+
+    def test_subtract_rules_matches_equivalent_structured_logic(self):
+        base_rule = {
+            "type": "logical",
+            "mode": "or",
+            "rules": [{"port": [443, 8443]}, {"domain": ["Example.com."]}],
+        }
+        equivalent_subtract = {
+            "rules": [{"domain": ["example.com"]}, {"port": [8443, 443, 443]}],
+            "mode": "or",
+            "type": "logical",
+        }
+        self.assertEqual(
+            subtract_rules([base_rule], [equivalent_subtract]),
+            [],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
