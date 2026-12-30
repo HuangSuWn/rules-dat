@@ -311,7 +311,7 @@ class NativeMergeTests(unittest.TestCase):
                 },
             )
 
-    def test_hybrid_main_writes_build_metadata_without_missing_singbox_argument(self):
+    def test_hybrid_main_applies_exclusions_after_all_sources_are_merged(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             scripts_dir = root / "honk" / "scripts"
@@ -328,27 +328,34 @@ class NativeMergeTests(unittest.TestCase):
 
             builder.geo.write_geosite(out_dir / "geosite.dat", {
                 "cn": [(builder.geo.T_DOMAIN, "safe.example.cn", [])],
+                "blocked": [(builder.geo.T_DOMAIN, "base.blocked.example", [])],
             })
             builder.geo.write_geoip(out_dir / "geoip.dat", {
                 "cn": [packed("192.0.2.0/24")],
+                "blocked": [packed("192.0.2.0/25")],
             })
             builder.geo.write_geosite(native_dir / "geosite.dat", {
                 "test-native": [(builder.geo.T_DOMAIN, "native.example", [])],
+                "blocked": [(builder.geo.T_DOMAIN, "native.blocked.example", [])],
             })
             builder.geo.write_geoip(native_dir / "geoip.dat", {
                 "test-native": [packed("203.0.113.0/24")],
+                "blocked": [packed("198.51.100.0/24")],
             })
+            (geosite_dir / "blocked.txt").write_text(
+                "suffix:custom.blocked.example\n", encoding="utf-8"
+            )
             (native_dir / "BUILD.txt").write_text(
                 "[Source Fingerprint Report]\nsource: test\n",
                 encoding="utf-8",
             )
             config_path = root / "config.json"
             config_path.write_text(json.dumps({
-                "native_geosite_categories": ["test-native"],
-                "native_geoip_categories": ["test-native"],
+                "native_geosite_categories": ["test-native", "blocked"],
+                "native_geoip_categories": ["test-native", "blocked"],
                 "native_geosite_rename": {},
                 "native_geoip_rename": {},
-                "exclude_categories": [],
+                "exclude_categories": ["blocked"],
             }), encoding="utf-8")
 
             argv = [
@@ -362,11 +369,28 @@ class NativeMergeTests(unittest.TestCase):
                     with patch.object(sys, "argv", argv):
                         builder.main()
 
+            sites = builder.geo.read_geosite(out_dir / "geosite.dat")
+            ips = builder.geo.read_geoip(out_dir / "geoip.dat")
+            self.assertNotIn("blocked", sites)
+            self.assertNotIn("blocked", ips)
+            self.assertIn("cn", sites)
+            self.assertIn("cn", ips)
             summary = (out_dir / "BUILD.txt").read_text(encoding="utf-8")
             self.assertIn(f"sing-box-derived base: {out_dir}", summary)
             self.assertIn("native source: " + str(native_dir), summary)
             self.assertIn("[Native Source Fingerprint Report]", summary)
             self.assertIn("source: test", summary)
+            self.assertIn(
+                "post-merge exclusions: geosite removed 1 categories; geoip removed 1 categories",
+                summary,
+            )
+
+    def test_final_exclusions_reject_required_cn_category(self):
+        with self.assertRaisesRegex(ValueError, "must not remove the required cn"):
+            builder.exclude_final_categories(
+                Path("/tmp/unused"),
+                {"exclude_categories": ["cn"]},
+            )
 
     def test_protected_geoip_categories_include_apple(self):
         self.assertIn("apple", builder.PROTECTED_GEOIP_CATEGORIES)
