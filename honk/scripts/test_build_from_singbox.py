@@ -23,6 +23,10 @@ class SingBoxImportTests(unittest.TestCase):
         self.assertEqual(builder.geo.output_category_code("merged-bilibili"), "bilibili")
         self.assertEqual(builder.geo.output_category_code("merged-telegram-ip", geoip=True), "telegram")
         self.assertEqual(builder.geo.output_category_code("cn", geoip=True), "cn")
+        self.assertEqual(
+            builder.category_code("geosite-geolocation-!cn.json", ("geosite-",)),
+            "geolocation-!cn",
+        )
 
     def test_verifier_requires_cn_but_not_optional_categories(self):
         verifier.require_category([("CN", 1)], "CN", "geosite.dat")

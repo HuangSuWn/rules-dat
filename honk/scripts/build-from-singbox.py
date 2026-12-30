@@ -30,7 +30,7 @@ def category_code(filename: str, prefixes: tuple[str, ...]) -> str:
     # Honk 的 geosite:cn / geoip:cn 依赖 .dat 内部类别代码为 CN。
     while name.lower().startswith(("geosite-", "geoip-")):
         name = name.split("-", 1)[1]
-    code = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-").lower()
+    code = re.sub(r"[^A-Za-z0-9_!-]+", "-", name).strip("-").lower()
     if not code:
         raise ValueError(f"Cannot derive a Honk category from {filename}")
     return code
