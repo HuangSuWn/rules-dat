@@ -31,7 +31,7 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             (geo.T_DOMAIN, "bilibili.com", [attr_b]),
         ])
 
-    def test_category_inventory_lists_actual_dat_categories(self):
+    def test_category_inventory_reports_compact_category_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             site_path, ip_path, build_path = root / "geosite.dat", root / "geoip.dat", root / "BUILD.txt"
@@ -42,8 +42,9 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             geo.append_category_inventory(build_path, site_path, ip_path)
             content = build_path.read_text(encoding="utf-8")
 
-            self.assertIn("geosite.dat (2):\n  - cn\n  - proxy", content)
-            self.assertIn("geoip.dat (2):\n  - cn\n  - private", content)
+            self.assertIn("geosite.dat：2 个分类", content)
+            self.assertIn("geoip.dat：2 个分类", content)
+            self.assertNotIn("  - cn", content)
 
     def test_rejects_invalid_geosite_entry_shape(self):
         with self.assertRaisesRegex(ValueError, "expected 2 or 3 fields"):
