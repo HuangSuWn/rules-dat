@@ -644,7 +644,11 @@ def protect_core_overseas_geosite(
     domain_values = [value for _, value in domain_rules]
     suffix_trie = build_trie_from_entries(selectors)
     protected_ancestors = set()
-    for _, value in domain_rules:
+    # Only DOMAIN suffix selectors cover their parent suffix space. FULL
+    # selectors protect one exact host and must not erase broader CN domains.
+    for kind, value in domain_rules:
+        if kind != T_DOMAIN:
+            continue
         labels = value.split(".")
         for index in range(len(labels)):
             protected_ancestors.add(".".join(labels[index:]))
