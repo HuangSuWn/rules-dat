@@ -1004,8 +1004,6 @@ def build_cross_category_overlap_report(
     ]
     return lines
 
-    return lines
-
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
     """Load one custom geosite category from each honk/geosite/<category>.txt file."""
     categories: dict[str, list[tuple[int, str]]] = {}
@@ -1788,8 +1786,6 @@ def main() -> None:
     ]
     print(f"  geosite.dat：{len(out_sites):,} 个分类，{gs_sz:,} 字节")
     print(f"  geoip.dat：{len(out_ips):,} 个分类，{gi_sz:,} 字节")
-    print(f"  geosite.dat: {len(out_sites)} codes, {gs_sz:,} bytes, sha256={gs_sha[:16]}...")
-    print(f"  geoip.dat  : {len(out_ips)} codes, {gi_sz:,} bytes, sha256={gi_sha[:16]}...")
 
     if args.build_txt:
         report_started = time.perf_counter()
@@ -1804,7 +1800,7 @@ def main() -> None:
 
         if args.defer_cross_category_overlap_report:
             cross_category_report = [
-                "[Cross-Category Overlap Report]",
+                "【跨分类重叠检查】",
                 "说明：混合模式将在原生分类合并后生成最终检查结果。",
             ]
             print(
