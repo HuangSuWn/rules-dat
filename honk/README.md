@@ -21,30 +21,34 @@
   "source_mode": "hybrid",
   "exclude": {
     "all": ["fakeip-filter"],
-    "geosite_only": []
+    "geosite": []
   },
   "priority": {
     "geosite": ["private", "lan", "video", "cn"]
   },
   "native": {
     "geosite": {
-      "cn": null,
-      "lan": null,
-      "bilibili": "video"
+      "include": ["cn", "lan"],
+      "rename": {
+        "bilibili": "video"
+      }
     },
     "geoip": {
-      "cn": null,
-      "lan": "private"
+      "include": ["cn"],
+      "rename": {
+        "lan": "private"
+      }
     }
   }
 }
 ```
 
 - `source_mode`：构建模式，支持 `native`、`sing-box`、`hybrid`，默认 `hybrid`。
-- `exclude.all`：同时排除 GeoSite 和 GeoIP 分类；`exclude.geosite_only`：只排除 GeoSite，不影响 GeoIP。两项仅在联动模式生效，GeoIP 的 `cn` 分类不能排除。
+- `exclude.all`：同时排除 GeoSite 和 GeoIP 分类；`exclude.geosite`：只排除 GeoSite，不影响 GeoIP。GeoIP 的 `cn` 分类不能排除。
 - `priority.geosite`：GeoSite 优先级，从上到下由高到低；未列出的分类统一排在末尾。不存在或未启用的分类会自动跳过。
-- `native.geosite` / `native.geoip`：每个对象的键就是要补入的 native 原始分类；值为目标分类名，`null` 表示保持原名。因此，分类选择和重命名只需在同一处配置，不再维护两份名单。
-- `native.geosite` / `native.geoip` 仅在 `hybrid` 模式生效。重命名后若与已有分类重名，会融合规则而不是覆盖。
+- `native.geosite.include` / `native.geoip.include`：按原名称导入的分类，直接填写分类名即可。
+- `native.geosite.rename` / `native.geoip.rename`：需要改名的分类，左边填写上游原名称，右边填写输出名称；写在这里的原分类会自动导入，不要再重复填进 `include`。
+- 不需要改名的分类只放进 `include`，不要填写 `null`。以上 `native` 配置仅在 `hybrid` 模式生效；改名后与已有分类同名时会融合，不会覆盖。
 
 三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写。
 
