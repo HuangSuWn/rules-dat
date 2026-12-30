@@ -282,6 +282,78 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_DOMAIN, "google.com", []),
         ])
 
+    def test_renamed_native_categories_share_target_priority_group(self):
+        mapping = {
+            "bilibili": [(geo.T_DOMAIN, "video.example", [])],
+            "douyin": [(geo.T_FULL, "api.video.example", [])],
+            "chinamedia": [(geo.T_DOMAIN, "media.example", [])],
+            "cn": [
+                (geo.T_DOMAIN, "sub.video.example", []),
+                (geo.T_FULL, "api.video.example", []),
+                (geo.T_FULL, "api.media.example", []),
+                (geo.T_DOMAIN, "cn.example", []),
+            ],
+            "google": [
+                (geo.T_FULL, "cdn.video.example", []),
+                (geo.T_FULL, "api.video.example", []),
+                (geo.T_FULL, "api.media.example", []),
+                (geo.T_FULL, "host.cn.example", []),
+                (geo.T_DOMAIN, "google.com", []),
+            ],
+        }
+        aliases = {
+            "bilibili": "video",
+            "douyin": "video",
+            "chinamedia": "video",
+        }
+
+        removed = geo.apply_geosite_category_priority(
+            mapping,
+            ("private", "lan", "video", "cn"),
+            aliases,
+        )
+
+        # Source categories in one rename group must not delete one another.
+        self.assertEqual(mapping["bilibili"], [
+            (geo.T_DOMAIN, "video.example", []),
+        ])
+        self.assertEqual(mapping["douyin"], [
+            (geo.T_FULL, "api.video.example", []),
+        ])
+        self.assertEqual(mapping["chinamedia"], [
+            (geo.T_DOMAIN, "media.example", []),
+        ])
+        # The entire video group outranks CN; CN then outranks unlisted rules.
+        self.assertEqual(mapping["cn"], [
+            (geo.T_DOMAIN, "cn.example", []),
+        ])
+        self.assertEqual(mapping["google"], [
+            (geo.T_DOMAIN, "google.com", []),
+        ])
+        self.assertEqual(removed, 7)
+
+    def test_load_geosite_category_aliases_from_explicit_config(self):
+        config = {
+            "native": {
+                "geosite": {
+                    "include": ["cn"],
+                    "rename": {
+                        "bilibili": "video",
+                        "douyin": "video",
+                        "chinamedia": "video",
+                    },
+                }
+            }
+        }
+        self.assertEqual(
+            geo.load_geosite_category_aliases(config),
+            {
+                "bilibili": "video",
+                "douyin": "video",
+                "chinamedia": "video",
+            },
+        )
+
     def test_private_lan_video_cn_priority_filters_only_lower_categories(self):
         mapping = {
             "private": [
