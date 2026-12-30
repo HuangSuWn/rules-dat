@@ -967,6 +967,7 @@ def collapse_cidrs(
     raw_v4, raw_v6 = len(v4), len(v6)
     col_v4 = [net for net in collapse_networks(v4) if net.version == 4]
     col_v6 = [net for net in collapse_networks(v6) if net.version == 6]
+    aggregated_v4, aggregated_v6 = len(col_v4), len(col_v6)
 
     # Remove only the CGNAT/FakeIP address portions, not an entire larger
     # source CIDR that happens to overlap one of these special-purpose ranges.
@@ -986,8 +987,12 @@ def collapse_cidrs(
         (n.network_address.packed, n.prefixlen) for n in col_v6
     ]
     stats = {
+        # raw_* are valid public input CIDR rows before aggregation.
+        # aggregated_* are merged CIDR counts before protected-range subtraction.
         "raw_v4": raw_v4,
         "raw_v6": raw_v6,
+        "aggregated_v4": aggregated_v4,
+        "aggregated_v6": aggregated_v6,
         "col_v4": len(col_v4),
         "col_v6": len(col_v6),
         "dropped": dropped,
@@ -1691,6 +1696,7 @@ def main() -> None:
     print("[4/5] 融合并超网聚合去重 GeoIP（含 7 源大陆 IPv4+IPv6）...", flush=True)
     merged_ips: dict[str, list[tuple[bytes, int]]] = {}
     ip_report: list[str] = []
+    ip_bucket_stats: dict[str, dict[str, int]] = {}
 
     def build_ip_bucket(
         code: str,
@@ -1701,11 +1707,14 @@ def main() -> None:
     ) -> tuple[list[ipaddress.IPv4Network], list[ipaddress.IPv6Network]]:
         packed, c4, c6, st = collapse_cidrs(raw_cidrs, public_only, excl_v4, excl_v6)
         merged_ips[code] = packed
+        ip_bucket_stats[code] = st
         display_code = output_category_code(code, geoip=True)
         line = (
-            f"  {display_code:22s}: v4 {st['raw_v4']:5d}->{st['col_v4']:5d}, "
-            f"v6 {st['raw_v6']:5d}->{st['col_v6']:5d} "
-            f"(drop={st['dropped']}, special-cut={st['special_excluded']}, conflict-cut={st['excluded']})"
+            f"  {display_code:22s}: "
+            f"IPv4 {st['raw_v4']:,}→{st['aggregated_v4']:,}→{st['col_v4']:,}, "
+            f"IPv6 {st['raw_v6']:,}→{st['aggregated_v6']:,}→{st['col_v6']:,} "
+            f"(无效/非公网={st['dropped']}, 特殊网段命中={st['special_excluded']}, "
+            f"海外冲突命中={st['excluded']})"
         )
         print(line)
         ip_report.append(line.strip())
@@ -2003,6 +2012,13 @@ def main() -> None:
                 f"后缀覆盖 {final_geosite_totals['subsumed']:,} 条"
             ),
             f"GeoIP：最终保留 {sum(len(items) for items in out_ips.values()):,} 条网段",
+            (
+                "中国 GeoIP 融合："
+                f"IPv4 有效输入 {ip_bucket_stats['CN']['raw_v4']:,} → 聚合后 {ip_bucket_stats['CN']['aggregated_v4']:,} "
+                f"→ 最终 {ip_bucket_stats['CN']['col_v4']:,}；"
+                f"IPv6 有效输入 {ip_bucket_stats['CN']['raw_v6']:,} → 聚合后 {ip_bucket_stats['CN']['aggregated_v6']:,} "
+                f"→ 最终 {ip_bucket_stats['CN']['col_v6']:,}"
+            ),
             "",
             "【分类优先级与 IP 保护】",
             f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
