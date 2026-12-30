@@ -71,14 +71,15 @@ class SingBoxImportTests(unittest.TestCase):
                 {builder.geo.T_FULL, builder.geo.T_DOMAIN, builder.geo.T_KEYWORD, builder.geo.T_REGEX},
             )
 
-    def test_geosite_conversion_applies_private_lan_cn_priority(self):
+    def test_geosite_conversion_applies_private_lan_video_cn_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fixtures = {
                 "geosite-private.json": [{"domain_suffix": ["private.test"]}],
                 "geosite-lan.json": [{"domain_suffix": ["lan.test"]}],
-                "geosite-cn.json": [{"domain": ["api.private.test", "api.lan.test"], "domain_suffix": ["cn.test"]}],
-                "geosite-google.json": [{"domain": ["cdn.cn.test", "google.com"]}],
+                "geosite-video.json": [{"domain_suffix": ["video.test"]}],
+                "geosite-cn.json": [{"domain": ["api.private.test", "api.lan.test", "api.video.test"], "domain_suffix": ["cn.test"]}],
+                "geosite-google.json": [{"domain": ["cdn.video.test", "cdn.cn.test", "google.com"]}],
             }
             for filename, rules in fixtures.items():
                 (root / filename).write_text(
@@ -90,7 +91,7 @@ class SingBoxImportTests(unittest.TestCase):
             stats = builder.convert_geosite(root, output)
             parsed = builder.geo.read_geosite(output)
 
-            self.assertEqual(stats["priority_overlaps_removed"], 3)
+            self.assertEqual(stats["priority_overlaps_removed"], 5)
             self.assertEqual(
                 {(kind, value) for kind, value, _ in parsed["private"]},
                 {(builder.geo.T_DOMAIN, "private.test")},
@@ -98,6 +99,10 @@ class SingBoxImportTests(unittest.TestCase):
             self.assertEqual(
                 {(kind, value) for kind, value, _ in parsed["lan"]},
                 {(builder.geo.T_DOMAIN, "lan.test")},
+            )
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["video"]},
+                {(builder.geo.T_DOMAIN, "video.test")},
             )
             self.assertEqual(
                 {(kind, value) for kind, value, _ in parsed["cn"]},
