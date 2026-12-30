@@ -1677,7 +1677,7 @@ def main() -> None:
     if restored_custom_cn:
         final_geosite_totals["final"] += restored_custom_cn
         final_geosite_report.append(
-            f"geosite/cn: preserved {restored_custom_cn} unprotected custom entries"
+            f"geosite/cn: custom priority preserved {restored_custom_cn} entries"
         )
 
     final_geolocation_not_cn_removed = protect_geolocation_not_cn(out_sites)
