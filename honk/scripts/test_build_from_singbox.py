@@ -125,6 +125,34 @@ class SingBoxImportTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 builder.convert_geosite(Path(tmp), Path(tmp) / "geosite.dat")
 
+    def test_geosite_import_rejects_unsupported_fields_instead_of_dropping_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_suffix": ["example.cn"]}],
+            }), encoding="utf-8")
+            (root / "geosite-test.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"process_name": ["app.example"]}],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported geosite rule fields"):
+                builder.convert_geosite(root, root / "geosite.dat")
+
+    def test_geoip_import_rejects_unsupported_fields_instead_of_dropping_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["192.0.2.0/24"]}],
+            }), encoding="utf-8")
+            (root / "geoip-test.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"port": [443]}],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unsupported geoip rule fields"):
+                builder.convert_geoip(root, root / "geoip.dat")
+
 
 if __name__ == "__main__":
     unittest.main()
