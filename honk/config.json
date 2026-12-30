@@ -11,6 +11,7 @@
   "_geosite_note": "补充 native 分类；仅 hybrid 模式",
   "native_geosite_categories": [
     "cn",
+    "lan",
     "openai",
     "github",
     "google",
@@ -25,8 +26,7 @@
   "_rename_note": "改名并补入 native 分类；仅 hybrid",
   "native_geosite_rename": {
     "overseas": "proxy",
-    "lan": "private",
-    "surfing-direct": "cn",
+    "surfing-direct": "lan",
     "cn-mirror": "cn",
     "chinamedia": "video",
     "douyin": "video",
