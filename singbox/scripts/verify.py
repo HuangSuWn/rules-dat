@@ -16,10 +16,10 @@ def _validate_rule_json(path: Path, *, allow_compiled_version: bool = False) -> 
         raise ValueError("top-level JSON value must be an object")
 
     version = data.get("version")
-    allowed_versions = (3, 4) if allow_compiled_version else (4,)
+    allowed_versions = (2, 3, 4) if allow_compiled_version else (4,)
     if version not in allowed_versions:
         if allow_compiled_version:
-            raise ValueError("expected decompiled rule-set version 3 or 4")
+            raise ValueError(f"expected decompiled rule-set version 2, 3 or 4; got {version!r}")
         raise ValueError("expected source rule-set version 4")
 
     rules = data.get("rules")
