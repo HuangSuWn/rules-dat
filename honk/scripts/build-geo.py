@@ -625,32 +625,59 @@ def protect_core_overseas_geosite(mapping: dict[str, list[tuple]], protected_ent
 def preserve_custom_cn_entries(
     mapping: dict[str, list[tuple]],
     custom_entries: list[tuple[int, str]],
-    protected_entries: list[tuple[int, str]],
 ) -> int:
-    """Re-apply unprotected repository CN suffixes after global overlap filtering.
+    """Keep explicitly configured custom CN suffixes above all other categories.
 
-    A broad CN suffix can subsume a custom child before the broad suffix itself
-    is removed by core-overseas protection. Re-checking the original custom
-    entries after protection prevents that ordering from silently dropping a
-    still-valid manual rule.
+    These entries are an explicit user override, so core-overseas protection
+    must not remove them. Global deduplication still applies within geosite:cn.
     """
     if not custom_entries:
         return 0
 
-    candidates = {
-        "cn": [(kind, value, []) for kind, value in custom_entries]
-    }
-    protect_core_overseas_geosite(candidates, protected_entries)
-    remaining = candidates["cn"]
-    if not remaining:
-        return 0
-
+    remaining = [(kind, value, []) for kind, value in custom_entries]
     before = len(mapping.get("cn", []))
     cleaned, _ = deduplicate_geosite_entries(
         mapping.get("cn", []) + remaining
     )
     mapping["cn"] = cleaned
     return max(0, len(cleaned) - before)
+
+
+def remove_custom_cn_overlaps(
+    mapping: dict[str, list[tuple]],
+    custom_entries: list[tuple[int, str]],
+) -> int:
+    """Remove custom-CN-covered domain rules from every non-CN category."""
+    if not custom_entries:
+        return 0
+
+    normalized, _ = deduplicate_domain_entries(
+        custom_entries,
+        keyword_type=T_KEYWORD,
+        regex_type=T_REGEX,
+        suffix_type=T_DOMAIN,
+        full_type=T_FULL,
+    )
+    exact_entries = set(normalized)
+    suffix_trie = build_trie_from_entries(normalized)
+    removed = 0
+
+    for category, entries in mapping.items():
+        if category == "cn":
+            continue
+        kept = []
+        for entry in entries:
+            kind, value, *rest = entry
+            covered = (kind, value) in exact_entries
+            if kind in (T_DOMAIN, T_FULL):
+                covered = covered or suffix_trie.covered_by(value)
+            if covered:
+                removed += 1
+            else:
+                kept.append(entry)
+        mapping[category] = kept
+
+    return removed
 
 
 def protect_geolocation_not_cn(
@@ -1645,7 +1672,7 @@ def main() -> None:
         )
 
     restored_custom_cn = preserve_custom_cn_entries(
-        out_sites, custom_sites.get("cn", []), final_core_overseas_protect
+        out_sites, custom_sites.get("cn", [])
     )
     if restored_custom_cn:
         final_geosite_totals["final"] += restored_custom_cn
@@ -1659,6 +1686,16 @@ def main() -> None:
         final_geosite_report.append(
             "geosite/geolocation-!cn: CN-first overlap removed "
             f"{final_geolocation_not_cn_removed} entries"
+        )
+
+    custom_cn_overlap_removed = remove_custom_cn_overlaps(
+        out_sites, custom_sites.get("cn", [])
+    )
+    if custom_cn_overlap_removed:
+        final_geosite_totals["final"] -= custom_cn_overlap_removed
+        final_geosite_report.append(
+            "geosite/custom CN priority: other categories removed "
+            f"{custom_cn_overlap_removed} overlapping entries"
         )
 
     print(
