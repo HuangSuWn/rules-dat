@@ -419,14 +419,11 @@ def deduplicate_json(data):
         category, raw_values = next(iter(rule.items()))
         values = [raw_values] if isinstance(raw_values, str) else list(raw_values)
         if category == "domain" and regexes:
+            # A regex that matches one apex domain does not necessarily cover
+            # every subdomain selected by a domain_suffix rule.
             values = [
                 value for value in values
                 if not any(match_domain_regex(value, regex) for regex in regexes)
-            ]
-        elif category == "domain_suffix" and regexes:
-            values = [
-                value for value in values
-                if not any(match_domain_suffix_regex(value, regex) for regex in regexes)
             ]
         simple_rules.append({category: values})
 
