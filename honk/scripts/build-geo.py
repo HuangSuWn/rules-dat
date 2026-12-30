@@ -1074,13 +1074,15 @@ CONFIG_KEY_PATHS = {
 
 def get_config_value(config: dict, key: str, default=None):
     """Read the new grouped config format, while accepting legacy flat keys."""
-    current = config
-    for part in CONFIG_KEY_PATHS.get(key, ()):
-        if not isinstance(current, dict) or part not in current:
-            break
-        current = current[part]
-    else:
-        return current
+    path = CONFIG_KEY_PATHS.get(key)
+    if path:
+        current = config
+        for part in path:
+            if not isinstance(current, dict) or part not in current:
+                break
+            current = current[part]
+        else:
+            return current
     return config.get(key, default)
 
 
