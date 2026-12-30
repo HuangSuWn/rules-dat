@@ -1,4 +1,6 @@
 import os
+import copy
+import ipaddress
 from collections import defaultdict
 import json
 import logging
@@ -303,76 +305,181 @@ class RuleParser:
             return self.merge_json(json_file_list, output_file, rule_set_name=rule_set_name)
 
     def merge_json(self, json_file_list, output_file, rule_set_name):
-        """
-        合并 JSON 文件并返回规则统计信息。
-        """
-        logging.debug(f"正在合并 JSON 文件: {json_file_list}")
+        """Merge compatible single-field rules, while preserving compound/logic semantics."""
+        simple_fields = set(config.map_dict.values()) | {"domain_keyword"}
+        domain_fields = {"domain", "domain_suffix", "domain_keyword", "domain_regex"}
+        string_fields = simple_fields - {"port", "source_port"}
+        merged_values = defaultdict(list)
+        structured_rules = []
+        structured_seen = set()
+        geoip_output = "geoip" in str(output_file)
+        original_domain_count = 0
 
-        # 初始化合并规则
-        merged_rules = {
-            "process_name": set(),
-            "domain": set(),
-            "domain_suffix": set(),
-            "ip_cidr": set(),
-            "domain_regex": set()
-        }
+        def canonical(value):
+            return json.dumps(
+                value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            )
 
-        # 第一轮合并与去重
-        for json_file in json_file_list:
+        def validate_values(field, value, source):
+            if isinstance(value, list):
+                values = value
+            elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                values = [value]
+            else:
+                raise RuntimeError(
+                    f"{rule_set_name}: unsupported value for {field} in {source}: "
+                    f"{type(value).__name__}"
+                )
+
+            if field in string_fields and any(not isinstance(item, str) for item in values):
+                raise RuntimeError(
+                    f"{rule_set_name}: {field} must contain strings in {source}"
+                )
+            if field in {"ip_cidr", "source_ip_cidr"}:
+                for item in values:
+                    try:
+                        ipaddress.ip_network(item, strict=False)
+                    except ValueError as exc:
+                        raise RuntimeError(
+                            f"{rule_set_name}: invalid {field} value {item!r} in {source}"
+                        ) from exc
+            if field in {"port", "source_port"} and any(
+                not isinstance(item, (str, int)) or isinstance(item, bool)
+                for item in values
+            ):
+                raise RuntimeError(
+                    f"{rule_set_name}: {field} must contain strings or integers in {source}"
+                )
+            return values
+
+        def validate_rule(rule, source, depth=0):
+            if depth > 32:
+                raise RuntimeError(f"{rule_set_name}: logical rule nesting exceeds 32 in {source}")
+            if not isinstance(rule, dict) or not rule:
+                raise RuntimeError(f"{rule_set_name}: invalid empty/non-object rule in {source}")
+
+            if "type" in rule:
+                if rule.get("type") != "logical":
+                    raise RuntimeError(
+                        f"{rule_set_name}: unsupported rule type {rule.get('type')!r} in {source}"
+                    )
+                unexpected = set(rule) - {"type", "mode", "rules", "invert"}
+                if unexpected:
+                    raise RuntimeError(
+                        f"{rule_set_name}: unsupported logical fields {sorted(unexpected)} in {source}"
+                    )
+                if rule.get("mode") not in {"and", "or"}:
+                    raise RuntimeError(f"{rule_set_name}: invalid logical mode in {source}")
+                if "invert" in rule and not isinstance(rule["invert"], bool):
+                    raise RuntimeError(f"{rule_set_name}: logical invert must be boolean in {source}")
+                children = rule.get("rules")
+                if not isinstance(children, list) or not children:
+                    raise RuntimeError(f"{rule_set_name}: logical rule has no child rules in {source}")
+                fields = set()
+                for child in children:
+                    fields.update(validate_rule(child, source, depth + 1))
+                return fields
+
+            unexpected = set(rule) - simple_fields - {"invert"}
+            if unexpected:
+                raise RuntimeError(
+                    f"{rule_set_name}: unsupported rule fields {sorted(unexpected)} in {source}"
+                )
+            if "invert" in rule and not isinstance(rule["invert"], bool):
+                raise RuntimeError(f"{rule_set_name}: rule invert must be boolean in {source}")
+            fields = set(rule) - {"invert"}
+            if not fields:
+                raise RuntimeError(f"{rule_set_name}: rule has no match fields in {source}")
+            for field in fields:
+                validate_values(field, rule[field], source)
+            return fields
+
+        # Validate every upstream rule before merging. Simple one-field rules can
+        # be safely deduplicated; multi-field and logical rules retain their AND/OR
+        # structure instead of being flattened into unrelated OR rules.
+        for source_index, json_file in enumerate(json_file_list):
             if not isinstance(json_file, dict) or not isinstance(json_file.get("rules"), list):
-                raise RuntimeError(f"{rule_set_name}: 上游 JSON 结构无效")
-            for rule in json_file.get("rules", []):
-                if isinstance(rule, dict):
-                    for category, values in rule.items():
-                        if category in merged_rules and values:
-                            if isinstance(values, list):
-                                merged_rules[category].update(values)
-                            elif isinstance(values, str):
-                                merged_rules[category].add(values)
+                raise RuntimeError(f"{rule_set_name}: upstream JSON structure is invalid")
+            for rule_index, rule in enumerate(json_file["rules"]):
+                source = f"source #{source_index + 1}, rule #{rule_index + 1}"
+                fields = validate_rule(rule, source)
+                if geoip_output and fields & domain_fields:
+                    if "type" in rule or len(fields) > 1:
+                        raise RuntimeError(
+                            f"{rule_set_name}: domain conditions cannot be removed from a "
+                            f"compound GeoIP rule in {source}"
+                        )
+                    # Preserve the historical behavior for standalone domain
+                    # rules accidentally included in a GeoIP input.
+                    continue
 
-        # 使用与 Honk 相同的域名 Trie 与 CIDR 聚合引擎。
-        original_domain_count = len(merged_rules.get("domain", set()))
-        rule_items = [{category: list(values)} for category, values in merged_rules.items() if values]
-        cleaned_rules = deduplicate_rule_mapping(rule_items)
-        merged_rules = {
-            category: set(cleaned_rules.get(category, []))
-            for category in merged_rules
+                if "type" not in rule and len(fields) == 1 and "invert" not in rule:
+                    field = next(iter(fields))
+                    values = validate_values(field, rule[field], source)
+                    merged_values[field].extend(values)
+                else:
+                    key = canonical(rule)
+                    if key not in structured_seen:
+                        structured_seen.add(key)
+                        structured_rules.append(copy.deepcopy(rule))
+
+        original_domain_count = len(set(merged_values.get("domain", [])))
+        string_rules = [
+            {field: values}
+            for field, values in merged_values.items()
+            if values and all(isinstance(value, str) for value in values)
+        ]
+        # Retain the shared engine's domain suffix, regex exclusion and CIDR
+        # aggregation behavior for string-valued fields.
+        cleaned_string_rules = deduplicate_json(string_rules)
+        cleaned_values = {
+            field: values
+            for item in cleaned_string_rules
+            for field, values in item.items()
         }
-        filtered_count = original_domain_count - len(merged_rules.get("domain", set()))
 
-        # 检查是否为 geoip 文件，如果是则完全移除 domain 字段
-        if "geoip" in output_file:
-            merged_rules["domain"] = set()  # 完全清空 domain 集合
-            domain_count_for_stats = 0  # 统计信息中 domain 计数设为 0
-        else:
-            domain_count_for_stats = len(merged_rules["domain"])
+        # Numeric port selectors cannot pass through the string-only shared
+        # engine. Keep their original JSON types and perform stable exact dedup.
+        for field, values in merged_values.items():
+            if values and not all(isinstance(value, str) for value in values):
+                unique = {canonical(value): value for value in values}
+                cleaned_values[field] = [unique[key] for key in sorted(unique)]
 
-        # 转换为最终规则列表，对于 geoip 文件跳过空的 domain 字段
-        final_rules = []
-        for category, values in merged_rules.items():
-            # 对于 geoip 文件，跳过 domain 字段（即使为空）
-            if "geoip" in output_file and category == "domain":
-                continue
-            if values:
-                final_rules.append({category: sorted(values)})
+        if geoip_output:
+            cleaned_values.pop("domain", None)
+            cleaned_values.pop("domain_suffix", None)
+            cleaned_values.pop("domain_keyword", None)
+            cleaned_values.pop("domain_regex", None)
 
-        # 保存结果
+        final_rules = [
+            {field: values}
+            for field, values in sorted(cleaned_values.items())
+            if values
+        ]
+        final_rules.extend(structured_rules)
+
         try:
-            with open(output_file, 'w', encoding='utf-8') as file:
-                json.dump({"version": 4, "rules": final_rules}, file, ensure_ascii=False, indent=4)
-        except Exception as e:
-            raise RuntimeError(f"保存 JSON 文件失败：{output_file}: {e}") from e
+            with open(output_file, "w", encoding="utf-8") as file:
+                json.dump(
+                    {"version": 4, "rules": final_rules},
+                    file,
+                    ensure_ascii=False,
+                    indent=4,
+                )
+        except Exception as exc:
+            raise RuntimeError(f"保存 JSON 文件失败：{output_file}: {exc}") from exc
 
-        # 返回统计信息
+        domain_values = cleaned_values.get("domain", [])
         return {
-            "filtered_count": filtered_count,
-            "total_rules": sum(len(values) for category, values in merged_rules.items() 
-                              if not ("geoip" in output_file and category == "domain")),
-            "domain_count": domain_count_for_stats,
-            "domain_suffix_count": len(merged_rules["domain_suffix"]),
-            "ip_cidr_count": len(merged_rules["ip_cidr"]),
-            "process_name_count": len(merged_rules["process_name"]),
-            "domain_regex_count": len(merged_rules["domain_regex"])
+            "filtered_count": max(0, original_domain_count - len(domain_values)),
+            "total_rules": sum(
+                len(values) for values in cleaned_values.values()
+            ) + len(structured_rules),
+            "domain_count": len(domain_values),
+            "domain_suffix_count": len(cleaned_values.get("domain_suffix", [])),
+            "ip_cidr_count": len(cleaned_values.get("ip_cidr", [])),
+            "process_name_count": len(cleaned_values.get("process_name", [])),
+            "domain_regex_count": len(cleaned_values.get("domain_regex", [])),
         }
 
     def decompile_srs_to_json(self, srs_file_url):
@@ -446,6 +553,11 @@ class RuleParser:
             df['pattern'] = df['pattern'].replace(config.map_dict)
 
             result_rules = {"version": 4, "rules": []}
+            # Preserve parsed logical AND rules; previously this list was built
+            # by read_list_from_url but never added to the final rule set.
+            result_rules["rules"].extend(
+                rule for source_rules in rules_list for rule in source_rules
+            )
             domain_entries = []
             for pattern, addresses in df.groupby('pattern')['address'].apply(list).to_dict().items():
                 if pattern == 'domain_suffix':
