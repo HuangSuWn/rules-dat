@@ -29,16 +29,24 @@ def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict
     values = geo.get_config_value(config, key, {})
     if not isinstance(values, dict):
         raise ValueError(f"honk config {key} must be an object mapping source categories to target categories")
-    result: dict[str, str] = {}
+    normalized: dict[str, str] = {}
     for source, target in values.items():
-        if not isinstance(source, str) or not source.strip() or not isinstance(target, str) or not target.strip():
-            raise ValueError(f"honk config {key} entries must have non-empty string names")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f"honk config {key} entries must have non-empty source names")
+        if target is None:
+            target = source
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError(f"honk config {key} entries must have a target name or null")
         source_code = geo.output_category_code(source.strip(), geoip=geoip)
         target_code = geo.output_category_code(target.strip(), geoip=geoip)
-        if source_code in result and result[source_code] != target_code:
+        if source_code in normalized and normalized[source_code] != target_code:
             raise ValueError(f"Conflicting normalized source category in {key}: {source_code}")
-        result[source_code] = target_code
-    return result
+        normalized[source_code] = target_code
+    # Identity mappings mean "include without renaming" and need no separate map entry.
+    return {
+        source: target for source, target in normalized.items()
+        if source != target
+    }
 
 
 PROTECTED_GEOSITE_CATEGORIES = set(geo.CORE_OVERSEAS_PROTECT_CATEGORIES)
