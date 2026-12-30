@@ -206,7 +206,7 @@ jobs:
             --out-geoip honk/dist/geoip.dat \
             --build-txt honk/dist/BUILD.txt
 
-      - name: Verify geodata integrity and generate sha256sum
+      - name: Verify geodata integrity and save checksum files
         run: |
           set -euo pipefail
           python3 honk/scripts/verify-geo.py honk/dist
@@ -215,7 +215,6 @@ jobs:
             sha256sum geosite.dat > geosite.dat.sha256sum
             sha256sum geoip.dat > geoip.dat.sha256sum
             ls -lh
-            cat geosite.dat.sha256sum geoip.dat.sha256sum
           )
 
       - name: Upload Honk geodata build
@@ -264,7 +263,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 honk/scripts/merge-native.py --native-dist honk/native-dist --out-dir honk/dist
-      - name: Verify imported geodata and generate sha256sum
+      - name: Verify imported geodata and save checksum files
         run: |
           set -Eeuo pipefail
           python3 honk/scripts/verify-singbox-import.py honk/dist --native-dist honk/native-dist
@@ -273,7 +272,6 @@ jobs:
             sha256sum geosite.dat > geosite.dat.sha256sum
             sha256sum geoip.dat > geoip.dat.sha256sum
             ls -lh
-            cat geosite.dat.sha256sum geoip.dat.sha256sum
           )
       - name: Resolve latest stable Honk Android release and fetch source
         id: honk-version
