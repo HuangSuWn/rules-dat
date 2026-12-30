@@ -132,6 +132,24 @@ class CoreOverseasProtectionTests(unittest.TestCase):
         self.assertEqual(stats["excluded"], 4)
 
 
+class SourceFingerprintTests(unittest.TestCase):
+    def test_source_fingerprint_records_size_and_sha256(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.txt"
+            source.write_bytes(b"example")
+            report = geo.fingerprint_source("sample", source)
+            self.assertIn("size=7", report)
+            self.assertIn(geo.sha256_file(source), report)
+
+    def test_missing_optional_source_is_reported_as_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing.csv.gz"
+            self.assertEqual(
+                geo.fingerprint_source("optional", missing),
+                "optional: skipped or missing",
+            )
+
+
 class CustomGeoIPLoadingTests(unittest.TestCase):
     def test_loads_and_collapses_custom_ipv4_networks(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -35,6 +35,7 @@ GitHub Actions 工作流：[Rules Build & Publish](.github/workflows/singbox-rul
 - 也可在 Actions 页面手动运行。
 - 推送到 `main` 不会自动触发构建。
 - 校验通过后统一发布到 `release` 分支的 `sing-box/` 和 `honk/` 目录。
+- Actions 自动清理旧运行记录，仅保留最近 **10 次**。
 
 ## 说明
 

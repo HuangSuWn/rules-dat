@@ -70,6 +70,6 @@ suffix:example.net
      - `geoip.dat`: `https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/honk/geoip.dat`
      - jsDelivr CDN 镜像：`https://fastly.jsdelivr.net/gh/HuangSuWn/rules-dat@release/honk/{geosite,geoip}.dat`
      - 校验文件（`honk` 自动拉取验证）：同名 `.sha256sum`
-- 也可在 Actions 页面运行 **sing-box + Honk Scheduled Build & Publish** 工作流手动触发；该工作流会并行构建两个规则库。
+- 也可在 Actions 页面运行 **Rules Build & Publish** 工作流手动触发；该工作流会按配置模式构建两个规则库，并仅保留最近 **10 次** Actions 运行记录。
 
 > 注：`honk` 的 `geodata` 下载器刻意不跟随 HTTP 302 重定向，因此 `assets.geodata` 必须配置 `raw.githubusercontent.com/.../release/honk/...`（或 `fastly.jsdelivr.net`）直链，不能填写会 302 跳转的 GitHub Releases 下载地址。
