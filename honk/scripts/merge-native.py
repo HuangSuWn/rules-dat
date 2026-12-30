@@ -339,6 +339,8 @@ def exclude_final_categories(
     ips = geo.read_geoip(geoip_path)
 
     removed_geosite = remove_excluded_categories(sites, excluded_geosite)
+    if priority_categories is None:
+        priority_categories = geo.load_geosite_category_priority(config)
     geo.apply_geosite_category_priority(sites, priority_categories)
     removed_geoip = remove_excluded_categories(
         ips, excluded_geoip, required_category="cn"
