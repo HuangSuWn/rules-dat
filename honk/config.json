@@ -7,7 +7,7 @@
       "pixiv",
       "youtube"
     ],
-    "geosite_only": []
+    "geosite": []
   },
   "priority": {
     "geosite": [
@@ -19,25 +19,33 @@
   },
   "native": {
     "geosite": {
-      "cn": null,
-      "lan": null,
-      "openai": null,
-      "github": null,
-      "google": null,
-      "telegram": null,
-      "overseas": "geolocation-!cn",
-      "surfing-direct": "lan",
-      "cn-mirror": "cn",
-      "chinamedia": "video",
-      "douyin": "video",
-      "bilibili": "video"
+      "include": [
+        "cn",
+        "lan",
+        "openai",
+        "github",
+        "google",
+        "telegram"
+      ],
+      "rename": {
+        "overseas": "geolocation-!cn",
+        "surfing-direct": "lan",
+        "cn-mirror": "cn",
+        "chinamedia": "video",
+        "douyin": "video",
+        "bilibili": "video"
+      }
     },
     "geoip": {
-      "cn": null,
-      "openai": null,
-      "google": null,
-      "telegram": null,
-      "lan": "private"
+      "include": [
+        "cn",
+        "openai",
+        "google",
+        "telegram"
+      ],
+      "rename": {
+        "lan": "private"
+      }
     }
   }
 }
