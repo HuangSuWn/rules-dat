@@ -15,7 +15,9 @@ dist = Path(sys.argv[1])
 gs_path = dist / "geosite.dat"
 gi_path = dist / "geoip.dat"
 
-assert gs_path.stat().st_size > 4_000_000, f"geosite.dat too small: {gs_path.stat().st_size}"
+excluded_geosite_categories = bg.load_excluded_geosite_categories()
+min_geosite_size = 1_000_000 if excluded_geosite_categories else 4_000_000
+assert gs_path.stat().st_size > min_geosite_size, f"geosite.dat too small: {gs_path.stat().st_size}"
 assert gi_path.stat().st_size > 10_000_000, f"geoip.dat too small: {gi_path.stat().st_size}"
 
 sites = bg.read_geosite(gs_path)
@@ -35,7 +37,11 @@ required_site_sources = [
     "merged-dev-other", "merged-social-other", "merged-games-other",
     "merged-tech-other", "merged-cn", "merged-overseas", "private", "cn",
 ]
-required_sites = sorted({bg.output_category_code(code) for code in required_site_sources})
+required_sites = sorted({
+    bg.output_category_code(code)
+    for code in required_site_sources
+    if bg.output_category_code(code) not in excluded_geosite_categories
+})
 # Priority filtering may legitimately empty any lower-priority category
 # when all of its selectors are covered by private > lan > cn. Require the
 # category block to remain present, while separate size checks below protect
@@ -65,8 +71,10 @@ for code in ips:
     assert not code.startswith("merged-"), f"unstripped geoip category: {code}"
     assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
 
-assert len(sites["cn"]) > 50_000, f"cn unexpectedly small: {len(sites['cn'])}"
-assert len(sites["ads"]) > 20_000, f"ads unexpectedly small: {len(sites['ads'])}"
+if "cn" not in excluded_geosite_categories:
+    assert len(sites.get("cn", [])) > 50_000, f"cn unexpectedly small: {len(sites.get('cn', []))}"
+if "ads" not in excluded_geosite_categories:
+    assert len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}"
 
 site_priority_probe = {
     code: list(entries) for code, entries in sites.items()
@@ -98,7 +106,9 @@ for must_not_cn in ["8.8.8.8", "1.1.1.1", "149.154.167.50", "140.82.112.4", "104
 
 print(
     f"VERIFY PASSED: geosite={len(sites)} codes ({gs_path.stat().st_size:,} B, "
-    f"cn={len(sites['cn'])}, ads={len(sites['ads'])}, overseas={len(sites['overseas'])}); "
+    f"cn={len(sites['cn']) if 'cn' in sites else 'excluded'}, "
+    f"ads={len(sites['ads']) if 'ads' in sites else 'excluded'}, "
+    f"overseas={len(sites.get('overseas', []))}); "
     f"geoip={len(ips)} codes ({gi_path.stat().st_size:,} B, "
     f"cn={len(ips['cn'])} [v4={len(ips['cn-v4'])}, v6={len(ips['cn-v6'])}])"
 )
