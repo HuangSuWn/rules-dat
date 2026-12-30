@@ -312,7 +312,7 @@ class NativeMergeTests(unittest.TestCase):
             ])
             self.assertTrue(cn_trie.covered_by("mf.tzgm.cn"))
 
-    def test_hybrid_merge_enforces_private_lan_cn_priority(self):
+    def test_hybrid_merge_enforces_private_lan_video_cn_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / "base.dat"
@@ -325,9 +325,15 @@ class NativeMergeTests(unittest.TestCase):
                     (builder.geo.T_DOMAIN, "host.private.test", []),
                     (builder.geo.T_DOMAIN, "lan.test", []),
                 ],
+                "video": [
+                    (builder.geo.T_DOMAIN, "host.private.test", []),
+                    (builder.geo.T_DOMAIN, "host.lan.test", []),
+                    (builder.geo.T_DOMAIN, "video.test", []),
+                ],
                 "cn": [
                     (builder.geo.T_DOMAIN, "host.private.test", []),
                     (builder.geo.T_DOMAIN, "host.lan.test", []),
+                    (builder.geo.T_DOMAIN, "host.video.test", []),
                     (builder.geo.T_DOMAIN, "cn.test", []),
                 ],
             })
@@ -335,6 +341,7 @@ class NativeMergeTests(unittest.TestCase):
                 "google": [
                     (builder.geo.T_FULL, "cdn.private.test", []),
                     (builder.geo.T_FULL, "cdn.lan.test", []),
+                    (builder.geo.T_FULL, "cdn.video.test", []),
                     (builder.geo.T_FULL, "cdn.cn.test", []),
                     (builder.geo.T_DOMAIN, "google.com", []),
                 ],
@@ -348,6 +355,9 @@ class NativeMergeTests(unittest.TestCase):
             ])
             self.assertEqual(sites["lan"], [
                 (builder.geo.T_DOMAIN, "lan.test", []),
+            ])
+            self.assertEqual(sites["video"], [
+                (builder.geo.T_DOMAIN, "video.test", []),
             ])
             self.assertEqual(sites["cn"], [
                 (builder.geo.T_DOMAIN, "cn.test", []),
