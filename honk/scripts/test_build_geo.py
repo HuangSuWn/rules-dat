@@ -354,8 +354,8 @@ class BM7SourceValidationTests(unittest.TestCase):
 
 
     def test_final_geosite_regex_preserves_case_sensitive_pattern_text(self):
-        upper = r"^Foo\\.Example$"
-        lower = r"^foo\\.example$"
+        upper = r"^Foo.Example$"
+        lower = r"^foo.example$"
         result, stats = geo.deduplicate_geosite_entries([
             (geo.T_REGEX, upper, []),
             (geo.T_REGEX, lower, []),
@@ -401,7 +401,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         site_before = {key:list(value) for key,value in sites.items()}
         ip_before = {key:list(value) for key,value in ips.items()}
         report = geo.build_cross_category_overlap_report(sites, ips)
-        joined = "\\n".join(report)
+        joined = "\n".join(report)
         self.assertIn("domain suffix proxy <-> youtube", joined)
         self.assertIn("domain exact google <-> telegram", joined)
         self.assertIn("GeoIP cn <-> google", joined)
@@ -419,7 +419,7 @@ class BM7SourceValidationTests(unittest.TestCase):
             "Blackmatrix7": ["1.1.1.0/24", "8.8.8.0/24"],
         }
         report = geo.build_source_contribution_report(domain_sources, cidr_sources)
-        joined = "\\n".join(report)
+        joined = "\n".join(report)
         self.assertIn("MetaCubeX: raw=2, normalized_unique=2, shared_with_other_sources=1, unique_to_source=1", joined)
         self.assertIn("Blackmatrix7: raw=2, normalized_unique=2, shared_with_other_sources=1, unique_to_source=1", joined)
         self.assertIn("valid_unique=1, shared_with_other_sources=1, unique_to_source=0", joined)
