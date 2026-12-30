@@ -7,6 +7,7 @@ import argparse
 import datetime
 import ipaddress
 import json
+import re
 import time
 from pathlib import Path
 import importlib.util
@@ -360,7 +361,7 @@ def main() -> None:
             source_name, details = line.strip().split("：", 1)
             if source_name in {"域名规则", "中国 IP 网段"}:
                 continue
-            match = re.search(r"原始\\s+([\\d,]+)\\s*条", details)
+            match = re.search(r"原始\s+([\d,]+)\s*条", details)
             if match:
                 original_count = int(match.group(1).replace(",", ""))
                 native_source_entry_counts[source_name] = (
