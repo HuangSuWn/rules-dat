@@ -821,10 +821,10 @@ class NativeMergeTests(unittest.TestCase):
 
             original_read_site = builder.geo.read_geosite
             original_read_ip = builder.geo.read_geoip
-            with patch.object(builder.geo, "read_geosite", wraps=original_read_site) as read_site, \\
-                 patch.object(builder.geo, "read_geoip", wraps=original_read_ip) as read_ip:
-                builder.merge_geosite(base_site, native_site, {"cn"})
-                builder.merge_geoip(base_ip, native_ip, {"cn"})
+            with patch.object(builder.geo, "read_geosite", wraps=original_read_site) as read_site:
+                with patch.object(builder.geo, "read_geoip", wraps=original_read_ip) as read_ip:
+                    builder.merge_geosite(base_site, native_site, {"cn"})
+                    builder.merge_geoip(base_ip, native_ip, {"cn"})
 
             self.assertEqual(
                 read_site.call_args_list[1].kwargs["categories"],
