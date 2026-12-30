@@ -238,7 +238,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "safe.example.cn", []),
         ])
 
-    def test_final_geosite_protection_removes_cn_parent_suffix_overseas_child(self):
+    def test_final_geosite_protection_keeps_cn_parent_for_overseas_full_host(self):
         mapping = {
             "cn": [
                 (geo.T_DOMAIN, "apple.com", []),
@@ -248,8 +248,9 @@ class FinalCoreProtectionTests(unittest.TestCase):
         removed = geo.protect_core_overseas_geosite(
             mapping, [(geo.T_FULL, "api.apple.com")]
         )
-        self.assertEqual(removed, 1)
+        self.assertEqual(removed, 0)
         self.assertEqual(mapping["cn"], [
+            (geo.T_DOMAIN, "apple.com", []),
             (geo.T_FULL, "notapple.com", []),
         ])
 
@@ -272,8 +273,9 @@ class FinalCoreProtectionTests(unittest.TestCase):
 
         removed = geo.protect_core_overseas_geosite(mapping, protected)
 
-        self.assertEqual(removed, 5)
+        self.assertEqual(removed, 4)
         self.assertEqual(mapping["cn"], [
+            (geo.T_DOMAIN, "apple.com", []),
             (geo.T_FULL, "safe.example.cn", []),
         ])
 
