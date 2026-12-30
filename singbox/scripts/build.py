@@ -354,7 +354,7 @@ class RuleParser:
             if "geoip" in output_file and category == "domain":
                 continue
             if values:
-                final_rules.append({category: list(values)})
+                final_rules.append({category: sorted(values)})
 
         # 保存结果
         try:

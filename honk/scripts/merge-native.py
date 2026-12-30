@@ -298,8 +298,6 @@ def main() -> None:
         f"custom geoip categories: {', '.join(sorted(custom_geoip)) or 'none'}",
         f"geosite renamed categories: {site_stats['renamed_categories']}",
         f"geoip renamed categories: {ip_stats['renamed_categories']}",
-        f"geosite.dat: {site_stats['categories']} categories ({site_stats['selected_categories']} native categories merged)",
-        f"geoip.dat: {ip_stats['categories']} categories ({ip_stats['selected_categories']} native categories merged)",
         f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip adjusted {ip_stats['protected_cn_networks_adjusted']} CN input networks",
     ]
     build_file = args.out_dir / "BUILD.txt"

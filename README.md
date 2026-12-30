@@ -21,8 +21,9 @@ Honk 下载建议使用上述 Raw 直链或 [jsDelivr](https://www.jsdelivr.com/
 
 编辑 `honk/config.json` 中的 `source_mode`：
 
-- `native`：使用 Honk 自带上游数据源，执行原有融合与去重流程。
-- `sing-box`：使用同一次构建生成的 sing-box JSON 转换 geodata。
+- `native`：使用 Honk 原生上游数据源，执行融合、冲突扣减和去重。
+- `sing-box`：使用同一次构建生成的 sing-box JSON 转换 GeoData。
+- `hybrid`：以 sing-box 规则为基础，按配置补入指定 native 分类，并统一去重和保护 CN。
 
 当前默认：`hybrid`。
 
