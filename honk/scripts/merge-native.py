@@ -192,9 +192,6 @@ def merge_geosite(
     priority_overlap_removed = geo.apply_geosite_category_priority(
         output, priority_categories
     )
-    # Do not serialize empty categories left behind by protection/priority
-    # filtering; they are not useful rule sets and inflate inventory counts.
-    output = {code: entries for code, entries in output.items() if entries}
     category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
