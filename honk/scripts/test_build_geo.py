@@ -1018,7 +1018,7 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
 
             duplicate_path = Path(tmp) / "ipinfo-duplicates.csv"
             duplicate_path.write_text(
-                "network,country_code\\n"
+                "network,country_code\n"
                 + "10.0.0.0/8,CN\n" * 10_000,
                 encoding="utf-8",
             )
