@@ -622,6 +622,37 @@ def protect_core_overseas_geosite(mapping: dict[str, list[tuple]], protected_ent
     return removed
 
 
+def preserve_custom_cn_entries(
+    mapping: dict[str, list[tuple]],
+    custom_entries: list[tuple[int, str]],
+    protected_entries: list[tuple[int, str]],
+) -> int:
+    """Re-apply unprotected repository CN suffixes after global overlap filtering.
+
+    A broad CN suffix can subsume a custom child before the broad suffix itself
+    is removed by core-overseas protection. Re-checking the original custom
+    entries after protection prevents that ordering from silently dropping a
+    still-valid manual rule.
+    """
+    if not custom_entries:
+        return 0
+
+    candidates = {
+        "cn": [(kind, value, []) for kind, value in custom_entries]
+    }
+    protect_core_overseas_geosite(candidates, protected_entries)
+    remaining = candidates["cn"]
+    if not remaining:
+        return 0
+
+    before = len(mapping.get("cn", []))
+    cleaned, _ = deduplicate_geosite_entries(
+        mapping.get("cn", []) + remaining
+    )
+    mapping["cn"] = cleaned
+    return max(0, len(cleaned) - before)
+
+
 def protect_geolocation_not_cn(
     mapping: dict[str, list[tuple]],
 ) -> int:
@@ -1611,6 +1642,15 @@ def main() -> None:
         final_geosite_totals["final"] -= final_cn_protected_removed
         final_geosite_report.append(
             f"geosite/cn: final core overseas protection removed {final_cn_protected_removed} entries"
+        )
+
+    restored_custom_cn = preserve_custom_cn_entries(
+        out_sites, custom_sites.get("cn", []), final_core_overseas_protect
+    )
+    if restored_custom_cn:
+        final_geosite_totals["final"] += restored_custom_cn
+        final_geosite_report.append(
+            f"geosite/cn: preserved {restored_custom_cn} unprotected custom entries"
         )
 
     final_geolocation_not_cn_removed = protect_geolocation_not_cn(out_sites)
