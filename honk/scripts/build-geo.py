@@ -280,6 +280,57 @@ def read_geoip(path: Path) -> dict[str, list[tuple[bytes, int]]]:
     return out
 
 
+def merge_geoip_categories(
+    categories: list[tuple[str, list[tuple[bytes, int]]]],
+) -> tuple[dict[str, list[tuple[bytes, int]]], int]:
+    """Merge normalized GeoIP categories and collapse only multi-source buckets.
+
+    MetaCubeX GeoIP .dat categories are already compiled/aggregated upstream.
+    Re-running ipaddress.collapse_addresses over every untouched category is
+    redundant. Any category receiving a second non-empty local/custom source
+    is still fully normalized and collapsed exactly as before.
+    """
+    grouped: dict[str, list[tuple[bytes, int]]] = {}
+    needs_collapse: set[str] = set()
+
+    for source_code, entries in categories:
+        target = output_category_code(source_code, geoip=True)
+        current = grouped.setdefault(target, [])
+        if current and entries:
+            needs_collapse.add(target)
+        current.extend(entries)
+
+    output: dict[str, list[tuple[bytes, int]]] = {}
+    for code, entries in grouped.items():
+        if code not in needs_collapse:
+            # Validate packed CIDR shape without constructing thousands of
+            # ipaddress objects for trusted, already-compiled source buckets.
+            for raw_ip, prefix in entries:
+                bits = len(raw_ip) * 8
+                if bits not in (32, 128) or not isinstance(prefix, int) or not 0 <= prefix <= bits:
+                    raise ValueError(f"Invalid packed GeoIP network in {code}: {raw_ip!r}/{prefix}")
+                host_bits = bits - prefix
+                if host_bits and int.from_bytes(raw_ip, "big") & ((1 << host_bits) - 1):
+                    raise ValueError(f"Non-canonical packed GeoIP network in {code}: {raw_ip!r}/{prefix}")
+            output[code] = entries
+            continue
+
+        networks = (
+            ipaddress.ip_network(
+                (ipaddress.ip_address(raw_ip), prefix),
+                strict=False,
+            )
+            for raw_ip, prefix in entries
+        )
+        collapsed = collapse_networks(networks)
+        output[code] = [
+            (network.network_address.packed, network.prefixlen)
+            for network in collapsed
+        ]
+
+    return output, len(needs_collapse)
+
+
 def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None:
     parts = []
     for code, cidrs in mapping.items():
@@ -1977,8 +2028,13 @@ def main() -> None:
     # ── 5. 写出 geosite.dat / geoip.dat ─────────────────────────────────
     finish_stage("阶段 4/5")
     print("[5/5] 写出合并去重后的 geosite.dat 与 geoip.dat...", flush=True)
+    phase_started = time.perf_counter()
     out_sites = merge_geosite_categories(
         list(mcx_sites.items()) + list(merged_sites.items())
+    )
+    print(
+        f"  GeoSite 分类合并耗时：{time.perf_counter() - phase_started:.2f} 秒",
+        flush=True,
     )
     # Final attribute-aware deduplication across every merged category.
     final_geosite_report: list[str] = []
@@ -1999,6 +2055,11 @@ def main() -> None:
             )
             print(line)
             final_geosite_report.append(line.strip())
+    print(
+        f"  GeoSite 逐分类最终去重耗时：{time.perf_counter() - phase_started:.2f} 秒",
+        flush=True,
+    )
+    phase_started = time.perf_counter()
     # Remove disabled categories before CN protection and priority filtering.
     # This lets the next enabled category inherit priority without losing rules
     # to a category that will not be written to the final GeoSite database.
@@ -2059,6 +2120,10 @@ def main() -> None:
         )
 
     print(
+        f"  GeoSite 保护与优先级处理耗时：{time.perf_counter() - phase_started:.2f} 秒",
+        flush=True,
+    )
+    print(
         "  GeoSite final totals: "
         f"raw={final_geosite_totals['raw']:,}, exact={final_geosite_totals['exact']:,}, "
         f"invalid={final_geosite_totals['invalid']:,}, "
@@ -2067,25 +2132,32 @@ def main() -> None:
         f"final={final_geosite_totals['final']:,}"
     )
 
-    out_ips = {}
-    for code, entries in list(mcx_ips.items()) + list(merged_ips.items()) + list(custom_geoips.items()):
-        target = output_category_code(code, geoip=True)
-        combined = out_ips.get(target, []) + entries
-        networks = collapse_networks(
-            ipaddress.ip_network((ipaddress.ip_address(ip), prefix), strict=False)
-            for ip, prefix in combined
-        )
-        out_ips[target] = [
-            (network.network_address.packed, network.prefixlen)
-            for network in networks
-        ]
+    phase_started = time.perf_counter()
+    out_ips, collapsed_geoip_categories = merge_geoip_categories(
+        list(mcx_ips.items()) + list(merged_ips.items()) + list(custom_geoips.items())
+    )
+    print(
+        f"  GeoIP 分类融合耗时：{time.perf_counter() - phase_started:.2f} 秒 "
+        f"（聚合 {collapsed_geoip_categories} 个多源分类，其余沿用已编译数据）",
+        flush=True,
+    )
 
+    phase_started = time.perf_counter()
     final_geoip_protection_stats = protect_core_overseas_geoip(out_ips)
+    print(
+        f"  GeoIP 海外冲突保护耗时：{time.perf_counter() - phase_started:.2f} 秒",
+        flush=True,
+    )
 
+    phase_started = time.perf_counter()
     args.out_geosite.parent.mkdir(parents=True, exist_ok=True)
     args.out_geoip.parent.mkdir(parents=True, exist_ok=True)
     write_geosite(args.out_geosite, out_sites)
     write_geoip(args.out_geoip, out_ips)
+    print(
+        f"  GeoData 序列化写盘耗时：{time.perf_counter() - phase_started:.2f} 秒",
+        flush=True,
+    )
 
     gs_sz, gi_sz = args.out_geosite.stat().st_size, args.out_geoip.stat().st_size
 
