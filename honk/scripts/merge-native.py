@@ -204,6 +204,7 @@ def merge_geosite(
     categories: set[str],
     rename_map: dict[str, str] | None = None,
     excluded_categories: set[str] | None = None,
+    custom_cn_entries: list[tuple[int, str]] | None = None,
 ) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
@@ -229,6 +230,16 @@ def merge_geosite(
         cleaned, _ = geo.deduplicate_geosite_entries(entries)
         output[code] = cleaned
     protected_removed = protect_cn_geosite(output, normalized_native)
+    if custom_cn_entries:
+        protected_entries = [
+            (kind, value)
+            for code in PROTECTED_GEOSITE_CATEGORIES
+            for kind, value, *_ in normalized_native.get(code, [])
+        ]
+        protected_entries.extend(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
+        geo.preserve_custom_cn_entries(
+            output, custom_cn_entries, protected_entries
+        )
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
     excluded_count = (
         remove_excluded_categories(output, excluded_categories)
@@ -340,11 +351,8 @@ def main() -> None:
     site_rename = normalize_rename_map(config, "native_geosite_rename")
     ip_rename = normalize_rename_map(config, "native_geoip_rename", geoip=True)
     geosite_dir = HERE.parent / "geosite"
-    custom_geosite_categories = {
-        path.stem.strip().lower()
-        for path in geosite_dir.glob("*.txt")
-        if path.is_file()
-    } if geosite_dir.is_dir() else set()
+    custom_geosite = geo.load_custom_geosite(geosite_dir)
+    custom_geosite_categories = set(custom_geosite)
     custom_geoip = geo.load_custom_geoip(HERE.parent / "geoip")
     site_categories = (
         normalize_list(config, "native_geosite_categories")
@@ -366,6 +374,7 @@ def main() -> None:
         site_categories,
         site_rename,
         excluded_geosite,
+        custom_geosite.get("cn", []),
     )
     ip_stats = merge_geoip(
         args.out_dir / "geoip.dat",
