@@ -31,6 +31,7 @@ import ipaddress
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1760,6 +1761,25 @@ def main() -> None:
     print(f"  geoip.dat  : {len(out_ips)} codes, {gi_sz:,} bytes, sha256={gi_sha[:16]}...")
 
     if args.build_txt:
+        report_started = time.perf_counter()
+        source_contribution_report = build_source_contribution_report(
+            domain_source_entries, cn_ip_source_entries
+        )
+        source_report_seconds = time.perf_counter() - report_started
+        print(
+            f"  Source contribution report: {source_report_seconds:.2f}s",
+            flush=True,
+        )
+
+        report_started = time.perf_counter()
+        cross_category_report = build_cross_category_overlap_report(
+            out_sites, out_ips
+        )
+        overlap_report_seconds = time.perf_counter() - report_started
+        print(
+            f"  Cross-category overlap report: {overlap_report_seconds:.2f}s",
+            flush=True,
+        )
         summary = [
             f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
             "sources:",
@@ -1809,9 +1829,9 @@ def main() -> None:
             "[GeoIP Collapse Report]",
             *ip_report,
             "",
-            *build_source_contribution_report(domain_source_entries, cn_ip_source_entries),
+            *source_contribution_report,
             "",
-            *build_cross_category_overlap_report(out_sites, out_ips),
+            *cross_category_report,
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
 
