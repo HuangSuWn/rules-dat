@@ -44,6 +44,7 @@ class SingBoxBuildFailureTests(unittest.TestCase):
                 {"source_ip_cidr": ["10.0.0.0/8"]},
                 {"geoip": ["cn"]},
                 {"source_port": [53]},
+                {"port": [8080]},
                 {"process_name": ["example-app"]},
             ],
         }
@@ -61,6 +62,7 @@ class SingBoxBuildFailureTests(unittest.TestCase):
         self.assertEqual(simple["source_ip_cidr"], ["10.0.0.0/8"])
         self.assertEqual(simple["geoip"], ["cn"])
         self.assertEqual(simple["source_port"], [53])
+        self.assertEqual(simple["port"], [8080])
         self.assertEqual(simple["process_name"], ["example-app"])
 
     def test_rejects_unknown_fields_instead_of_silently_dropping_them(self):
