@@ -1145,6 +1145,7 @@ def load_geosite_category_priority(
         raise ValueError("honk config geosite_category_priority contains duplicate categories")
     return normalized
 
+
 def load_geosite_category_aliases(
     config_source: Path | dict | None = None,
 ) -> dict[str, str]:
