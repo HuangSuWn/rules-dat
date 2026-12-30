@@ -186,7 +186,25 @@ def protect_cn_geoip(
     return hits4 + hits6, hits4 + hits6
 
 
-def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rename_map: dict[str, str] | None = None) -> dict:
+def remove_excluded_categories(mapping: dict, excluded: set[str]) -> int:
+    """Remove configured categories from an in-memory mapping and keep CN required."""
+    if "cn" in excluded:
+        raise ValueError("exclude_categories must not remove the required cn category")
+    removed = sorted(set(mapping) & excluded)
+    for code in removed:
+        del mapping[code]
+    if not mapping.get("cn"):
+        raise ValueError("Hybrid geodata:cn is missing or empty after final exclusions")
+    return len(removed)
+
+
+def merge_geosite(
+    base_path: Path,
+    native_path: Path,
+    categories: set[str],
+    rename_map: dict[str, str] | None = None,
+    excluded_categories: set[str] | None = None,
+) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
     native = geo.read_geosite(native_path)
@@ -212,6 +230,11 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
         output[code] = cleaned
     protected_removed = protect_cn_geosite(output, normalized_native)
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
+    excluded_count = (
+        remove_excluded_categories(output, excluded_categories)
+        if excluded_categories is not None else 0
+    )
+    category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
     return {
@@ -220,6 +243,8 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
         "categories": len(output),
         "protected_cn_entries_removed": protected_removed,
         "geolocation_not_cn_entries_removed": geolocation_not_cn_removed,
+        "excluded_categories_removed": excluded_count,
+        "category_counts": category_counts,
     }
 
 
@@ -229,6 +254,7 @@ def merge_geoip(
     categories: set[str],
     rename_map: dict[str, str] | None = None,
     custom_geoip: dict[str, list[tuple[bytes, int]]] | None = None,
+    excluded_categories: set[str] | None = None,
 ) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geoip(base_path)
@@ -262,9 +288,22 @@ def merge_geoip(
             for net in list(collapsed4) + list(collapsed6)
         ]
     protected_removed, protected_hits = protect_cn_geoip(output, normalized_native)
+    excluded_count = (
+        remove_excluded_categories(output, excluded_categories)
+        if excluded_categories is not None else 0
+    )
+    category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geoip(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
-    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_networks_adjusted": protected_removed, "protected_cn_networks_touched": protected_hits}
+    return {
+        "selected_categories": len(categories),
+        "renamed_categories": renamed,
+        "categories": len(output),
+        "protected_cn_networks_adjusted": protected_removed,
+        "protected_cn_networks_touched": protected_hits,
+        "excluded_categories_removed": excluded_count,
+        "category_counts": category_counts,
+    }
 
 
 def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
@@ -279,23 +318,14 @@ def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
     sites = geo.read_geosite(geosite_path)
     ips = geo.read_geoip(geoip_path)
 
-    removed_geosite = sorted(set(sites) & excluded_geosite)
-    removed_geoip = sorted(set(ips) & excluded_geoip)
-    for code in removed_geosite:
-        del sites[code]
-    for code in removed_geoip:
-        del ips[code]
-
-    if not sites.get("cn"):
-        raise ValueError("Hybrid geosite:cn is missing or empty after final exclusions")
-    if not ips.get("cn"):
-        raise ValueError("Hybrid geoip:cn is missing or empty after final exclusions")
+    removed_geosite = remove_excluded_categories(sites, excluded_geosite)
+    removed_geoip = remove_excluded_categories(ips, excluded_geoip)
 
     geo.write_geosite(geosite_path, dict(sorted(sites.items())))
     geo.write_geoip(geoip_path, dict(sorted(ips.items())))
     return {
-        "geosite_categories_removed": len(removed_geosite),
-        "geoip_categories_removed": len(removed_geoip),
+        "geosite_categories_removed": removed_geosite,
+        "geoip_categories_removed": removed_geoip,
     }
 
 
@@ -325,13 +355,30 @@ def main() -> None:
     if not site_categories and not ip_categories:
         raise ValueError("Hybrid mode requires at least one native category or rename mapping")
 
+    excluded_geosite = normalize_list(config, "exclude_categories")
+    excluded_geoip = normalize_list(config, "exclude_categories", geoip=True)
+    if "cn" in excluded_geosite or "cn" in excluded_geoip:
+        raise ValueError("exclude_categories must not remove the required cn category")
+
     site_stats = merge_geosite(
-        args.out_dir / "geosite.dat", args.native_dist / "geosite.dat", site_categories, site_rename
+        args.out_dir / "geosite.dat",
+        args.native_dist / "geosite.dat",
+        site_categories,
+        site_rename,
+        excluded_geosite,
     )
     ip_stats = merge_geoip(
-        args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories, ip_rename, custom_geoip
+        args.out_dir / "geoip.dat",
+        args.native_dist / "geoip.dat",
+        ip_categories,
+        ip_rename,
+        custom_geoip,
+        excluded_geoip,
     )
-    exclusion_stats = exclude_final_categories(args.out_dir, config)
+    exclusion_stats = {
+        "geosite_categories_removed": site_stats["excluded_categories_removed"],
+        "geoip_categories_removed": ip_stats["excluded_categories_removed"],
+    }
     summary = [
         f"原生分类合并：GeoSite {len(site_categories)} 个，GeoIP {len(ip_categories)} 个，自定义 GeoIP {len(custom_geoip)} 个",
         f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
@@ -340,8 +387,6 @@ def main() -> None:
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
     build_file = args.out_dir / "BUILD.txt"
-    geosite_entries = sum(len(entries) for entries in geo.read_geosite(args.out_dir / "geosite.dat").values())
-    geoip_entries = sum(len(entries) for entries in geo.read_geoip(args.out_dir / "geoip.dat").values())
     native_build_file = args.native_dist / "BUILD.txt"
     native_build_lines = (
         native_build_file.read_text(encoding="utf-8").splitlines()
@@ -363,9 +408,13 @@ def main() -> None:
             match = re.search(r"原始\s+([\d,]+)\s*条", details)
             if match:
                 original_count = int(match.group(1).replace(",", ""))
-                native_source_entry_counts[source_name] = (
-                    native_source_entry_counts.get(source_name, 0) + original_count
-                )
+            elif re.fullmatch(r"[\d,]+", details.strip()):
+                original_count = int(details.strip().replace(",", ""))
+            else:
+                continue
+            native_source_entry_counts[source_name] = (
+                native_source_entry_counts.get(source_name, 0) + original_count
+            )
     native_source_contribution_section = [
         f"- {name}：{count:,}"
         for name, count in sorted(native_source_entry_counts.items())
@@ -383,7 +432,11 @@ def main() -> None:
     ]
     build_file.write_text("\n".join(final_summary) + "\n", encoding="utf-8")
     geo.append_category_inventory(
-        build_file, args.out_dir / "geosite.dat", args.out_dir / "geoip.dat"
+        build_file,
+        args.out_dir / "geosite.dat",
+        args.out_dir / "geoip.dat",
+        geosite_counts=site_stats["category_counts"],
+        geoip_counts=ip_stats["category_counts"],
     )
 
 
