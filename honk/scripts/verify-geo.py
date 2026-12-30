@@ -36,9 +36,17 @@ required_site_sources = [
     "merged-tech-other", "merged-cn", "merged-overseas", "private", "cn",
 ]
 required_sites = sorted({bg.output_category_code(code) for code in required_site_sources})
+# A lower-priority category may legitimately become empty when every
+# selector is covered by private > lan > cn. Keep the category block present
+# so consumers retain a stable category name, but do not fail the build solely
+# because CN-priority filtering removed all bilibili entries.
+EMPTY_ALLOWED_PRIORITY_SITES = {"bilibili"}
 for code in required_sites:
-    cnt = len(sites.get(code) or [])
-    assert cnt > 0, f"missing or empty geosite code: {code}"
+    assert code in sites, f"missing geosite code: {code}"
+    cnt = len(sites[code])
+    if code in EMPTY_ALLOWED_PRIORITY_SITES:
+        continue
+    assert cnt > 0, f"empty geosite code: {code}"
 
 required_ip_sources = [
     "CN", "cn-v4", "cn-v6", "merged-lan-ip", "merged-webrtc-ip", "merged-ads-ip",
