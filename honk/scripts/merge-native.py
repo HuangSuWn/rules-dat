@@ -237,10 +237,11 @@ def merge_geosite(
             for kind, value, *_ in normalized_native.get(code, [])
         ]
         protected_entries.extend(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
-        geo.preserve_custom_cn_entries(
-            output, custom_cn_entries, protected_entries
-        )
+        geo.preserve_custom_cn_entries(output, custom_cn_entries)
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
+    custom_cn_overlap_removed = geo.remove_custom_cn_overlaps(
+        output, custom_cn_entries or []
+    )
     excluded_count = (
         remove_excluded_categories(output, excluded_categories)
         if excluded_categories is not None else 0
