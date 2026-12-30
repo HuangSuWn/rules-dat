@@ -78,7 +78,13 @@ if "ads" not in excluded_geosite_categories:
 site_priority_probe = {
     code: list(entries) for code, entries in sites.items()
 }
-assert bg.apply_geosite_category_priority(site_priority_probe) == 0, (
+# Use the same rename aliases as the builder: renamed source categories share
+# their target category's priority tier during both build and verification.
+priority_categories = bg.load_geosite_category_priority()
+priority_aliases = bg.load_geosite_category_aliases()
+assert bg.apply_geosite_category_priority(
+    site_priority_probe, priority_categories, priority_aliases
+) == 0, (
     "geosite.dat still contains entries fully covered by a higher-priority category"
 )
 ip_probe = dict(ips)
