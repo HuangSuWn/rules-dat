@@ -2,6 +2,7 @@
 
 import requests
 import json
+import io
 import re
 import ipaddress
 import pandas as pd
@@ -46,20 +47,22 @@ def merge_rules(existing_data, new_data):
 
 
 def read_yaml_from_url(url):
-    response = requests.get(url)
+    response = requests.get(url, timeout=(10, 60))
     response.raise_for_status()
-    yaml_data = yaml.safe_load(response.text)
-    # logging.info(f"成功读取 YAML 数据 {url}")
-    return yaml_data
+    return yaml.safe_load(response.text)
 
 
 def read_list_from_url(url):
     try:
-        df = pd.read_csv(url, header=None, names=['pattern', 'address', 'other', 'other2', 'other3'])
-        # logging.info(f"成功读取列表数据 {url}")
+        response = requests.get(url, timeout=(10, 60))
+        response.raise_for_status()
+        df = pd.read_csv(
+            io.StringIO(response.text),
+            header=None,
+            names=['pattern', 'address', 'other', 'other2', 'other3'],
+        )
     except Exception as e:
-        logging.error(f"读取 {url} 时出错：{e}")
-        return pd.DataFrame(), []
+        raise RuntimeError(f"读取规则源失败：{url}: {e}") from e
 
     filtered_rows = []
     rules = []
@@ -159,8 +162,7 @@ def parse_and_convert_to_dataframe(link):
         else:
             df, rules = read_list_from_url(link)
     except Exception as e:
-        logging.error(f"解析 {link} 时出错：{e}")
-        return pd.DataFrame(), []
+        raise RuntimeError(f"解析规则源失败：{link}: {e}") from e
 
     # logging.info(f"成功解析链接 {link}")
     return df, rules
@@ -218,7 +220,7 @@ def save_json(data, filepath):
         with open(filepath, "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False, indent=4)
     except Exception as e:
-        logging.error(f"保存 JSON 文件时出错: {e}")
+        raise RuntimeError(f"保存规则 JSON 失败：{filepath}: {e}") from e
 
 
 def deduplicate_json(data):
@@ -267,7 +269,7 @@ def convert_sets_to_lists(data):
     elif isinstance(data, list):
         return [convert_sets_to_lists(item) for item in data]
     elif isinstance(data, set):
-        return list(data)
+        return sorted(data)
     else:
         return data
 

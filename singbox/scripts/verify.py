@@ -3,8 +3,22 @@
 
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+
+def _validate_rule_json(path: Path) -> None:
+    with path.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict):
+        raise ValueError("top-level JSON value must be an object")
+    if data.get("version") != 4:
+        raise ValueError("expected rule-set version 4")
+    rules = data.get("rules")
+    if not isinstance(rules, list) or not rules:
+        raise ValueError("expected a non-empty rules array")
 
 
 def verify(output_dir: Path) -> int:
@@ -18,49 +32,55 @@ def verify(output_dir: Path) -> int:
     )
     json_files = [path for path in artifacts if path.suffix == ".json"]
     srs_files = [path for path in artifacts if path.suffix == ".srs"]
-
-    if not artifacts:
-        print("ERROR: no sing-box rule-set artifacts were generated", file=sys.stderr)
+    if not json_files or not srs_files:
+        print("ERROR: expected both JSON and SRS rule-set artifacts", file=sys.stderr)
         return 1
 
     errors = []
     for path in json_files:
         try:
-            with path.open("r", encoding="utf-8") as handle:
-                data = json.load(handle)
-            if not isinstance(data, dict):
-                raise ValueError("top-level JSON value must be an object")
-            if data.get("version") != 4:
-                raise ValueError("expected rule-set version 4")
-            if not isinstance(data.get("rules"), list):
-                raise ValueError("expected a rules array")
+            _validate_rule_json(path)
         except Exception as exc:
             errors.append(f"{path.name}: {exc}")
 
-    for path in srs_files:
-        if path.stat().st_size == 0:
-            errors.append(f"{path.name}: SRS file is empty")
+    missing_srs = sorted({path.stem for path in json_files} - {path.stem for path in srs_files})
+    if missing_srs:
+        errors.append("missing SRS output for JSON: " + ", ".join(missing_srs))
 
-    if not json_files or not srs_files:
-        errors.append("expected both JSON and SRS rule-set artifacts")
+    with tempfile.TemporaryDirectory(prefix="singbox-verify-") as tmp:
+        tmp_dir = Path(tmp)
+        for path in srs_files:
+            if path.stat().st_size == 0:
+                errors.append(f"{path.name}: SRS file is empty")
+                continue
+            output_json = tmp_dir / f"{path.stem}.json"
+            try:
+                result = subprocess.run(
+                    ["sing-box", "rule-set", "decompile", "--output", str(output_json), str(path)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(result.stderr.strip() or f"exit code {result.returncode}")
+                if not output_json.is_file():
+                    raise RuntimeError("decompile command produced no JSON output")
+                _validate_rule_json(output_json)
+            except Exception as exc:
+                errors.append(f"{path.name}: SRS parse/decompile failed: {exc}")
 
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
-    print(f"Verified {len(json_files)} JSON and {len(srs_files)} SRS artifacts in {output_dir}")
+    print(f"Verified {len(json_files)} JSON and {len(srs_files)} parseable SRS artifacts in {output_dir}")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=Path("singbox/dist"),
-        help="directory containing generated sing-box artifacts",
-    )
+    parser.add_argument("--output-dir", type=Path, default=Path("singbox/dist"))
     args = parser.parse_args()
     return verify(args.output_dir)
 
