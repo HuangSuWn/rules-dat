@@ -19,14 +19,14 @@ spec.loader.exec_module(geo)
 
 
 def normalize_list(config: dict, key: str, *, geoip: bool = False) -> set[str]:
-    values = config.get(key, [])
+    values = geo.get_config_value(config, key, [])
     if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
         raise ValueError(f"honk config {key} must be an array of non-empty category names")
     return {geo.output_category_code(v.strip(), geoip=geoip) for v in values}
 
 
 def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict[str, str]:
-    values = config.get(key, {})
+    values = geo.get_config_value(config, key, {})
     if not isinstance(values, dict):
         raise ValueError(f"honk config {key} must be an object mapping source categories to target categories")
     result: dict[str, str] = {}
