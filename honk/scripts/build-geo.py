@@ -1017,7 +1017,12 @@ def main() -> None:
     mcx_ips = read_geoip(args.mcx_geoip)
     print(f"  MetaCubeX: geosite={len(mcx_sites)} codes, geoip={len(mcx_ips)} codes")
     domain_source_entries: dict[str, list[tuple[int, str]]] = {
-        "MetaCubeX": [], "Blackmatrix7": [], "GitMetaio/Surfing": [],
+        "MetaCubeX": [
+            (kind, value)
+            for entries in mcx_sites.values()
+            for kind, value, *_ in entries
+        ],
+        "Blackmatrix7": [], "GitMetaio/Surfing": [],
         "TG-Twilight/AWAvenue": [], "Repository supplements": [],
     }
 
@@ -1027,6 +1032,7 @@ def main() -> None:
     def get_bm7(rel: str) -> tuple[list[tuple[int, str]], list[str]]:
         if rel not in bm7_cache:
             bm7_cache[rel] = load_bm7_category(args.bm7_clash_dir, rel)
+            domain_source_entries["Blackmatrix7"].extend(bm7_cache[rel][0])
         return bm7_cache[rel]
 
     def collect_bucket(
@@ -1039,13 +1045,10 @@ def main() -> None:
         doms: list[tuple[int, str]] = []
         cidrs: list[str] = []
         for c in mcx_codes:
-            loaded_domains = load_mcx_site(mcx_sites, c)
-            doms.extend(loaded_domains)
-            domain_source_entries["MetaCubeX"].extend(loaded_domains)
+            doms.extend(load_mcx_site(mcx_sites, c))
         for cat in bm7_cats:
             d, ip_list = get_bm7(cat)
             doms.extend(d)
-            domain_source_entries["Blackmatrix7"].extend(d)
             cidrs.extend(ip_list)
         if extra_domains:
             doms.extend(extra_domains)
