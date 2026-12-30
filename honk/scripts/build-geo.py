@@ -26,6 +26,7 @@ import csv
 import datetime
 import gzip
 import ipaddress
+import json
 import os
 import re
 import sys
@@ -1057,6 +1058,22 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
     return categories
 
 
+def load_excluded_geosite_categories(config_path: Path | None = None) -> set[str]:
+    """Load optional GeoSite-only exclusions without affecting GeoIP categories."""
+    config_path = config_path or (HERE.parent / "config.json")
+    if not config_path.is_file():
+        return set()
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    values = config.get("exclude_geosite_categories", [])
+    if not isinstance(values, list) or any(
+        not isinstance(value, str) or not value.strip() for value in values
+    ):
+        raise ValueError(
+            "honk config exclude_geosite_categories must be an array of non-empty category names"
+        )
+    return {output_category_code(value.strip()) for value in values}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="构建多源融合且深度去重的 honk geosite.dat / geoip.dat")
     ap.add_argument("--mcx-geosite", required=True, type=Path)
@@ -1686,6 +1703,22 @@ def main() -> None:
         final_geosite_totals["final"] += restored_custom_cn
         final_geosite_report.append(
             f"geosite/cn: custom priority preserved {restored_custom_cn} entries"
+        )
+
+    # Remove disabled categories before CN protection and priority filtering.
+    # This lets the next enabled category inherit priority without losing rules
+    # to a category that will not be written to the final GeoSite database.
+    excluded_geosite_categories = load_excluded_geosite_categories()
+    excluded_present = sorted(set(out_sites) & excluded_geosite_categories)
+    excluded_entry_count = sum(
+        len(out_sites.pop(code)) for code in excluded_present
+    )
+    if excluded_present:
+        final_geosite_totals["final"] -= excluded_entry_count
+        print(
+            "  GeoSite disabled categories: "
+            + ", ".join(excluded_present)
+            + f" ({excluded_entry_count:,} entries removed)"
         )
 
     final_geolocation_not_cn_removed = protect_geolocation_not_cn(out_sites)
