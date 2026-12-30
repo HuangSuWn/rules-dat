@@ -1,55 +1,46 @@
-built_at: 2026-12-30T18:56:53+08:00
-构建时间：2026-12-30T10:56:21
+built_at: 2026-12-30T19:25:21+08:00
+构建时间：2026-12-30T11:24:30
 构建模式：混合（sing-box 基础规则 + 原生分类）
-
-【最终数据】
-geosite.dat：9 个分类，145,900 条规则
-geoip.dat：5 个分类，31,115 条网段
 
 【混合合并统计】
 原生分类合并：GeoSite 14 个，GeoIP 5 个，自定义 GeoIP 1 个
 分类重命名：GeoSite 6 个，GeoIP 1 个
 大陆规则保护：GeoSite 移除 501 条，GeoIP 调整 180 个网段
+CN 优先去重：geolocation-!cn 移除 266 条
 排除分类：GeoSite 0 个，GeoIP 0 个
 
 【原生来源贡献】
-域名规则：
-  Blackmatrix7：原始 201,004 条，有效 170,851 条，跨源共享 124,700 条，来源独有 46,151 条
-  GitMetaio/Surfing：原始 38 条，有效 37 条，跨源共享 13 条，来源独有 24 条
-  MetaCubeX：原始 225,896 条，有效 130,043 条，跨源共享 124,702 条，来源独有 5,341 条
-  Repository supplements：原始 48 条，有效 48 条，跨源共享 35 条，来源独有 13 条
-  TG-Twilight/AWAvenue：原始 1,014 条，有效 974 条，跨源共享 13 条，来源独有 961 条
-中国 IP 网段：
-  Blackmatrix7：原始 32,585 条，有效 20,892 条，跨源共享 16,329 条，来源独有 4,563 条
-  Hackl0us/GeoIP2-CN：原始 7,066 条，有效 7,066 条，跨源共享 7,063 条，来源独有 3 条
-  IPinfo Lite：原始 92,386 条，有效 92,386 条，跨源共享 12,991 条，来源独有 79,395 条
-  MetaCubeX：原始 5,404 条，有效 5,404 条，跨源共享 5,259 条，来源独有 145 条
-  X-Shelby IPv4：原始 8,054 条，有效 8,054 条，跨源共享 7,280 条，来源独有 774 条
-  X-Shelby IPv6：原始 4,668 条，有效 4,668 条，跨源共享 4,219 条，来源独有 449 条
-  ispip.clang.cn：原始 1,871 条，有效 1,871 条，跨源共享 1,669 条，来源独有 202 条
-说明：仅统计各来源贡献，不会因重复而丢弃任何来源规则。
-
+- Blackmatrix7：下载成功
+- GitMetaio/Surfing：下载成功
+- Hackl0us/GeoIP2-CN：下载成功
+- IPinfo Lite：下载成功
+- MetaCubeX：下载成功
+- Repository supplements：下载成功
+- TG-Twilight/AWAvenue：下载成功
+- X-Shelby IPv4：下载成功
+- X-Shelby IPv6：下载成功
+- ispip.clang.cn：下载成功
 
 【跨分类重叠检查】
-完全相同域名：1,822 条，涉及 12 组分类
-父域名覆盖子域：541 条，涉及 13 组分类
+完全相同域名：1,611 条，涉及 11 组分类
+父域名覆盖子域：522 条，涉及 13 组分类
 GeoIP 网段重叠：0 组分类
 说明：仅用于提示潜在交叉，不会删除或改写任何规则。
 
 【最终分类统计】
 geosite.dat：9 个分类
-  - cn：113,569 条规则
-  - geolocation-!cn：29,974 条规则
-  - github：50 条规则
-  - google：1,041 条规则
-  - lan：227 条规则
-  - openai：48 条规则
-  - private：141 条规则
-  - telegram：28 条规则
-  - video：822 条规则
+  - cn：113,569
+  - geolocation-!cn：29,708
+  - github：50
+  - google：1,041
+  - lan：227
+  - openai：48
+  - private：141
+  - telegram：28
+  - video：822
 geoip.dat：5 个分类
-  - cn：24,374 条网段
-  - google：6,698 条网段
-  - openai：2 条网段
-  - private：28 条网段
-  - telegram：13 条网段
+  - cn：24,374
+  - google：6,698
+  - openai：2
+  - private：28
+  - telegram：13
