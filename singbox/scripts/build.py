@@ -247,9 +247,18 @@ class RuleParser:
         # 去重链接
         unique_links = sorted(set(links))
 
+        # Fetch independent upstream inputs concurrently; executor.map preserves
+        # the sorted source order so merged output remains deterministic.
+        if unique_links:
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(4, len(unique_links))
+            ) as executor:
+                parsed_sources = list(executor.map(self.parse_link_file_to_json, unique_links))
+        else:
+            parsed_sources = []
+
         json_file_list = []
-        for link in unique_links:
-            json_file = self.parse_link_file_to_json(link)
+        for link, json_file in zip(unique_links, parsed_sources):
             if not isinstance(json_file, dict) or not isinstance(json_file.get("rules"), list):
                 raise RuntimeError(f"规则源解析失败或结构无效：{link}")
             json_file_list.append(json_file)
@@ -538,12 +547,8 @@ class RuleParser:
                 json_file = self.parse_littlesnitch_file(link)
                 return json_file
 
-            with concurrent.futures.ThreadPoolExecutor() as executor:
-                results = list(executor.map(parse_and_convert_to_dataframe, [link]))
-                dfs = [df for df, rules in results]
-                rules_list = [rules for df, rules in results]
-                df = pd.concat(dfs, ignore_index=True)
-
+            df, parsed_rules = parse_and_convert_to_dataframe(link)
+            rules_list = [parsed_rules]
             logging.debug(f"生成的 DataFrame: {df.head()}")
             df = df[~df['pattern'].str.contains('IP-CIDR6')].reset_index(drop=True)
             df = df[~df['pattern'].str.contains('#')].reset_index(drop=True)
@@ -753,7 +758,8 @@ class RuleParser:
         self.process_category_files(output_directory) # 拆分!cn规则 与 cn规则
         self.process_cn_geolocation_overlap(output_directory)
         json_files = sorted(f for f in os.listdir(output_directory) if f.endswith('.json'))
-        for json_file in json_files:
+
+        def compile_srs_file(json_file):
             json_file_path = os.path.join(output_directory, json_file)
             srs_path = json_file_path.replace(".json", ".srs")
             result = subprocess.run(
@@ -767,6 +773,12 @@ class RuleParser:
             if not os.path.isfile(srs_path) or os.path.getsize(srs_path) == 0:
                 raise RuntimeError(f"SRS 编译未生成有效文件：{srs_path}")
             logging.debug(f"成功生成 SRS 文件 {srs_path}")
+
+        if json_files:
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(4, len(json_files))
+            ) as executor:
+                list(executor.map(compile_srs_file, json_files))
 
 
 if __name__ == "__main__":
