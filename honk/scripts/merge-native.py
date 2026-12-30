@@ -388,7 +388,7 @@ def main() -> None:
         f"原生分类合并：GeoSite {len(site_categories)} 个，GeoIP {len(ip_categories)} 个，自定义 GeoIP {len(custom_geoip)} 个",
         f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
         f"大陆规则保护：GeoSite 移除 {site_stats['protected_cn_entries_removed']} 条，GeoIP 调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
-        f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
+        f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条，其他分类移除 {site_stats['custom_cn_overlaps_removed']} 条",
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
     build_file = args.out_dir / "BUILD.txt"
