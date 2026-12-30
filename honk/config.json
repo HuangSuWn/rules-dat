@@ -25,7 +25,7 @@
   ],
   "_rename_note": "改名并补入 native 分类；仅 hybrid",
   "native_geosite_rename": {
-    "overseas": "proxy",
+    "overseas": "geolocation-!cn",
     "surfing-direct": "lan",
     "cn-mirror": "cn",
     "chinamedia": "video",
