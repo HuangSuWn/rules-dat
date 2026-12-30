@@ -650,9 +650,16 @@ def apply_geosite_category_priority(
     mapping: dict[str, list[tuple]],
 ) -> int:
     """Apply private > lan > cn > all other GeoSite categories."""
-    protected_entries: list[tuple[int, str]] = []
+    protected_by_attributes: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
     processed: set[str] = set()
     removed = 0
+
+    def attribute_key(entry: tuple) -> tuple[bytes, ...]:
+        if len(entry) == 2:
+            return ()
+        if len(entry) != 3:
+            raise ValueError("Invalid GeoSite entry: expected 2 or 3 fields")
+        return tuple(sorted(entry[2] or ()))
 
     def build_overlap_matcher(protected: list[tuple[int, str]]):
         exact_entries = set(protected)
@@ -685,9 +692,8 @@ def apply_geosite_category_priority(
         def matches(kind: int, value: str) -> bool:
             if (kind, value) in exact_entries:
                 return True
-            if kind in (T_DOMAIN, T_FULL):
-                if suffix_trie.covered_by(value):
-                    return True
+            if kind in (T_DOMAIN, T_FULL) and suffix_trie.covered_by(value):
+                return True
             if kind in (T_DOMAIN, T_FULL, T_KEYWORD) and any(
                 keyword in value for keyword in protected_keywords
             ):
@@ -705,19 +711,28 @@ def apply_geosite_category_priority(
             continue
 
         # Earlier priority categories have already filtered this category.
-        protected_entries.extend(
-            (kind, value)
-            for kind, value, *_ in mapping.get(category, [])
-        )
+        for entry in mapping.get(category, []):
+            kind, value, *_ = entry
+            protected_by_attributes.setdefault(attribute_key(entry), []).append(
+                (kind, value)
+            )
 
-        matches = build_overlap_matcher(protected_entries)
+        matcher_cache = {}
         for lower_category in list(mapping):
             if lower_category in processed or lower_category == category:
                 continue
             kept = []
             for entry in mapping[lower_category]:
-                kind, value, *rest = entry
-                if matches(kind, value):
+                kind, value, *_ = entry
+                attrs = attribute_key(entry)
+                if attrs not in matcher_cache:
+                    # An untagged higher-priority selector is universal. A
+                    # tagged selector only overrides entries with the same tags.
+                    protected = list(protected_by_attributes.get((), []))
+                    if attrs:
+                        protected.extend(protected_by_attributes.get(attrs, []))
+                    matcher_cache[attrs] = build_overlap_matcher(protected)
+                if matcher_cache[attrs](kind, value):
                     removed += 1
                 else:
                     kept.append(entry)
