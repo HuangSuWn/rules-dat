@@ -350,6 +350,14 @@ def main() -> None:
             len(native_build_lines),
         )
         native_fingerprint_section = native_build_lines[start:end]
+    native_source_contribution_section = []
+    if "[Source Contribution Report]" in native_build_lines:
+        start = native_build_lines.index("[Source Contribution Report]") + 1
+        end = next(
+            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith("[")),
+            len(native_build_lines),
+        )
+        native_source_contribution_section = native_build_lines[start:end]
 
     final_summary = [
         f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
@@ -361,7 +369,14 @@ def main() -> None:
         f"geoip.dat: {ip_stats['categories']} categories, {geoip_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geoip.dat')}",
         "[Native Source Fingerprint Report]",
         *(native_fingerprint_section or ["unavailable"]),
+        "[Source Contribution Report]",
+        *(native_source_contribution_section or ["unavailable"]),
         *summary[1:],
+        "",
+        *geo.build_cross_category_overlap_report(
+            geo.read_geosite(args.out_dir / "geosite.dat"),
+            geo.read_geoip(args.out_dir / "geoip.dat"),
+        ),
     ]
     build_file.write_text("\n".join(final_summary) + "\n", encoding="utf-8")
     geo.append_category_inventory(
