@@ -1,9 +1,9 @@
-built_at: 2026-12-30T16:38:07+08:00
+built_at: 2026-12-30T18:17:45+08:00
 source_mode: hybrid (sing-box base + selected native categories)
 sing-box-derived base: honk/dist
 native source: honk/native-dist
 excluded categories: ai, fakeip-filter, pixiv, youtube
-geosite.dat: 9 categories, 145900 entries, sha256=b32bc95e578c62780022b7f24b5be28b4f256befebaba15019a6675b6b7dc90c
+geosite.dat: 9 categories, 145900 entries, sha256=18ae656948fad22164195f3c282202abe35b80829f9ca628dd02ca3ba18a9d71
 geoip.dat: 5 categories, 31115 entries, sha256=714641d4306c7c7d4aaec0ac1b6237df63bc9c2f33584b3d22541616ab13400f
 [Native Source Fingerprint Report]
 Blackmatrix7 commit: 0b6897dc17e0c513d25449c935a9694818e32f0c
@@ -18,6 +18,23 @@ X-Shelby CN IPv4: size=126,310 sha256=1f10b7578f6d97924164d4cadfb4a91affc2fe6f32
 X-Shelby CN IPv6: size=87,315 sha256=5f481c1371b6235ff7c581441ac61d8a19c2ecf9f1548ec92d16daba65eab5cc
 IPinfo Lite: size=24,087,749 sha256=4ac7d00e5e8d1cb44e363d796af7f1ee30c2de0666cf1a81ae6e9efddf08f961
 
+[Source Contribution Report]
+Domain sources (after in-source normalization):
+  Blackmatrix7: raw=201,004, normalized_unique=170,851, shared_with_other_sources=124,700, unique_to_source=46,151
+  GitMetaio/Surfing: raw=38, normalized_unique=37, shared_with_other_sources=13, unique_to_source=24
+  MetaCubeX: raw=225,896, normalized_unique=130,043, shared_with_other_sources=124,702, unique_to_source=5,341
+  Repository supplements: raw=48, normalized_unique=48, shared_with_other_sources=35, unique_to_source=13
+  TG-Twilight/AWAvenue: raw=1,014, normalized_unique=974, shared_with_other_sources=13, unique_to_source=961
+CN GeoIP sources (exact normalized CIDRs; containment overlaps are separate):
+  Blackmatrix7: raw=32,585, valid_unique=20,892, shared_with_other_sources=16,329, unique_to_source=4,563
+  Hackl0us/GeoIP2-CN: raw=7,066, valid_unique=7,066, shared_with_other_sources=7,063, unique_to_source=3
+  IPinfo Lite: raw=92,386, valid_unique=92,386, shared_with_other_sources=12,991, unique_to_source=79,395
+  MetaCubeX: raw=5,404, valid_unique=5,404, shared_with_other_sources=5,259, unique_to_source=145
+  X-Shelby IPv4: raw=8,054, valid_unique=8,054, shared_with_other_sources=7,280, unique_to_source=774
+  X-Shelby IPv6: raw=4,668, valid_unique=4,668, shared_with_other_sources=4,219, unique_to_source=449
+  ispip.clang.cn: raw=1,871, valid_unique=1,871, shared_with_other_sources=1,669, unique_to_source=202
+  Note: contribution statistics are diagnostic only; no source is discarded.
+
 native geosite categories: bilibili, chinamedia, cn, cn-mirror, douyin, github, google, lan, openai, overseas, private, surfing-direct, telegram, video
 native geoip categories: cn, google, lan, openai, telegram
 custom geoip categories: private
@@ -25,6 +42,37 @@ geosite renamed categories: 6
 geoip renamed categories: 1
 post-merge CN protection: geosite removed 501 entries; geoip adjusted 180 CN input networks
 post-merge exclusions: geosite removed 0 categories; geoip removed 0 categories
+
+[Cross-Category Overlap Report]
+  exact domain values shared across categories: 1,822 across 12 category pairs
+  parent-suffix coverage across categories: 541 across 13 category pairs
+  overlapping GeoIP category pairs: 0
+  domain exact cn <-> geolocation-!cn: 210 values; sample=91cy.app, 99thz.com, aa77kk.com
+  domain exact cn <-> lan: 14 values; sample=hiwifi.com, leike.cc, miwifi.com
+  domain exact cn <-> private: 5 values; sample=hiwifi.com, leike.cc, miwifi.com
+  domain exact cn <-> video: 489 values; sample=17173.com, 17173cdn.com, 1y.com
+  domain exact geolocation-!cn <-> github: 34 values; sample=atom.io, dependabot.com, gh.io
+  domain exact geolocation-!cn <-> google: 883 values; sample=0emm.com, 1e100.net, 1ucrs.com
+  domain exact geolocation-!cn <-> lan: 3 values; sample=pool.ntp.org, ts.net, xtracloud.net
+  domain exact geolocation-!cn <-> openai: 24 values; sample=auth0.com, browser-intake-datadoghq.com, chat.com
+  domain exact geolocation-!cn <-> private: 1 values; sample=ts.net
+  domain exact geolocation-!cn <-> telegram: 24 values; sample=cdn-telegram.org, comments.app, contest.com
+  domain exact geolocation-!cn <-> video: 2 values; sample=bilibili.tv, biliplus.com
+  domain exact lan <-> private: 133 values; sample=1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.ip6.arpa, 10.in-addr.arpa, 100.100.in-addr.arpa
+  domain suffix cn <-> geolocation-!cn: 139 overlaps; sample=acer.com covers global-download.acer.com, adobe.com covers ccmdls.adobe.com, akamai.net covers whoami.akamai.net
+  domain suffix cn <-> lan: 49 overlaps; sample=3gppnetwork.org covers mcc460.pub.3gppnetwork.org, aliyun.com covers ntp.aliyun.com, aliyun.com covers ntp1.aliyun.com
+  domain suffix cn <-> private: 6 overlaps; sample=h3c.com covers oasisauth.h3c.com, kaspersky-labs.com covers kis.v2.scr.kaspersky-labs.com, qq.com covers localhost.ptlogin2.qq.com
+  domain suffix cn <-> video: 191 overlaps; sample=00cdn.com covers 112-81-125-43.dhost.00cdn.com, 126.net covers music.126.net, 163.com covers api.iplay.163.com
+  domain suffix geolocation-!cn <-> github: 13 overlaps; sample=amazonaws.com covers github-cloud.s3.amazonaws.com, amazonaws.com covers github-production-release-asset-2e65be.s3.amazonaws.com, amazonaws.com covers github-production-repository-file-5c1aeb.s3.amazonaws.com
+  domain suffix geolocation-!cn <-> google: 95 overlaps; sample=admob.com covers c.admob.com, bdn.dev covers redirector.bdn.dev, crashlytics.com covers firebase-settings.crashlytics.com
+  domain suffix geolocation-!cn <-> lan: 18 overlaps; sample=adguard.org covers local.adguard.org, apple.com covers time.apple.com, apple.com covers time.asia.apple.com
+  domain suffix geolocation-!cn <-> openai: 12 overlaps; sample=azureedge.net covers openaiapi-site.azureedge.net, azureedge.net covers production-openaicom-storage.azureedge.net, azurefd.net covers openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net
+  domain suffix geolocation-!cn <-> private: 8 overlaps; sample=adguard.org covers local.adguard.org, asus.com covers router.asus.com, github.io covers metacubex.github.io
+  domain suffix geolocation-!cn <-> video: 4 overlaps; sample=akamaized.net covers p-bstarstatic.akamaized.net, akamaized.net covers upos-bstar-mirrorakam.akamaized.net, akamaized.net covers upos-bstar1-mirrorakam.akamaized.net
+  domain suffix github <-> private: 1 overlaps; sample=github.io covers metacubex.github.io
+  domain suffix google <-> lan: 4 overlaps; sample=google.com covers time1.google.com, google.com covers time2.google.com, google.com covers time3.google.com
+  domain suffix lan <-> private: 1 overlaps; sample=miwifi.com covers www.miwifi.com
+  Note: cross-category overlaps are diagnostic only; no category entries are removed.
 
 [Final Category Inventory]
 geosite.dat (9):
