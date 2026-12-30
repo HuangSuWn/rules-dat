@@ -384,14 +384,14 @@ class BM7SourceValidationTests(unittest.TestCase):
         ip_before = {key:list(value) for key,value in ips.items()}
         report = geo.build_cross_category_overlap_report(sites, ips)
         joined = "\n".join(report)
-        self.assertIn("domain suffix proxy <-> youtube", joined)
-        self.assertIn("domain exact google <-> telegram", joined)
-        self.assertIn("GeoIP cn <-> google", joined)
-        self.assertIn("diagnostic only", joined)
+        self.assertIn("父域名覆盖子域：1 条", joined)
+        self.assertIn("完全相同域名：1 条", joined)
+        self.assertIn("GeoIP 网段重叠：1 组分类", joined)
+        self.assertIn("仅用于提示潜在交叉", joined)
         self.assertEqual(sites, site_before)
         self.assertEqual(ips, ip_before)
 
-    def test_cross_category_report_bounds_samples_but_keeps_exact_counts(self):
+    def test_cross_category_report_keeps_exact_counts_without_samples(self):
         sites = {
             "left": [
                 (geo.T_FULL, f"{letter}.example", [])
@@ -406,14 +406,8 @@ class BM7SourceValidationTests(unittest.TestCase):
             sites, {}, domains_normalized=True
         )
         joined = "\n".join(report)
-        self.assertIn(
-            "完全相同域名：5 条，涉及 1 组分类",
-            joined,
-        )
-        self.assertIn(
-            "完全相同域名：5 条，涉及 1 组分类",
-            joined,
-        )
+        self.assertIn("完全相同域名：5 条，涉及 1 组分类", joined)
+        self.assertNotIn("sample=", joined)
 
     def test_cross_category_suffix_pairs_are_counted_once_when_bidirectional(self):
         sites = {
