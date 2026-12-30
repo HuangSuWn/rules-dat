@@ -797,6 +797,29 @@ class BM7SourceValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate categories"):
                 geo.load_geosite_category_priority(config_path)
 
+    def test_cn_geosite_count_guard_rejects_regressions_below_100k(self):
+        accepted = {"cn": [(geo.T_DOMAIN, "example.cn", [])] * 100_000}
+        self.assertEqual(geo.validate_cn_geosite_count(accepted), 100_000)
+
+        regressed = {"cn": [(geo.T_DOMAIN, "example.cn", [])] * 99_999}
+        with self.assertRaisesRegex(ValueError, r"geosite:cn unexpectedly small.*minimum: 100,000"):
+            geo.validate_cn_geosite_count(regressed)
+
+        with self.assertRaisesRegex(ValueError, r"geosite:cn unexpectedly small"):
+            geo.validate_cn_geosite_count({})
+
+    def test_effective_geosite_exclusions_include_global_and_geosite_only(self):
+        config = {
+            "exclude": {
+                "all": ["ai", "cn"],
+                "geosite": ["youtube"],
+            }
+        }
+        self.assertEqual(
+            geo.load_effective_excluded_geosite_categories(config),
+            {"ai", "cn", "youtube"},
+        )
+
     def test_priority_skips_missing_categories_and_promotes_next_enabled(self):
         mapping = {
             "lan": [(geo.T_DOMAIN, "lan.test", [])],
