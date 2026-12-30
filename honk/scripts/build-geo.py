@@ -666,12 +666,8 @@ def apply_geosite_category_priority(
             for rule_kind, rule_value in domain_rules
             if rule_kind == T_DOMAIN
         ])
-        protected_ancestors = set()
-        for _, rule_value in domain_rules:
-            labels = rule_value.split(".")
-            for index in range(len(labels)):
-                protected_ancestors.add(".".join(labels[index:]))
-
+        # An exact Full selector covers one host only. Do not use its parent
+        # labels to delete a broader lower-priority Domain suffix.
         protected_keywords = [
             rule_value for rule_kind, rule_value in protected
             if rule_kind == T_KEYWORD
@@ -691,8 +687,6 @@ def apply_geosite_category_priority(
                 return True
             if kind in (T_DOMAIN, T_FULL):
                 if suffix_trie.covered_by(value):
-                    return True
-                if kind == T_DOMAIN and value in protected_ancestors:
                     return True
             if kind in (T_DOMAIN, T_FULL, T_KEYWORD) and any(
                 keyword in value for keyword in protected_keywords
@@ -1443,44 +1437,12 @@ def main() -> None:
     )
 
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
-    # 核心海外服务保护名单集中维护；Apple / Microsoft / Steam 使用已扣除 cn_mirror 的分类结果。
-    strict_overseas_category_entries = {
-        "openai": ov_openai,
-        "ai": ov_ai,
-        "github": ov_github,
-        "ehentai": ov_ehentai,
-        "pixiv": ov_pixiv,
-        "discord": ov_discord,
-        "tiktok": ov_tiktok,
-        "twitter": ov_twitter,
-        "telegram": ov_telegram,
-        "youtube": ov_youtube,
-        "google": ov_google,
-        "googlefcm": ov_fcm,
-        "instagram": ov_instagram,
-        "netflix": ov_netflix,
-        "spotify": ov_spotify,
-        "facebook": ov_fb,
-        "pikpak": ov_pikpak,
-        "steam": ov_steam,
-        "apple": ov_apple,
-        "microsoft": ov_ms,
-    }
-    strict_overseas_extra_domains = list(CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
-    strict_overseas_protect = build_core_overseas_protection(
-        strict_overseas_category_entries,
-        strict_overseas_extra_domains,
-    )
-    strict_ov_set = set(strict_overseas_protect)
-    strict_ov_trie = build_trie_from_entries(strict_overseas_protect)
-
+    # CN 是核心直连优先分类。先完整收集大陆来源，再在最终分类阶段
+    # 按 private > lan > cn > 其他统一扣减低优先级分类，避免海外分类反向删除 CN。
     merged_cn = build_domain_bucket(
         "merged-cn",
         ["cn", "geolocation-cn", "category-media-cn"],
         ["ChinaMax", "Direct", "Cloud/CloudCN", "ChinaMedia"],
-        excl_domains=strict_ov_set,
-        excl_trie=strict_ov_trie,
-        exclusion_label="core-protect-cut",
     )
 
     # 3.7 海外全量兜底域名（MetaCubeX geolocation-!cn + bm7 Global + Proxy）
@@ -1702,29 +1664,6 @@ def main() -> None:
             )
             print(line)
             final_geosite_report.append(line.strip())
-    # Build the final protection set from the same normalized categories that
-    # will be written to geosite.dat. MetaCubeX base categories are merged here
-    # too, so protecting only the pre-merge custom buckets leaves overlaps behind.
-    final_core_category_entries = {
-        code: [
-            (kind, value)
-            for kind, value, *_ in out_sites.get(code, [])
-        ]
-        for code in CORE_OVERSEAS_PROTECT_CATEGORIES
-    }
-    final_core_overseas_protect = build_core_overseas_protection(
-        final_core_category_entries,
-        strict_overseas_extra_domains,
-    )
-    final_cn_protected_removed = protect_core_overseas_geosite(
-        out_sites, final_core_overseas_protect
-    )
-    if final_cn_protected_removed:
-        final_geosite_totals["final"] -= final_cn_protected_removed
-        final_geosite_report.append(
-            f"geosite/cn: final core overseas protection removed {final_cn_protected_removed} entries"
-        )
-
     restored_custom_cn = preserve_custom_cn_entries(
         out_sites, custom_sites.get("cn", [])
     )
@@ -1847,12 +1786,10 @@ def main() -> None:
             ),
             f"GeoIP：最终保留 {sum(len(items) for items in out_ips.values()):,} 条网段",
             "",
-            "【核心海外规则保护】",
-            f"保护分类：{len(CORE_OVERSEAS_PROTECT_CATEGORIES)} 个，补充保护域名：{len(strict_overseas_extra_domains)} 个",
-            f"大陆域名规则预先排除：{domain_bucket_stats['merged-cn']['excluded']:,} 条",
-            f"最终从大陆 GeoSite 移除：{final_cn_protected_removed:,} 条",
+            "【分类优先级与 IP 保护】",
+            f"GeoSite：private > lan > cn > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
             (
-                "最终大陆 GeoIP 调整："
+                "GeoIP 大陆网段保护调整："
                 f"{sum(data['adjusted'] for data in final_geoip_protection_stats.values()):,} 个网段"
             ),
             "",
