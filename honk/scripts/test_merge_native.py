@@ -313,7 +313,10 @@ class NativeMergeTests(unittest.TestCase):
                 return network.network_address.packed, network.prefixlen
 
             builder.geo.write_geosite(out_dir / "geosite.dat", {
-                "cn": [(builder.geo.T_DOMAIN, "safe.example.cn", [])],
+                "cn": [
+                    (builder.geo.T_DOMAIN, "safe.example.cn", []),
+                    (builder.geo.T_DOMAIN, "shared.overlap.example", []),
+                ],
                 "blocked": [(builder.geo.T_DOMAIN, "base.blocked.example", [])],
             })
             builder.geo.write_geoip(out_dir / "geoip.dat", {
@@ -321,7 +324,10 @@ class NativeMergeTests(unittest.TestCase):
                 "blocked": [packed("192.0.2.0/25")],
             })
             builder.geo.write_geosite(native_dir / "geosite.dat", {
-                "test-native": [(builder.geo.T_DOMAIN, "native.example", [])],
+                "test-native": [
+                    (builder.geo.T_DOMAIN, "native.example", []),
+                    (builder.geo.T_DOMAIN, "shared.overlap.example", []),
+                ],
                 "blocked": [(builder.geo.T_DOMAIN, "native.blocked.example", [])],
             })
             builder.geo.write_geoip(native_dir / "geoip.dat", {
@@ -332,7 +338,8 @@ class NativeMergeTests(unittest.TestCase):
                 "suffix:custom.blocked.example\n", encoding="utf-8"
             )
             (native_dir / "BUILD.txt").write_text(
-                "[Source Fingerprint Report]\nsource: test\n",
+                "[Source Fingerprint Report]\nsource: test\n"
+                "[Source Contribution Report]\nsource contribution: test\n",
                 encoding="utf-8",
             )
             config_path = root / "config.json"
@@ -366,6 +373,10 @@ class NativeMergeTests(unittest.TestCase):
             self.assertIn("native source: " + str(native_dir), summary)
             self.assertIn("[Native Source Fingerprint Report]", summary)
             self.assertIn("source: test", summary)
+            self.assertIn("[Source Contribution Report]", summary)
+            self.assertIn("source contribution: test", summary)
+            self.assertIn("[Cross-Category Overlap Report]", summary)
+            self.assertIn("domain exact cn <-> test-native", summary)
             self.assertIn(
                 "post-merge exclusions: geosite removed 1 categories; geoip removed 1 categories",
                 summary,
