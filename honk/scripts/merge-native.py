@@ -408,6 +408,7 @@ def main() -> None:
         f"大陆 IP 网段保护：调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
         f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
         f"GeoSite 优先级：private > lan > video > cn > 其他，移除 {site_stats['priority_overlaps_removed']} 条",
+        f"GeoSite 单独排除：{', '.join(sorted(normalize_list(config, 'exclude_geosite_categories'))) if normalize_list(config, 'exclude_geosite_categories') else '无'}",
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
     build_file = args.out_dir / "BUILD.txt"
