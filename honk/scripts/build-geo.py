@@ -649,8 +649,11 @@ GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 
 def apply_geosite_category_priority(
     mapping: dict[str, list[tuple]],
+    priority_categories: tuple[str, ...] | list[str] | None = None,
 ) -> int:
-    """Apply private > lan > video > cn > all other GeoSite categories."""
+    """Apply configured GeoSite priority; unlisted categories are lower priority."""
+    if priority_categories is None:
+        priority_categories = load_geosite_category_priority()
     protected_by_attributes: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
     processed: set[str] = set()
     removed = 0
@@ -707,7 +710,7 @@ def apply_geosite_category_priority(
 
         return matches
 
-    for category in GEOSITE_CATEGORY_PRIORITY:
+    for category in priority_categories:
         if category not in mapping:
             continue
 
@@ -1056,6 +1059,27 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
             for network in collapse_networks(networks)
         ]
     return categories
+
+
+def load_geosite_category_priority(
+    config_path: Path | None = None,
+) -> tuple[str, ...]:
+    """Load ordered GeoSite categories from config.json, highest priority first."""
+    config_path = config_path or (HERE.parent / "config.json")
+    if not config_path.is_file():
+        return GEOSITE_CATEGORY_PRIORITY
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    values = config.get("geosite_category_priority", list(GEOSITE_CATEGORY_PRIORITY))
+    if not isinstance(values, list) or any(
+        not isinstance(value, str) or not value.strip() for value in values
+    ):
+        raise ValueError(
+            "honk config geosite_category_priority must be an array of non-empty category names"
+        )
+    normalized = tuple(output_category_code(value.strip()) for value in values)
+    if len(normalized) != len(set(normalized)):
+        raise ValueError("honk config geosite_category_priority contains duplicate categories")
+    return normalized
 
 
 def load_excluded_geosite_categories(config_path: Path | None = None) -> set[str]:
@@ -1729,7 +1753,10 @@ def main() -> None:
             f"{final_geolocation_not_cn_removed} entries"
         )
 
-    priority_overlap_removed = apply_geosite_category_priority(out_sites)
+    priority_categories = load_geosite_category_priority()
+    priority_overlap_removed = apply_geosite_category_priority(
+        out_sites, priority_categories
+    )
     if priority_overlap_removed:
         final_geosite_totals["final"] -= priority_overlap_removed
         final_geosite_report.append(
@@ -1835,7 +1862,7 @@ def main() -> None:
             f"GeoIP：最终保留 {sum(len(items) for items in out_ips.values()):,} 条网段",
             "",
             "【分类优先级与 IP 保护】",
-            f"GeoSite：private > lan > video > cn > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
+            f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
             f"GeoSite 排除分类：{', '.join(sorted(excluded_geosite_categories)) if excluded_geosite_categories else '无'}",
             (
                 "GeoIP 大陆网段保护调整："
