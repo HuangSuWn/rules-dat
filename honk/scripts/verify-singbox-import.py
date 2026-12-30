@@ -32,18 +32,12 @@ def main() -> None:
     assert ips.get("cn"), "missing geoip:cn"
 
     if args.native_dist:
-        native_sites = geo.read_geosite(args.native_dist / "geosite.dat")
         native_ips = geo.read_geoip(args.native_dist / "geoip.dat")
-        protection_sites = {
-            code: [(kind, value) for kind, value, _ in native_sites.get(code, [])]
-            for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+        site_priority_probe = {
+            code: list(entries) for code, entries in sites.items()
         }
-        protected_domains = geo.build_core_overseas_protection(
-            protection_sites, list(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS)
-        )
-        site_probe = {"cn": list(sites["cn"])}
-        assert geo.protect_core_overseas_geosite(site_probe, protected_domains) == 0, (
-            "hybrid geosite:cn overlaps core overseas rules"
+        assert geo.apply_geosite_category_priority(site_priority_probe) == 0, (
+            "hybrid geosite still contains entries fully covered by a higher-priority category"
         )
         ip_probe = {"cn": list(ips["cn"])}
         for code in geo.CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES:
