@@ -269,7 +269,7 @@ jobs:
         run: |
           set -euo pipefail
           EXTRA_ARGS=()
-          if [ -s honk/work/ipinfo_lite.csv.gz ]; then
+          if [ -f honk/work/ipinfo_lite.csv.gz ]; then
             EXTRA_ARGS+=(--ipinfo-lite-csv honk/work/ipinfo_lite.csv.gz)
           fi
           TZ=Asia/Shanghai python3 honk/scripts/build-geo.py \
