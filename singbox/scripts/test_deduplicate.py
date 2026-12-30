@@ -7,7 +7,7 @@ SCRIPTS = ROOT / "singbox" / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from utils import deduplicate_json
+from utils import deduplicate_json, subtract_rules
 
 
 class SingBoxRegexRegressionTests(unittest.TestCase):
@@ -30,6 +30,46 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
             {"domain_regex": [r"^blocked\.example$"]},
             {"domain_suffix": ["safe.example"]},
         ])
+
+
+    def test_compound_and_logical_rules_are_not_flattened(self):
+        compound = {"domain": ["api.example.com"], "port": [443]}
+        logical = {
+            "type": "logical",
+            "mode": "and",
+            "rules": [{"domain_suffix": ["example.org"]}, {"port": [8443]}],
+        }
+        result = deduplicate_json([
+            compound,
+            logical,
+            compound,
+            logical,
+        ])
+        self.assertEqual(result, [compound, logical])
+
+    def test_subtract_rules_removes_exact_structured_rules_only(self):
+        keep_compound = {"domain": ["api.example.com"], "port": [443]}
+        remove_logical = {
+            "type": "logical",
+            "mode": "and",
+            "rules": [{"domain_suffix": ["blocked.example"]}, {"port": [443]}],
+        }
+        base = [
+            keep_compound,
+            remove_logical,
+            {"domain": ["blocked.example", "safe.example"]},
+        ]
+        subtract = [
+            remove_logical,
+            {"domain": ["blocked.example"]},
+        ]
+        result = subtract_rules(base, subtract)
+        self.assertIn(keep_compound, result)
+        self.assertNotIn(remove_logical, result)
+        self.assertEqual(
+            [rule for rule in result if "domain" in rule],
+            [{"domain": ["safe.example"]}],
+        )
 
 
 if __name__ == "__main__":
