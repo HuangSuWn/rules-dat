@@ -71,6 +71,43 @@ class SingBoxImportTests(unittest.TestCase):
                 {builder.geo.T_FULL, builder.geo.T_DOMAIN, builder.geo.T_KEYWORD, builder.geo.T_REGEX},
             )
 
+    def test_geosite_conversion_applies_private_lan_cn_priority(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixtures = {
+                "geosite-private.json": [{"domain_suffix": ["private.test"]}],
+                "geosite-lan.json": [{"domain_suffix": ["lan.test"]}],
+                "geosite-cn.json": [{"domain": ["api.private.test", "api.lan.test"], "domain_suffix": ["cn.test"]}],
+                "geosite-google.json": [{"domain": ["cdn.cn.test", "google.com"]}],
+            }
+            for filename, rules in fixtures.items():
+                (root / filename).write_text(
+                    json.dumps({"version": 4, "rules": rules}),
+                    encoding="utf-8",
+                )
+
+            output = root / "geosite.dat"
+            stats = builder.convert_geosite(root, output)
+            parsed = builder.geo.read_geosite(output)
+
+            self.assertEqual(stats["priority_overlaps_removed"], 3)
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["private"]},
+                {(builder.geo.T_DOMAIN, "private.test")},
+            )
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["lan"]},
+                {(builder.geo.T_DOMAIN, "lan.test")},
+            )
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["cn"]},
+                {(builder.geo.T_DOMAIN, "cn.test")},
+            )
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["google"]},
+                {(builder.geo.T_FULL, "google.com")},
+            )
+
     def test_geoip_aggregates_ipv4_and_ipv6_in_same_category(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
