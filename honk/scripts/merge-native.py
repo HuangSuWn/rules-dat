@@ -179,11 +179,6 @@ def merge_geosite(
     }
     for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES:
         protection_source[code].extend(normalized_native.get(code, []))
-    # Remember populated buckets before protection; a category emptied by
-    # protection/priority should not be reported as a usable final category.
-    nonempty_before_final_filter = {
-        code for code, entries in output.items() if entries
-    }
     # Exclude disabled categories before CN protection and priority filtering,
     # so the next enabled category inherits priority without losing covered rules.
     excluded_count = (
@@ -197,11 +192,6 @@ def merge_geosite(
     priority_overlap_removed = geo.apply_geosite_category_priority(
         output, priority_categories
     )
-    # Preserve source-provided empty buckets, but drop categories emptied by
-    # final protection/priority filtering so BUILD.txt reflects usable output.
-    for code in nonempty_before_final_filter:
-        if not output.get(code):
-            output.pop(code, None)
     category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
