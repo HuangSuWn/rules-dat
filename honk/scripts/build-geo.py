@@ -1497,7 +1497,7 @@ def main() -> None:
 
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
     # CN 是核心大陆直连分类。先完整收集大陆来源，再按
-    # private > lan > video > cn > 其他的优先级统一扣减低优先级分类。
+    # honk/config.json 中的 geosite_category_priority 统一扣减低优先级分类。
     merged_cn = build_domain_bucket(
         "merged-cn",
         ["cn", "geolocation-cn", "category-media-cn"],
@@ -1763,8 +1763,9 @@ def main() -> None:
     if priority_overlap_removed:
         final_geosite_totals["final"] -= priority_overlap_removed
         final_geosite_report.append(
-            "geosite priority (private > lan > video > cn): lower categories removed "
-            f"{priority_overlap_removed} overlapping entries"
+            "geosite priority ("
+            + (" > ".join(priority_categories) if priority_categories else "none")
+            + f"): lower categories removed {priority_overlap_removed} overlapping entries"
         )
 
     print(
