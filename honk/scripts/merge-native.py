@@ -259,6 +259,38 @@ def merge_geoip(
     return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_networks_adjusted": protected_removed, "protected_cn_networks_touched": protected_hits}
 
 
+def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
+    """Apply the configured exclusions after every Hybrid source has been merged."""
+    excluded_geosite = normalize_list(config, "exclude_categories")
+    excluded_geoip = normalize_list(config, "exclude_categories", geoip=True)
+    if "cn" in excluded_geosite or "cn" in excluded_geoip:
+        raise ValueError("exclude_categories must not remove the required cn category")
+
+    geosite_path = out_dir / "geosite.dat"
+    geoip_path = out_dir / "geoip.dat"
+    sites = geo.read_geosite(geosite_path)
+    ips = geo.read_geoip(geoip_path)
+
+    removed_geosite = sorted(set(sites) & excluded_geosite)
+    removed_geoip = sorted(set(ips) & excluded_geoip)
+    for code in removed_geosite:
+        del sites[code]
+    for code in removed_geoip:
+        del ips[code]
+
+    if not sites.get("cn"):
+        raise ValueError("Hybrid geosite:cn is missing or empty after final exclusions")
+    if not ips.get("cn"):
+        raise ValueError("Hybrid geoip:cn is missing or empty after final exclusions")
+
+    geo.write_geosite(geosite_path, dict(sorted(sites.items())))
+    geo.write_geoip(geoip_path, dict(sorted(ips.items())))
+    return {
+        "geosite_categories_removed": len(removed_geosite),
+        "geoip_categories_removed": len(removed_geoip),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native-dist", type=Path, required=True)
@@ -291,6 +323,7 @@ def main() -> None:
     ip_stats = merge_geoip(
         args.out_dir / "geoip.dat", args.native_dist / "geoip.dat", ip_categories, ip_rename, custom_geoip
     )
+    exclusion_stats = exclude_final_categories(args.out_dir, config)
     summary = [
         "source_mode: hybrid (sing-box base + selected native categories)",
         f"native geosite categories: {', '.join(sorted(site_categories)) or 'none'}",
@@ -299,6 +332,7 @@ def main() -> None:
         f"geosite renamed categories: {site_stats['renamed_categories']}",
         f"geoip renamed categories: {ip_stats['renamed_categories']}",
         f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip adjusted {ip_stats['protected_cn_networks_adjusted']} CN input networks",
+        f"post-merge exclusions: geosite removed {exclusion_stats['geosite_categories_removed']} categories; geoip removed {exclusion_stats['geoip_categories_removed']} categories",
     ]
     build_file = args.out_dir / "BUILD.txt"
     geosite_entries = sum(len(entries) for entries in geo.read_geosite(args.out_dir / "geosite.dat").values())
