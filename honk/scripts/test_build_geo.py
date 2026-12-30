@@ -24,10 +24,11 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             geo, "collapse_networks",
             side_effect=AssertionError("single-source compiled category must not be collapsed again"),
         ):
-            result, collapsed_count = geo.merge_geoip_categories([
+            result, collapsed_count, reused_count = geo.merge_geoip_categories([
                 ("GOOGLE", entries),
             ])
         self.assertEqual(collapsed_count, 0)
+        self.assertEqual(reused_count, 1)
         self.assertEqual(result, {"google": entries})
 
     def test_geoip_multi_source_category_is_collapsed_after_merge(self):
@@ -36,16 +37,29 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
             ("merged-CN", [(bytes([10, 0, 0, 128]), 25)]),
         ])
         self.assertEqual(collapsed_count, 1)
+        self.assertEqual(reused_count, 0)
         self.assertEqual(
             result["cn"],
             [(bytes([10, 0, 0, 0]), 24)],
         )
+
+    def test_geoip_single_source_sibling_networks_are_still_collapsed(self):
+        result, collapsed_count, reused_count = geo.merge_geoip_categories([
+            ("CN", [
+                (bytes([10, 0, 0, 0]), 25),
+                (bytes([10, 0, 0, 128]), 25),
+            ]),
+        ])
+        self.assertEqual(collapsed_count, 1)
+        self.assertEqual(reused_count, 0)
+        self.assertEqual(result["cn"], [(bytes([10, 0, 0, 0]), 24)])
 
     def test_geoip_empty_single_source_category_is_preserved(self):
         result, collapsed_count = geo.merge_geoip_categories([
             ("EMPTY", []),
         ])
         self.assertEqual(collapsed_count, 0)
+        self.assertEqual(reused_count, 1)
         self.assertEqual(result, {"empty": []})
 
     def test_merges_two_and_three_field_entries_after_category_normalization(self):
