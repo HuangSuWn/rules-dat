@@ -70,7 +70,7 @@ suffix:example.net
 - GeoIP 按 IPv4 / IPv6 分开进行 CIDR 聚合；海外核心服务与大陆 CN 的冲突扣减继续保留。
 - sing-box 复合规则和逻辑 AND/OR 规则按规范化结构识别等价项，保留原有字段、数值类型和逻辑结构，不拆散条件。
 - 构建产物的 `BUILD.txt` 保留来源贡献统计，用于查看 MetaCubeX、Blackmatrix7、Surfing、AWAvenue 及 CN GeoIP 输入的来源数据情况。
-- Hybrid 模式的原生来源贡献按来源汇总原始条目数量，不显示下载状态；构建报告不再生成跨分类重叠检查。
+- Hybrid 模式的原生来源贡献按来源汇总数量，不显示下载状态；构建报告不再生成跨分类重叠检查。
 
 ## 自动发布计划
 
