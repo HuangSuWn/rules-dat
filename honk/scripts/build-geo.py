@@ -272,22 +272,32 @@ def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None
     path.write_bytes(b"".join(parts))
 
 
-def append_category_inventory(build_file: Path, geosite_path: Path, geoip_path: Path) -> None:
-    """Append final category names and per-category rule/network counts."""
-    geosite = read_geosite(geosite_path)
-    geoip = read_geoip(geoip_path)
+def append_category_inventory(
+    build_file: Path,
+    geosite_path: Path,
+    geoip_path: Path,
+    *,
+    geosite_counts: dict[str, int] | None = None,
+    geoip_counts: dict[str, int] | None = None,
+) -> None:
+    """Append final category counts, reusing in-memory data when available."""
+    if geosite_counts is None:
+        geosite = read_geosite(geosite_path)
+        geosite_counts = {code: len(entries) for code, entries in geosite.items()}
+    if geoip_counts is None:
+        geoip = read_geoip(geoip_path)
+        geoip_counts = {code: len(entries) for code, entries in geoip.items()}
+
     lines = [
         "",
         "【最终分类统计】",
-        f"geosite.dat：{len(geosite):,} 个分类",
+        f"geosite.dat：{len(geosite_counts):,} 个分类",
     ]
-    for code, entries in sorted(geosite.items(), key=lambda item: item[0].casefold()):
-        lines.append(f"  - {code}：{len(entries):,}")
-    lines.extend([
-        f"geoip.dat：{len(geoip):,} 个分类",
-    ])
-    for code, cidrs in sorted(geoip.items(), key=lambda item: item[0].casefold()):
-        lines.append(f"  - {code}：{len(cidrs):,}")
+    for code, count in sorted(geosite_counts.items(), key=lambda item: item[0].casefold()):
+        lines.append(f"  - {code}：{count:,}")
+    lines.append(f"geoip.dat：{len(geoip_counts):,} 个分类")
+    for code, count in sorted(geoip_counts.items(), key=lambda item: item[0].casefold()):
+        lines.append(f"  - {code}：{count:,}")
     with build_file.open("a", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
 
@@ -852,49 +862,17 @@ def build_source_contribution_report(
     domain_sources: dict[str, list[tuple[int, str]]],
     cidr_sources: dict[str, list[str]],
 ) -> list[str]:
-    """Summarize each upstream's contribution without dropping source rules."""
+    """Report raw per-source counts without repeating expensive normalization."""
     lines = ["【来源贡献统计】", "域名规则："]
-    domain_sets: dict[str, set[tuple[int, str]]] = {}
-    for name, entries in domain_sources.items():
-        normalized, _ = deduplicate_domain_entries(
-            entries, keyword_type=T_KEYWORD, regex_type=T_REGEX,
-            suffix_type=T_DOMAIN, full_type=T_FULL,
-        )
-        domain_sets[name] = set(normalized)
-    domain_owners: dict[tuple[int, str], int] = {}
-    for values in domain_sets.values():
-        for value in values:
-            domain_owners[value] = domain_owners.get(value, 0) + 1
-    for name in sorted(domain_sources):
-        values = domain_sets[name]
-        shared = sum(1 for value in values if domain_owners.get(value, 0) > 1)
-        lines.append(
-            f"  {name}：原始 {len(domain_sources[name]):,} 条，有效 {len(values):,} 条，"
-            f"跨源共享 {shared:,} 条，来源独有 {len(values) - shared:,} 条"
-        )
-
+    lines.extend(
+        f"  {name}：{len(entries):,}"
+        for name, entries in sorted(domain_sources.items())
+    )
     lines.append("中国 IP 网段：")
-    cidr_sets: dict[str, set[str]] = {}
-    for name, entries in cidr_sources.items():
-        values = set()
-        for raw in entries:
-            try:
-                values.add(str(ipaddress.ip_network(str(raw).strip(), strict=False)))
-            except ValueError:
-                continue
-        cidr_sets[name] = values
-    cidr_owners: dict[str, int] = {}
-    for values in cidr_sets.values():
-        for value in values:
-            cidr_owners[value] = cidr_owners.get(value, 0) + 1
-    for name in sorted(cidr_sources):
-        values = cidr_sets[name]
-        shared = sum(1 for value in values if cidr_owners.get(value, 0) > 1)
-        lines.append(
-            f"  {name}：原始 {len(cidr_sources[name]):,} 条，有效 {len(values):,} 条，"
-            f"跨源共享 {shared:,} 条，来源独有 {len(values) - shared:,} 条"
-        )
-    lines.append("说明：仅统计各来源贡献，不会因重复而丢弃任何来源规则。")
+    lines.extend(
+        f"  {name}：{len(entries):,}"
+        for name, entries in sorted(cidr_sources.items())
+    )
     return lines
 
 
@@ -975,7 +953,16 @@ def main() -> None:
     ap.add_argument("--build-txt", type=Path, default=None)
     args = ap.parse_args()
 
-    print("[1/5] 读取 MetaCubeX 基础库...")
+    build_started = time.perf_counter()
+    stage_started = build_started
+
+    def finish_stage(name: str) -> None:
+        nonlocal stage_started
+        now = time.perf_counter()
+        print(f"  {name}耗时：{now - stage_started:.2f} 秒", flush=True)
+        stage_started = now
+
+    print("[1/5] 读取 MetaCubeX 基础库...", flush=True)
     mcx_sites = read_geosite(args.mcx_geosite)
     mcx_ips = read_geoip(args.mcx_geoip)
     print(f"  MetaCubeX: geosite={len(mcx_sites)} codes, geoip={len(mcx_ips)} codes")
@@ -1020,7 +1007,8 @@ def main() -> None:
             cidrs.extend(extra_cidrs)
         return doms, cidrs
 
-    print("[2/5] 解析 Surfing 规则与 AWAvenue 广告库...")
+    finish_stage("阶段 1/5")
+    print("[2/5] 解析 Surfing 规则与 AWAvenue 广告库...", flush=True)
     surfing_custom_doms, surfing_custom_ips = parse_rule_text(
         (args.surfing_dir / "box_bll/clash/etc/自定义规则.list").read_text(encoding="utf-8", errors="replace"),
         "classical",
@@ -1041,7 +1029,8 @@ def main() -> None:
         f"AWAvenue={len(aw_doms)} 域 + {len(aw_ips)} IP"
     )
 
-    print("[3/5] 融合并深度去重各语义域名桶...")
+    finish_stage("阶段 2/5")
+    print("[3/5] 融合并深度去重各语义域名桶...", flush=True)
     merged_sites: dict[str, list[tuple[int, str]]] = {}
     bm7_bucket_ips: dict[str, list[str]] = {}
     domain_report: list[str] = []
@@ -1427,7 +1416,8 @@ def main() -> None:
     )
 
     # ── 4. 融合并超网聚合去重 GeoIP ─────────────────────────────────────
-    print("[4/5] 融合并超网聚合去重 GeoIP（含 7 源大陆 IPv4+IPv6）...")
+    finish_stage("阶段 3/5")
+    print("[4/5] 融合并超网聚合去重 GeoIP（含 7 源大陆 IPv4+IPv6）...", flush=True)
     merged_ips: dict[str, list[tuple[bytes, int]]] = {}
     ip_report: list[str] = []
 
@@ -1576,7 +1566,8 @@ def main() -> None:
         domain_report.append(line.strip())
 
     # ── 5. 写出 geosite.dat / geoip.dat ─────────────────────────────────
-    print("[5/5] 写出合并去重后的 geosite.dat 与 geoip.dat...")
+    finish_stage("阶段 4/5")
+    print("[5/5] 写出合并去重后的 geosite.dat 与 geoip.dat...", flush=True)
     out_sites = merge_geosite_categories(
         list(mcx_sites.items()) + list(merged_sites.items())
     )
@@ -1740,7 +1731,16 @@ def main() -> None:
             "",
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
-        append_category_inventory(args.build_txt, args.out_geosite, args.out_geoip)
+        append_category_inventory(
+            args.build_txt,
+            args.out_geosite,
+            args.out_geoip,
+            geosite_counts={code: len(entries) for code, entries in out_sites.items()},
+            geoip_counts={code: len(entries) for code, entries in out_ips.items()},
+        )
+
+    finish_stage("阶段 5/5")
+    print(f"  构建总耗时：{time.perf_counter() - build_started:.2f} 秒", flush=True)
 
 
 if __name__ == "__main__":
