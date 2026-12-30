@@ -51,7 +51,7 @@ class SingBoxArtifactVerificationTests(unittest.TestCase):
             with patch("verify.subprocess.run", side_effect=decompile):
                 self.assertEqual(verify.verify(root), 0)
 
-    def test_rejects_unsupported_version_from_srs_decompile(self):
+    def test_accepts_optimized_version_two_from_srs_decompile(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._make_artifacts(root)
@@ -60,6 +60,22 @@ class SingBoxArtifactVerificationTests(unittest.TestCase):
                 target = Path(command[command.index("--output") + 1])
                 target.write_text(
                     json.dumps({"version": 2, "rules": [{"domain": ["example.com"]}]}),
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stderr="")
+
+            with patch("verify.subprocess.run", side_effect=decompile):
+                self.assertEqual(verify.verify(root), 0)
+
+    def test_rejects_unsupported_version_one_from_srs_decompile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._make_artifacts(root)
+
+            def decompile(command, **kwargs):
+                target = Path(command[command.index("--output") + 1])
+                target.write_text(
+                    json.dumps({"version": 1, "rules": [{"domain": ["example.com"]}]}),
                     encoding="utf-8",
                 )
                 return SimpleNamespace(returncode=0, stderr="")
