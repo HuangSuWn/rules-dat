@@ -49,6 +49,44 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected 2 or 3 fields"):
             geo.merge_geosite_categories([("test", [(geo.T_DOMAIN,)])])
 
+    def test_final_geosite_dedup_removes_child_suffix_and_preserves_parent_attributes(self):
+        attr = b"attr-cn"
+        result, stats = geo.deduplicate_geosite_entries([
+            (geo.T_DOMAIN, "example.com", [attr]),
+            (geo.T_DOMAIN, "sub.example.com", [attr]),
+            (geo.T_FULL, "www.example.com", [attr]),
+            (geo.T_FULL, "other.example", [attr]),
+        ])
+        self.assertEqual(result, [
+            (geo.T_DOMAIN, "example.com", [attr]),
+            (geo.T_FULL, "other.example", [attr]),
+        ])
+        self.assertEqual(stats["subsumed"], 2)
+
+    def test_final_geosite_dedup_does_not_cross_attribute_boundaries(self):
+        parent_attr = b"attr-parent"
+        child_attr = b"attr-child"
+        result, _ = geo.deduplicate_geosite_entries([
+            (geo.T_DOMAIN, "example.com", [parent_attr]),
+            (geo.T_DOMAIN, "sub.example.com", [child_attr]),
+        ])
+        self.assertEqual(result, [
+            (geo.T_DOMAIN, "example.com", [parent_attr]),
+            (geo.T_DOMAIN, "sub.example.com", [child_attr]),
+        ])
+
+    def test_final_geosite_dedup_unions_attributes_for_normalized_exact_entries(self):
+        attr_a = b"attr-a"
+        attr_b = b"attr-b"
+        result, stats = geo.deduplicate_geosite_entries([
+            (geo.T_DOMAIN, ".Example.COM.", [attr_a]),
+            (geo.T_DOMAIN, "example.com", [attr_b]),
+        ])
+        self.assertEqual(result, [
+            (geo.T_DOMAIN, "example.com", sorted([attr_a, attr_b])),
+        ])
+        self.assertEqual(stats["duplicate"], 1)
+
 
 class CustomGeoIPLoadingTests(unittest.TestCase):
     def test_loads_and_collapses_custom_ipv4_networks(self):
@@ -97,6 +135,20 @@ class CustomGeoIPLoadingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"private\.txt:1: invalid IP network"):
                 geo.load_custom_geoip(root)
 
+
+
+class PublicCIDRFilteringTests(unittest.TestCase):
+    def test_partially_overlapping_cgnat_range_is_subtracted_not_whole_dropped(self):
+        _, v4, v6, stats = geo.collapse_cidrs(["100.0.0.0/9"], public_only=True)
+        self.assertEqual([str(network) for network in v4], ["100.0.0.0/10"])
+        self.assertEqual(v6, [])
+        self.assertEqual(stats["special_excluded"], 1)
+        self.assertEqual(stats["dropped"], 0)
+
+    def test_exact_cgnat_range_is_fully_removed(self):
+        _, v4, _, stats = geo.collapse_cidrs(["100.64.0.0/10"], public_only=True)
+        self.assertEqual(v4, [])
+        self.assertEqual(stats["special_excluded"], 1)
 
 
 class DuplicateCategoryBlockTests(unittest.TestCase):
