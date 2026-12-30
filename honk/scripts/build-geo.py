@@ -274,15 +274,21 @@ def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None
 
 
 def append_category_inventory(build_file: Path, geosite_path: Path, geoip_path: Path) -> None:
-    """Append a compact count of final categories without listing every code."""
-    geosite_count = len(read_geosite(geosite_path))
-    geoip_count = len(read_geoip(geoip_path))
+    """Append final category names and per-category rule/network counts."""
+    geosite = read_geosite(geosite_path)
+    geoip = read_geoip(geoip_path)
     lines = [
         "",
         "【最终分类统计】",
-        f"geosite.dat：{geosite_count:,} 个分类",
-        f"geoip.dat：{geoip_count:,} 个分类",
+        f"geosite.dat：{len(geosite):,} 个分类",
     ]
+    for code, entries in sorted(geosite.items(), key=lambda item: item[0].casefold()):
+        lines.append(f"  - {code}：{len(entries):,} 条规则")
+    lines.extend([
+        f"geoip.dat：{len(geoip):,} 个分类",
+    ])
+    for code, cidrs in sorted(geoip.items(), key=lambda item: item[0].casefold()):
+        lines.append(f"  - {code}：{len(cidrs):,} 条网段")
     with build_file.open("a", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
 
@@ -1859,6 +1865,7 @@ def main() -> None:
             *cross_category_report,
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
+        append_category_inventory(args.build_txt, args.out_geosite, args.out_geoip)
 
 
 if __name__ == "__main__":
