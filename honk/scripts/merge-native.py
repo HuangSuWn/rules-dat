@@ -343,7 +343,7 @@ def main() -> None:
     if "【来源贡献统计】" in native_build_lines:
         start = native_build_lines.index("【来源贡献统计】") + 1
         end = next(
-            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith("[")),
+            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith(("【", "["))),
             len(native_build_lines),
         )
         native_source_contribution_section = native_build_lines[start:end]
