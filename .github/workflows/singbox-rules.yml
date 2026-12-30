@@ -348,7 +348,8 @@ jobs:
           path: /tmp/honk-android/src/target/debug/honk-tool
           key: honk-tool-${{ runner.os }}-${{ steps.hybrid-honk-version.outputs.version }}-${{ steps.hybrid-honk-version.outputs.commit }}
 
-      - name: Upload Honk geodata build
+      - name: Upload native Honk build
+        if: needs.prepare-honk-mode.outputs.mode == 'native'
         uses: actions/upload-artifact@v6
         with:
           name: honk-dist
