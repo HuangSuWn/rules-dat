@@ -186,15 +186,20 @@ def protect_cn_geoip(
     return hits4 + hits6, hits4 + hits6
 
 
-def remove_excluded_categories(mapping: dict, excluded: set[str]) -> int:
-    """Remove configured categories from an in-memory mapping and keep CN required."""
-    if "cn" in excluded:
-        raise ValueError("exclude_categories must not remove the required cn category")
+def remove_excluded_categories(
+    mapping: dict,
+    excluded: set[str],
+    *,
+    required_category: str | None = None,
+) -> int:
+    """Remove configured categories and optionally enforce one required category."""
     removed = sorted(set(mapping) & excluded)
     for code in removed:
         del mapping[code]
-    if not mapping.get("cn"):
-        raise ValueError("Hybrid geodata:cn is missing or empty after final exclusions")
+    if required_category and not mapping.get(required_category):
+        raise ValueError(
+            f"Hybrid geodata:{required_category} is missing or empty after final exclusions"
+        )
     return len(removed)
 
 
@@ -231,12 +236,13 @@ def merge_geosite(
         output[code] = cleaned
     if custom_cn_entries:
         geo.preserve_custom_cn_entries(output, custom_cn_entries)
-    geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
-    # Excluded categories must not suppress rules in categories that remain.
+    # Exclude disabled categories before CN protection and priority filtering,
+    # so the next enabled category inherits priority without losing covered rules.
     excluded_count = (
         remove_excluded_categories(output, excluded_categories)
         if excluded_categories is not None else 0
     )
+    geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
     priority_overlap_removed = geo.apply_geosite_category_priority(output)
     category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
@@ -293,7 +299,7 @@ def merge_geoip(
         ]
     protected_removed, protected_hits = protect_cn_geoip(output, normalized_native)
     excluded_count = (
-        remove_excluded_categories(output, excluded_categories)
+        remove_excluded_categories(output, excluded_categories, required_category="cn")
         if excluded_categories is not None else 0
     )
     category_counts = {code: len(entries) for code, entries in output.items()}
@@ -312,10 +318,13 @@ def merge_geoip(
 
 def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
     """Apply the configured exclusions after every Hybrid source has been merged."""
-    excluded_geosite = normalize_list(config, "exclude_categories")
+    excluded_geosite = (
+        normalize_list(config, "exclude_categories")
+        | normalize_list(config, "exclude_geosite_categories")
+    )
     excluded_geoip = normalize_list(config, "exclude_categories", geoip=True)
-    if "cn" in excluded_geosite or "cn" in excluded_geoip:
-        raise ValueError("exclude_categories must not remove the required cn category")
+    if "cn" in excluded_geoip:
+        raise ValueError("exclude_categories must not remove the required geoip:cn category")
 
     geosite_path = out_dir / "geosite.dat"
     geoip_path = out_dir / "geoip.dat"
@@ -323,7 +332,10 @@ def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
     ips = geo.read_geoip(geoip_path)
 
     removed_geosite = remove_excluded_categories(sites, excluded_geosite)
-    removed_geoip = remove_excluded_categories(ips, excluded_geoip)
+    geo.apply_geosite_category_priority(sites)
+    removed_geoip = remove_excluded_categories(
+        ips, excluded_geoip, required_category="cn"
+    )
 
     geo.write_geosite(geosite_path, dict(sorted(sites.items())))
     geo.write_geoip(geoip_path, dict(sorted(ips.items())))
@@ -347,19 +359,28 @@ def main() -> None:
     custom_geosite = geo.load_custom_geosite(geosite_dir)
     custom_geosite_categories = set(custom_geosite)
     custom_geoip = geo.load_custom_geoip(HERE.parent / "geoip")
-    site_categories = (
+    excluded_geosite = (
+        normalize_list(config, "exclude_categories")
+        | normalize_list(config, "exclude_geosite_categories")
+    )
+    excluded_geoip = normalize_list(config, "exclude_categories", geoip=True)
+    if "cn" in excluded_geoip:
+        raise ValueError("exclude_categories must not remove the required geoip:cn category")
+
+    site_candidates = (
         normalize_list(config, "native_geosite_categories")
         | set(site_rename)
         | custom_geosite_categories
     )
+    # Exclude by final target name, so aliases such as chinamedia -> video
+    # are skipped before they are required from the native build.
+    site_categories = {
+        source for source in site_candidates
+        if site_rename.get(source, source) not in excluded_geosite
+    }
     ip_categories = normalize_list(config, "native_geoip_categories", geoip=True) | set(ip_rename)
     if not site_categories and not ip_categories:
         raise ValueError("Hybrid mode requires at least one native category or rename mapping")
-
-    excluded_geosite = normalize_list(config, "exclude_categories")
-    excluded_geoip = normalize_list(config, "exclude_categories", geoip=True)
-    if "cn" in excluded_geosite or "cn" in excluded_geoip:
-        raise ValueError("exclude_categories must not remove the required cn category")
 
     site_stats = merge_geosite(
         args.out_dir / "geosite.dat",
@@ -367,7 +388,7 @@ def main() -> None:
         site_categories,
         site_rename,
         excluded_geosite,
-        custom_geosite.get("cn", []),
+        custom_geosite.get("cn", []) if "cn" not in excluded_geosite else [],
     )
     ip_stats = merge_geoip(
         args.out_dir / "geoip.dat",
