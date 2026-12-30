@@ -307,15 +307,6 @@ def append_category_inventory(
         geoip = read_geoip(geoip_path)
         geoip_counts = {code: len(entries) for code, entries in geoip.items()}
 
-    # Empty buckets may remain in memory to preserve merge semantics, but
-    # they are not emitted as usable geodata categories in the build report.
-    geosite_counts = {
-        code: count for code, count in geosite_counts.items() if count > 0
-    }
-    geoip_counts = {
-        code: count for code, count in geoip_counts.items() if count > 0
-    }
-
     lines = [
         "",
         "【最终分类统计】",
