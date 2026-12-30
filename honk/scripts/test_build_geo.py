@@ -244,7 +244,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "notapple.com", []),
         ])
 
-    def test_custom_cn_rules_override_core_protection_and_other_categories(self):
+    def test_custom_cn_rules_override_other_categories_and_parent_suffix_covers_child(self):
         custom_cn = [
             (geo.T_DOMAIN, "mf.tzgm.cn"),
             (geo.T_DOMAIN, "gvt1.com"),
@@ -256,6 +256,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
                 *[(kind, value, []) for kind, value in custom_cn],
             ],
             "google": [
+                (geo.T_FULL, "api.tzgm.cn", []),
                 (geo.T_DOMAIN, "gvt1.com", []),
                 (geo.T_FULL, "redirector.gvt1.com", []),
                 (geo.T_DOMAIN, "xn--ngstr-lra8j.com", []),
@@ -263,21 +264,19 @@ class FinalCoreProtectionTests(unittest.TestCase):
                 (geo.T_DOMAIN, "google.com", []),
             ],
         }
-        protected = [
-            (geo.T_FULL, "api.tzgm.cn"),
-            (geo.T_DOMAIN, "gvt1.com"),
-            (geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
-        ]
 
-        geo.protect_core_overseas_geosite(mapping, protected)
         geo.preserve_custom_cn_entries(mapping, custom_cn)
         removed = geo.apply_geosite_category_priority(mapping)
 
-        self.assertEqual(
-            {(kind, value) for kind, value, _ in mapping["cn"]},
-            set(custom_cn),
-        )
-        self.assertEqual(removed, 4)
+        cn_rules = {(kind, value) for kind, value, _ in mapping["cn"]}
+        self.assertEqual(cn_rules, {
+            (geo.T_DOMAIN, "tzgm.cn"),
+            (geo.T_DOMAIN, "gvt1.com"),
+            (geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
+        })
+        trie = geo.build_trie_from_entries([(kind, value) for kind, value in cn_rules])
+        self.assertTrue(trie.covered_by("mf.tzgm.cn"))
+        self.assertEqual(removed, 5)
         self.assertEqual(mapping["google"], [
             (geo.T_DOMAIN, "google.com", []),
         ])
@@ -318,6 +317,22 @@ class FinalCoreProtectionTests(unittest.TestCase):
         ])
         self.assertEqual(mapping["google"], [
             (geo.T_DOMAIN, "google.com", []),
+        ])
+
+    def test_high_priority_full_domain_does_not_delete_lower_parent_suffix(self):
+        mapping = {
+            "private": [(geo.T_FULL, "api.example.com", [])],
+            "google": [
+                (geo.T_DOMAIN, "example.com", []),
+                (geo.T_FULL, "api.example.com", []),
+            ],
+        }
+
+        removed = geo.apply_geosite_category_priority(mapping)
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(mapping["google"], [
+            (geo.T_DOMAIN, "example.com", []),
         ])
 
     def test_final_protection_uses_categories_after_base_data_merge(self):
