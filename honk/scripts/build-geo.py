@@ -1064,25 +1064,35 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
 CONFIG_KEY_PATHS = {
     "exclude_categories": (("exclude", "all"), ("exclude", "categories")),
     "exclude_geosite_categories": (
-        ("exclude", "geosite_only"),
         ("exclude", "geosite"),
+        ("exclude", "geosite_only"),
     ),
     "geosite_category_priority": (("priority", "geosite"),),
-    "native_geosite_categories": (("native", "geosite"),),
-    "native_geoip_categories": (("native", "geoip"),),
-    "native_geosite_rename": (
+    # Preferred layout: include unchanged source categories, rename only changed ones.
+    # The second/third paths keep older grouped and flat configs readable.
+    "native_geosite_categories": (
+        ("native", "geosite", "include"),
         ("native", "geosite"),
+    ),
+    "native_geoip_categories": (
+        ("native", "geoip", "include"),
+        ("native", "geoip"),
+    ),
+    "native_geosite_rename": (
+        ("native", "geosite", "rename"),
         ("native", "rename", "geosite"),
+        ("native", "geosite"),
     ),
     "native_geoip_rename": (
-        ("native", "geoip"),
+        ("native", "geoip", "rename"),
         ("native", "rename", "geoip"),
+        ("native", "geoip"),
     ),
 }
 
 
 def get_config_value(config: dict, key: str, default=None):
-    """Read consolidated config groups and remain compatible with older layouts."""
+    """Read the explicit include/rename layout and remain compatible with older layouts."""
     for path in CONFIG_KEY_PATHS.get(key, ()):
         current = config
         for part in path:
