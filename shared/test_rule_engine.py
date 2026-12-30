@@ -115,6 +115,7 @@ class RuleEngineTests(unittest.TestCase):
         result, stats = deduplicate_domain_entries([
             (T_DOMAIN, "BÜCHER。Example."),
             (T_DOMAIN, "_sip._tcp.Example.com"),
+            (T_DOMAIN, "__sip._tcp.example.com"),
             (T_DOMAIN, "bad..example"),
             (T_DOMAIN, "-bad.example"),
             (T_DOMAIN, "a" * 64 + ".example"),
@@ -123,7 +124,7 @@ class RuleEngineTests(unittest.TestCase):
             (T_DOMAIN, "xn--bcher-kva.example"),
             (T_DOMAIN, "_sip._tcp.example.com"),
         ])
-        self.assertEqual(stats["invalid"], 3)
+        self.assertEqual(stats["invalid"], 4)
 
 
 if __name__ == "__main__":
