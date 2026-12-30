@@ -7,7 +7,7 @@ SCRIPTS = ROOT / "singbox" / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from utils import deduplicate_json, subtract_rules
+from utils import deduplicate_json, subtract_domain_overlaps, subtract_rules
 
 
 class SingBoxRegexRegressionTests(unittest.TestCase):
@@ -125,6 +125,37 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
             subtract_rules([base_rule], [equivalent_subtract]),
             [],
         )
+
+
+    def test_cn_primary_removes_fully_covered_geolocation_non_cn_values(self):
+        compound = {"domain": ["shared.example"], "port": [443]}
+        primary = [
+            {"domain": ["Shared.Example.", "exact.example"]},
+            {"domain_suffix": ["cn.example"]},
+            {"domain_keyword": ["brand"]},
+            {"domain_regex": [r"^regex\\.example$"]},
+        ]
+        secondary = [
+            {"domain": [
+                "shared.example", "api.cn.example", "brand-shop.test",
+                "regex.example", "keep.example",
+            ]},
+            {"domain_suffix": ["nested.cn.example", "brand.example", "other.example"]},
+            {"domain_keyword": ["brand", "brandplus", "other"]},
+            {"domain_regex": [r"^regex\\.example$", r"^other$"]},
+            compound,
+        ]
+
+        result, removed = subtract_domain_overlaps(primary, secondary)
+
+        self.assertEqual(removed, 9)
+        self.assertEqual(result, [
+            {"domain": ["keep.example"]},
+            {"domain_suffix": ["other.example"]},
+            {"domain_keyword": ["other"]},
+            {"domain_regex": [r"^other$"]},
+            compound,
+        ])
 
 
 if __name__ == "__main__":
