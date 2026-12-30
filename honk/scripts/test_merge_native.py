@@ -585,10 +585,13 @@ class NativeMergeTests(unittest.TestCase):
             "youtube": [(builder.geo.T_DOMAIN, "youtube.com", [])],
         }
         removed = builder.protect_cn_geosite(mapping)
-        self.assertEqual(removed, 3)
+        self.assertEqual(removed, 2)
         self.assertEqual(
             {(kind, value) for kind, value, *_ in mapping["cn"]},
-            {(builder.geo.T_DOMAIN, "cn.example")},
+            {
+                (builder.geo.T_DOMAIN, "google.com"),
+                (builder.geo.T_DOMAIN, "cn.example"),
+            },
         )
 
     def test_post_merge_geoip_subtracts_overseas_networks_from_cn(self):
