@@ -25,7 +25,7 @@ python singbox/scripts/verify.py --output-dir singbox/dist
 
 ## 发布
 
-GitHub Actions 在 `main` 分支上构建并校验规则，然后只更新 `release` 分支的 `sing-box/` 目录。若 `release` 已存在，其余目录和文件会保留；若不存在，则创建专用发布分支。发布分支的更新不会触发本工作流的 push 构建。
+GitHub Actions 使用根目录的 `Rules Build & Publish` 工作流统一构建 sing-box 与 Honk。Honk 按 `honk/config.json` 中的 `source_mode` 选择 `native`、`sing-box` 或 `hybrid`；所有必需构建、回归测试和 GeoData 校验通过后，才会在一次 release 分支更新中同时发布 `sing-box/` 和 `honk/`。若 `release` 已存在，其余目录和文件会保留；若不存在，则创建专用发布分支。推送到 `main` 不会自动触发构建，工作流每天北京时间 00:00 定时运行，也可手动触发。Actions 历史记录仅保留最新 1 次。
 
 规则下载直链：
 
