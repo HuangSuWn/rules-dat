@@ -1,11 +1,15 @@
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pandas as pd
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "singbox" / "scripts"))
+import build
 from build import RuleParser
 
 
@@ -17,6 +21,77 @@ class SingBoxBuildFailureTests(unittest.TestCase):
             with patch.object(parser, "parse_link_file_to_json", return_value=None):
                 with self.assertRaisesRegex(RuntimeError, "规则源解析失败"):
                     parser.generate_json_file(["https://invalid.example/rules.yaml"], output, "test")
+
+
+    def test_preserves_logical_and_compound_rules_and_all_mapped_fields(self):
+        parser = RuleParser()
+        logical = {
+            "type": "logical",
+            "mode": "and",
+            "rules": [
+                {"domain_suffix": ["example.org"]},
+                {"port": [443]},
+            ],
+        }
+        compound = {"domain": ["api.example.com"], "port": [8443]}
+        source = {
+            "version": 4,
+            "rules": [
+                {"domain": ["one.example.com", "one.example.com"]},
+                compound,
+                logical,
+                {"domain_keyword": ["keyword"]},
+                {"source_ip_cidr": ["10.0.0.0/8"]},
+                {"geoip": ["cn"]},
+                {"source_port": [53]},
+                {"process_name": ["example-app"]},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "rules.json"
+            parser.merge_json([source], output, "test")
+            result = json.loads(output.read_text(encoding="utf-8"))
+            rules = result["rules"]
+
+        self.assertIn(compound, rules)
+        self.assertIn(logical, rules)
+        simple = {key: values for rule in rules for key, values in rule.items() if len(rule) == 1}
+        self.assertEqual(simple["domain"], ["one.example.com"])
+        self.assertEqual(simple["domain_keyword"], ["keyword"])
+        self.assertEqual(simple["source_ip_cidr"], ["10.0.0.0/8"])
+        self.assertEqual(simple["geoip"], ["cn"])
+        self.assertEqual(simple["source_port"], [53])
+        self.assertEqual(simple["process_name"], ["example-app"])
+
+    def test_rejects_unknown_fields_instead_of_silently_dropping_them(self):
+        parser = RuleParser()
+        source = {"version": 4, "rules": [{"domain": ["example.com"], "unknown_selector": ["x"]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "rules.json"
+            with self.assertRaisesRegex(RuntimeError, "unsupported rule fields"):
+                parser.merge_json([source], output, "test")
+
+    def test_preserves_logical_rules_parsed_from_list_sources(self):
+        parser = RuleParser()
+        logical = {
+            "type": "logical",
+            "mode": "and",
+            "rules": [
+                {"domain_suffix": ["example.org"]},
+                {"port": ["443"]},
+            ],
+        }
+        empty_frame = pd.DataFrame(
+            columns=["pattern", "address", "other", "other2", "other3"]
+        )
+        with patch.object(
+            build,
+            "parse_and_convert_to_dataframe",
+            return_value=(empty_frame, [logical]),
+        ):
+            result = parser.parse_link_file_to_json("https://example.test/rules.list")
+        self.assertIsNotNone(result)
+        self.assertIn(logical, result["rules"])
 
 
 if __name__ == "__main__":
