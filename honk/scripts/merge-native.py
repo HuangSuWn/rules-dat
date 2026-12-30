@@ -326,14 +326,10 @@ def main() -> None:
     )
     exclusion_stats = exclude_final_categories(args.out_dir, config)
     summary = [
-        "source_mode: hybrid (sing-box base + selected native categories)",
-        f"native geosite categories: {', '.join(sorted(site_categories)) or 'none'}",
-        f"native geoip categories: {', '.join(sorted(ip_categories)) or 'none'}",
-        f"custom geoip categories: {', '.join(sorted(custom_geoip)) or 'none'}",
-        f"geosite renamed categories: {site_stats['renamed_categories']}",
-        f"geoip renamed categories: {ip_stats['renamed_categories']}",
-        f"post-merge CN protection: geosite removed {site_stats['protected_cn_entries_removed']} entries; geoip adjusted {ip_stats['protected_cn_networks_adjusted']} CN input networks",
-        f"post-merge exclusions: geosite removed {exclusion_stats['geosite_categories_removed']} categories; geoip removed {exclusion_stats['geoip_categories_removed']} categories",
+        f"原生分类合并：GeoSite {len(site_categories)} 个，GeoIP {len(ip_categories)} 个，自定义 GeoIP {len(custom_geoip)} 个",
+        f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
+        f"大陆规则保护：GeoSite 移除 {site_stats['protected_cn_entries_removed']} 条，GeoIP 调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
+        f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
     build_file = args.out_dir / "BUILD.txt"
     geosite_entries = sum(len(entries) for entries in geo.read_geosite(args.out_dir / "geosite.dat").values())
@@ -343,17 +339,9 @@ def main() -> None:
         native_build_file.read_text(encoding="utf-8").splitlines()
         if native_build_file.is_file() else []
     )
-    native_fingerprint_section = []
-    if "[Source Fingerprint Report]" in native_build_lines:
-        start = native_build_lines.index("[Source Fingerprint Report]") + 1
-        end = next(
-            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith("[")),
-            len(native_build_lines),
-        )
-        native_fingerprint_section = native_build_lines[start:end]
     native_source_contribution_section = []
-    if "[Source Contribution Report]" in native_build_lines:
-        start = native_build_lines.index("[Source Contribution Report]") + 1
+    if "【来源贡献统计】" in native_build_lines:
+        start = native_build_lines.index("【来源贡献统计】") + 1
         end = next(
             (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith("[")),
             len(native_build_lines),
@@ -368,23 +356,23 @@ def main() -> None:
         report_timing=True,
     )
     print(
-        f"  Hybrid cross-category overlap report: {time.perf_counter() - overlap_started:.2f}s",
+        f"  混合结果跨分类重叠检查耗时：{time.perf_counter() - overlap_started:.2f} 秒",
         flush=True,
     )
 
     final_summary = [
-        f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
-        "source_mode: hybrid (sing-box base + selected native categories)",
-        f"sing-box-derived base: {args.out_dir}",
-        f"native source: {args.native_dist}",
-        f"excluded categories: {', '.join(sorted(normalize_list(config, 'exclude_categories'))) or 'none'}",
-        f"geosite.dat: {site_stats['categories']} categories, {geosite_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geosite.dat')}",
-        f"geoip.dat: {ip_stats['categories']} categories, {geoip_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geoip.dat')}",
-        "[Native Source Fingerprint Report]",
-        *(native_fingerprint_section or ["unavailable"]),
-        "[Source Contribution Report]",
-        *(native_source_contribution_section or ["unavailable"]),
-        *summary[1:],
+        f"构建时间：{datetime.datetime.now().isoformat(timespec='seconds')}",
+        "构建模式：混合（sing-box 基础规则 + 原生分类）",
+        "",
+        "【最终数据】",
+        f"geosite.dat：{site_stats['categories']:,} 个分类，{geosite_entries:,} 条规则",
+        f"geoip.dat：{ip_stats['categories']:,} 个分类，{geoip_entries:,} 条网段",
+        "",
+        "【混合合并统计】",
+        *summary,
+        "",
+        "【原生来源贡献】",
+        *(native_source_contribution_section or ["无可用来源统计"]),
         "",
         *hybrid_overlap_report,
     ]
