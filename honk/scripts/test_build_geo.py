@@ -244,38 +244,42 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "notapple.com", []),
         ])
 
-    def test_custom_cn_rules_are_restored_after_parent_suffix_protection(self):
+    def test_custom_cn_rules_override_core_protection_and_other_categories(self):
+        custom_cn = [
+            (geo.T_DOMAIN, "mf.tzgm.cn"),
+            (geo.T_DOMAIN, "gvt1.com"),
+            (geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
+        ]
         mapping = {
             "cn": [
                 (geo.T_DOMAIN, "tzgm.cn", []),
-                (geo.T_DOMAIN, "mf.tzgm.cn", []),
+                *[(kind, value, []) for kind, value in custom_cn],
+            ],
+            "google": [
                 (geo.T_DOMAIN, "gvt1.com", []),
+                (geo.T_FULL, "redirector.gvt1.com", []),
                 (geo.T_DOMAIN, "xn--ngstr-lra8j.com", []),
-            ]
+                (geo.T_FULL, "redirector.xn--ngstr-lra8j.com", []),
+                (geo.T_DOMAIN, "google.com", []),
+            ],
         }
-        mapping["cn"], _ = geo.deduplicate_geosite_entries(mapping["cn"])
         protected = [
             (geo.T_FULL, "api.tzgm.cn"),
             (geo.T_DOMAIN, "gvt1.com"),
             (geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
         ]
 
-        removed = geo.protect_core_overseas_geosite(mapping, protected)
-        self.assertEqual(removed, 3)
-        self.assertEqual(mapping["cn"], [])
+        geo.protect_core_overseas_geosite(mapping, protected)
+        geo.preserve_custom_cn_entries(mapping, custom_cn)
+        removed = geo.remove_custom_cn_overlaps(mapping, custom_cn)
 
-        restored = geo.preserve_custom_cn_entries(
-            mapping,
-            [
-                (geo.T_DOMAIN, "mf.tzgm.cn"),
-                (geo.T_DOMAIN, "gvt1.com"),
-                (geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
-            ],
-            protected,
+        self.assertEqual(
+            {(kind, value) for kind, value, _ in mapping["cn"]},
+            set(custom_cn),
         )
-        self.assertEqual(restored, 1)
-        self.assertEqual(mapping["cn"], [
-            (geo.T_DOMAIN, "mf.tzgm.cn", []),
+        self.assertEqual(removed, 4)
+        self.assertEqual(mapping["google"], [
+            (geo.T_DOMAIN, "google.com", []),
         ])
 
     def test_final_protection_uses_categories_after_base_data_merge(self):
