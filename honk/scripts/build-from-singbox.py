@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import ipaddress
 import json
@@ -161,14 +160,6 @@ def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | 
     return stats
 
 
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--singbox-dist", type=Path, required=True)
@@ -185,11 +176,11 @@ def main() -> None:
     site_stats = convert_geosite(args.singbox_dist, geosite, excluded_categories)
     ip_stats = convert_geoip(args.singbox_dist, geoip, excluded_categories)
     summary = [
-        "source_mode: sing-box",
-        f"sing-box source: {args.singbox_dist}",
-        f"excluded categories: {', '.join(sorted(excluded_categories)) if excluded_categories else 'none'}",
-        f"geosite.dat: {site_stats['files']} files ({site_stats['excluded_files']} excluded), {site_stats['entries']} entries, sha256={sha256(geosite)}",
-        f"geoip.dat: {ip_stats['files']} files ({ip_stats['excluded_files']} excluded), {ip_stats['entries']} entries, sha256={sha256(geoip)}",
+        "构建模式：sing-box 规则转换",
+        "规则来源：sing-box 已构建规则集",
+        f"排除分类：{', '.join(sorted(excluded_categories)) if excluded_categories else '无'}",
+        f"geosite.dat：{site_stats['files']} 个文件（排除 {site_stats['excluded_files']} 个），{site_stats['entries']:,} 条规则",
+        f"geoip.dat：{ip_stats['files']} 个文件（排除 {ip_stats['excluded_files']} 个），{ip_stats['entries']:,} 条网段",
     ]
     build_file = args.out_dir / "BUILD.txt"
     build_file.write_text("\n".join(summary) + "\n", encoding="utf-8")
