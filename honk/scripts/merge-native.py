@@ -320,7 +320,7 @@ def main() -> None:
     final_summary = [
         f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
         "source_mode: hybrid (sing-box base + selected native categories)",
-        f"sing-box source: {args.singbox_dist}",
+        f"sing-box-derived base: {args.out_dir}",
         f"native source: {args.native_dist}",
         f"excluded categories: {', '.join(sorted(normalize_list(config, 'exclude_categories'))) or 'none'}",
         f"geosite.dat: {site_stats['categories']} categories, {geosite_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geosite.dat')}",
