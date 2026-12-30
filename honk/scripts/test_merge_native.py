@@ -160,7 +160,7 @@ class NativeMergeTests(unittest.TestCase):
     def test_rename_map_categories_are_validated(self):
         with self.assertRaisesRegex(ValueError, "must be an object"):
             builder.normalize_rename_map({"native_geosite_rename": ["overseas"]}, "native_geosite_rename")
-        with self.assertRaisesRegex(ValueError, "non-empty string"):
+        with self.assertRaisesRegex(ValueError, "target name or null"):
             builder.normalize_rename_map({"native_geosite_rename": {"overseas": ""}}, "native_geosite_rename")
 
 
