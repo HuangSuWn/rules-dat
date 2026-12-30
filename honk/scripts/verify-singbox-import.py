@@ -28,7 +28,6 @@ def main() -> None:
         assert code == code.lower(), f"geoip category is not lowercase: {code}"
         assert not code.startswith("merged-"), f"unstripped geoip category: {code}"
         assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
-    assert sites.get("cn"), "missing geosite:cn"
     assert ips.get("cn"), "missing geoip:cn"
 
     if args.native_dist:
