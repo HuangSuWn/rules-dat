@@ -333,5 +333,25 @@ class DuplicateCategoryBlockTests(unittest.TestCase):
             }
             self.assertEqual(networks, {"192.0.2.0/24", "198.51.100.0/24"})
 
+class BM7SourceValidationTests(unittest.TestCase):
+    def test_selected_category_without_supported_file_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Lan").mkdir()
+            with self.assertRaisesRegex(FileNotFoundError, "no supported"):
+                geo.load_bm7_category(root, "Lan")
+
+    def test_selected_category_with_empty_classical_file_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            category = root / "Lan"
+            category.mkdir()
+            (category / "Lan_Classical.yaml").write_text(
+                "payload: []\n", encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "no parseable rules"):
+                geo.load_bm7_category(root, "Lan")
+
+
 if __name__ == "__main__":
     unittest.main()
