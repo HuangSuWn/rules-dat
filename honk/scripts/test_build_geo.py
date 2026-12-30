@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 import ipaddress
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -568,6 +569,17 @@ class BM7SourceValidationTests(unittest.TestCase):
         self.assertNotIn("有效", joined)
         self.assertNotIn("跨源共享", joined)
         self.assertNotIn("来源独有", joined)
+
+    def test_geosite_only_exclusion_config_is_normalized(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            config_path.write_text(json.dumps({
+                "exclude_geosite_categories": ["CN", "merged-video"],
+            }), encoding="utf-8")
+            self.assertEqual(
+                geo.load_excluded_geosite_categories(config_path),
+                {"cn", "video"},
+            )
 
     def test_priority_skips_missing_categories_and_promotes_next_enabled(self):
         mapping = {
