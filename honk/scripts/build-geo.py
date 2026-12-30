@@ -96,6 +96,75 @@ def merge_geosite_categories(
     }
 
 
+def deduplicate_geosite_entries(
+    entries: list[tuple[int, str, list[bytes]]],
+) -> tuple[list[tuple[int, str, list[bytes]]], dict[str, int]]:
+    """Deduplicate final GeoSite entries without merging different attribute sets.
+
+    Attributes are part of a GeoSite entry's meaning. Only entries carrying the
+    same attribute set may subsume one another through suffix matching.
+    """
+    attrs_by_entry: dict[tuple[int, str], set[bytes]] = {}
+    invalid = 0
+
+    for entry in entries:
+        if len(entry) == 2:
+            kind, raw_value = entry
+            attrs = ()
+        elif len(entry) == 3:
+            kind, raw_value, attrs = entry
+        else:
+            raise ValueError("Invalid GeoSite entry: expected 2 or 3 fields")
+
+        value = raw_value.strip().lower()
+        if kind in (T_DOMAIN, T_FULL):
+            value = value.lstrip("+.").rstrip(".")
+            if not value or not DOMAIN_VALID_RE.fullmatch(value):
+                invalid += 1
+                continue
+        elif kind == T_REGEX:
+            value = clean_regex(value)
+            if value is None:
+                invalid += 1
+                continue
+        elif kind == T_KEYWORD and not value:
+            invalid += 1
+            continue
+        elif not value:
+            invalid += 1
+            continue
+
+        attrs_by_entry.setdefault((kind, value), set()).update(attrs or ())
+
+    # A parent suffix may only remove a child when both carry the same
+    # attributes; otherwise attribute-filtered GeoSite lookups could lose data.
+    groups: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
+    for key, attrs in attrs_by_entry.items():
+        groups.setdefault(tuple(sorted(attrs)), []).append(key)
+
+    kept: dict[tuple[int, str], set[bytes]] = {}
+    subsumed = 0
+    for attrs, raw_items in groups.items():
+        cleaned, stats = dedup_domains(raw_items)
+        subsumed += stats["subsumed"]
+        for key in cleaned:
+            kept.setdefault(key, set()).update(attrs)
+
+    result = [
+        (kind, value, sorted(attrs))
+        for (kind, value), attrs in sorted(kept.items())
+    ]
+    stats = {
+        "raw": len(entries),
+        "exact": len(attrs_by_entry),
+        "invalid": invalid,
+        "duplicate": len(entries) - invalid - len(attrs_by_entry),
+        "subsumed": subsumed,
+        "final": len(result),
+    }
+    return result, stats
+
+
 def read_geosite(path: Path) -> dict[str, list[tuple[int, str, list[bytes]]]]:
     data = path.read_bytes()
     out: dict[str, list[tuple[int, str, list[bytes]]]] = {}
@@ -455,10 +524,6 @@ def is_public_net(net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> bool:
         or net.is_reserved
     ):
         return False
-    if net.version == 4:
-        for bad in EXTRA_NON_PUBLIC_V4:
-            if net.overlaps(bad):
-                return False
     return True
 
 
@@ -529,7 +594,13 @@ def collapse_cidrs(
     col_v4 = [net for net in collapse_networks(v4) if net.version == 4]
     col_v6 = [net for net in collapse_networks(v6) if net.version == 6]
 
-    ex_hits = 0
+    # Remove only the CGNAT/FakeIP address portions, not an entire larger
+    # source CIDR that happens to overlap one of these special-purpose ranges.
+    special_hits = 0
+    if public_only and col_v4:
+        col_v4, special_hits = subtract_networks(col_v4, EXTRA_NON_PUBLIC_V4)
+
+    ex_hits = special_hits
     if exclude_v4 and col_v4:
         col_v4, h4 = subtract_networks(col_v4, exclude_v4)
         ex_hits += h4
@@ -546,7 +617,8 @@ def collapse_cidrs(
         "col_v4": len(col_v4),
         "col_v6": len(col_v6),
         "dropped": dropped,
-        "excluded": ex_hits,
+        "special_excluded": special_hits,
+        "excluded": ex_hits - special_hits,
     }
     return packed, col_v4, col_v6, stats
 
@@ -1081,7 +1153,8 @@ def main() -> None:
         display_code = output_category_code(code, geoip=True)
         line = (
             f"  {display_code:22s}: v4 {st['raw_v4']:5d}->{st['col_v4']:5d}, "
-            f"v6 {st['raw_v6']:5d}->{st['col_v6']:5d} (drop={st['dropped']}, excl={st['excluded']})"
+            f"v6 {st['raw_v6']:5d}->{st['col_v6']:5d} "
+            f"(drop={st['dropped']}, special-cut={st['special_excluded']}, conflict-cut={st['excluded']})"
         )
         print(line)
         ip_report.append(line.strip())
@@ -1138,12 +1211,17 @@ def main() -> None:
         print(f"  IPinfo Lite CN 提取: {len(ipinfo_cn_cidrs):,} 条 CIDR（仅按国家码 CN 筛选）")
 
     _, bm7_chinaips_cidrs = get_bm7("ChinaIPs")
+    mcx_cn_cidrs = load_mcx_ip(mcx_ips, "CN")
+    hackl0us_cn_cidrs = read_cidr_file(args.hackl0us_cn)
+    shelby_cn_v4_cidrs = read_cidr_file(args.shelby_cn_v4)
+    shelby_cn_v6_cidrs = read_cidr_file(args.shelby_cn_v6)
+    clang_cn_v6_cidrs = read_cidr_file(args.clang_cn_v6)
     cn_raw_cidrs = (
-        load_mcx_ip(mcx_ips, "CN")
-        + read_cidr_file(args.hackl0us_cn)
-        + read_cidr_file(args.shelby_cn_v4)
-        + read_cidr_file(args.shelby_cn_v6)
-        + read_cidr_file(args.clang_cn_v6)
+        mcx_cn_cidrs
+        + hackl0us_cn_cidrs
+        + shelby_cn_v4_cidrs
+        + shelby_cn_v6_cidrs
+        + clang_cn_v6_cidrs
         + ipinfo_cn_cidrs
         + bm7_chinaips_cidrs
         + bm7_bucket_ips.get("merged-cn", [])
@@ -1190,20 +1268,33 @@ def main() -> None:
     out_sites = merge_geosite_categories(
         list(mcx_sites.items()) + list(merged_sites.items())
     )
-    # 对自定义分类再与同名上游分类做一次后缀去重，并保留原有属性。
-    for code in custom_sites:
-        entries = out_sites.get(code, [])
-        attrs_by_entry: dict[tuple[int, str], set[bytes]] = {}
-        raw_entries = []
-        for kind, value, attrs in entries:
-            key = (kind, value)
-            raw_entries.append(key)
-            attrs_by_entry.setdefault(key, set()).update(attrs or [])
-        cleaned, _ = dedup_domains(raw_entries)
-        out_sites[code] = [
-            (kind, value, sorted(attrs_by_entry.get((kind, value), set())))
-            for kind, value in cleaned
-        ]
+    # Final attribute-aware deduplication across every merged category.
+    final_geosite_report: list[str] = []
+    final_geosite_totals = {
+        "raw": 0, "exact": 0, "invalid": 0, "duplicate": 0,
+        "subsumed": 0, "final": 0,
+    }
+    for code, entries in out_sites.items():
+        cleaned, stats = deduplicate_geosite_entries(entries)
+        out_sites[code] = cleaned
+        for key in final_geosite_totals:
+            final_geosite_totals[key] += stats[key]
+        if stats["raw"] != stats["final"]:
+            line = (
+                f"  geosite/{code:20s}: raw={stats['raw']:7d} -> exact={stats['exact']:7d} "
+                f"(invalid={stats['invalid']}, duplicate={stats['duplicate']}, "
+                f"subsumed={stats['subsumed']}) -> final={stats['final']:7d}"
+            )
+            print(line)
+            final_geosite_report.append(line.strip())
+    print(
+        "  GeoSite final totals: "
+        f"raw={final_geosite_totals['raw']:,}, exact={final_geosite_totals['exact']:,}, "
+        f"invalid={final_geosite_totals['invalid']:,}, "
+        f"duplicate={final_geosite_totals['duplicate']:,}, "
+        f"subsumed={final_geosite_totals['subsumed']:,}, "
+        f"final={final_geosite_totals['final']:,}"
+    )
 
     out_ips = {}
     for code, entries in list(mcx_ips.items()) + list(merged_ips.items()) + list(custom_geoips.items()):
@@ -1225,6 +1316,34 @@ def main() -> None:
 
     gs_sz, gi_sz = args.out_geosite.stat().st_size, args.out_geoip.stat().st_size
     gs_sha, gi_sha = sha256_file(args.out_geosite), sha256_file(args.out_geoip)
+
+    bm7_domain_raw = sum(len(domains) for domains, _ in bm7_cache.values())
+    bm7_cidr_raw = sum(len(cidrs) for _, cidrs in bm7_cache.values())
+    source_report = [
+        (
+            "MetaCubeX: "
+            f"geosite={sum(len(items) for items in mcx_sites.values()):,}, "
+            f"geoip={sum(len(items) for items in mcx_ips.values()):,} raw entries"
+        ),
+        f"Blackmatrix7 (loaded categories): domain={bm7_domain_raw:,}, cidr={bm7_cidr_raw:,} raw entries",
+        (
+            "GitMetaio/Surfing: "
+            f"domain={len(surfing_custom_doms) + len(surfing_webrtc_doms):,}, "
+            f"cidr={len(surfing_custom_ips) + len(surfing_webrtc_ips):,} raw entries"
+        ),
+        f"TG-Twilight/AWAvenue: domain={len(aw_doms):,}, cidr={len(aw_ips):,} raw entries",
+        f"Hackl0us/GeoIP2-CN: cidr={len(hackl0us_cn_cidrs):,} raw entries",
+        f"ispip.clang.cn: cidr={len(clang_cn_v6_cidrs):,} raw entries",
+        (
+            "X-Shelby/geoip: "
+            f"v4={len(shelby_cn_v4_cidrs):,}, v6={len(shelby_cn_v6_cidrs):,} raw entries"
+        ),
+        (
+            "IPinfo Lite: "
+            f"{'loaded' if args.ipinfo_lite_csv is not None else 'skipped'}, "
+            f"CN cidr={len(ipinfo_cn_cidrs):,} raw entries"
+        ),
+    ]
     print(f"  geosite.dat: {len(out_sites)} codes, {gs_sz:,} bytes, sha256={gs_sha[:16]}...")
     print(f"  geoip.dat  : {len(out_ips)} codes, {gi_sz:,} bytes, sha256={gi_sha[:16]}...")
 
@@ -1242,8 +1361,22 @@ def main() -> None:
             f"geosite.dat: {gs_sz} bytes ({len(out_sites)} codes) sha256={gs_sha}",
             f"geoip.dat: {gi_sz} bytes ({len(out_ips)} codes) sha256={gi_sha}",
             "",
+            "[Source Input Report]",
+            *source_report,
+            "",
             "[Domain Dedup Report]",
             *domain_report,
+            "",
+            "[Final Geosite Dedup Report]",
+            (
+                "totals: "
+                f"raw={final_geosite_totals['raw']:,}, exact={final_geosite_totals['exact']:,}, "
+                f"invalid={final_geosite_totals['invalid']:,}, "
+                f"duplicate={final_geosite_totals['duplicate']:,}, "
+                f"subsumed={final_geosite_totals['subsumed']:,}, "
+                f"final={final_geosite_totals['final']:,}"
+            ),
+            *final_geosite_report,
             "",
             "[GeoIP Collapse Report]",
             *ip_report,
