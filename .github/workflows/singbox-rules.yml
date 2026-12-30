@@ -258,7 +258,7 @@ jobs:
         id: hybrid-honk-version
         run: |
           set -Eeuo pipefail
-          LATEST_RELEASE_URL="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors             --max-time 60 -o /dev/null -w '%{url_effective}'             https://github.com/Wcoom/honk-android/releases/latest)"
+          LATEST_RELEASE_URL="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 60 -o /dev/null -w '%{url_effective}' https://github.com/Wcoom/honk-android/releases/latest)"
           case "$LATEST_RELEASE_URL" in
             https://github.com/Wcoom/honk-android/releases/tag/*) ;;
             *)
@@ -439,15 +439,14 @@ jobs:
           set -Eeuo pipefail
           mkdir -p honk/dist
           python3 honk/scripts/build-from-singbox.py --singbox-dist singbox/dist --out-dir honk/dist
-      - name: Merge allowlisted native categories for hybrid mode
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        run: |
-          set -Eeuo pipefail
-          python3 honk/scripts/merge-native.py --native-dist honk/native-dist --out-dir honk/dist
       - name: Verify imported geodata and save checksum files
         run: |
           set -Eeuo pipefail
-          python3 honk/scripts/verify-singbox-import.py honk/dist --native-dist honk/native-dist
+          if [ -d honk/native-dist ]; then
+            python3 honk/scripts/verify-singbox-import.py honk/dist --native-dist honk/native-dist
+          else
+            python3 honk/scripts/verify-singbox-import.py honk/dist
+          fi
           (
             cd honk/dist
             sha256sum geosite.dat > geosite.dat.sha256sum
