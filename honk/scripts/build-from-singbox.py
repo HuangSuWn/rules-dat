@@ -53,7 +53,12 @@ def read_rule_files(directory: Path, prefixes: tuple[str, ...]) -> list[tuple[st
     return result
 
 
-def convert_geosite(directory: Path, output: Path, exclude_categories: set[str] | None = None) -> dict:
+def convert_geosite(
+    directory: Path,
+    output: Path,
+    exclude_categories: set[str] | None = None,
+    priority_categories: tuple[str, ...] | None = None,
+) -> dict:
     raw_by_code: dict[str, list[tuple[int, str]]] = defaultdict(list)
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     stats = {"files": 0, "entries": 0, "excluded_files": 0}
@@ -101,7 +106,9 @@ def convert_geosite(directory: Path, output: Path, exclude_categories: set[str] 
         stats["entries"] += len(cleaned)
     if not merged:
         raise ValueError("No supported domain rules found in geosite/geositeip JSON files")
-    stats["priority_overlaps_removed"] = geo.apply_geosite_category_priority(merged)
+    stats["priority_overlaps_removed"] = geo.apply_geosite_category_priority(
+        merged, priority_categories
+    )
     stats["entries"] = sum(len(entries) for entries in merged.values())
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geosite(output, dict(sorted(merged.items())))
@@ -173,16 +180,19 @@ def main() -> None:
     excluded_categories = {geo.output_category_code(item.strip()) for item in configured_excludes}
     excluded_geosite_categories = geo.load_excluded_geosite_categories(args.config)
     excluded_site_categories = excluded_categories | excluded_geosite_categories
+    priority_categories = geo.load_geosite_category_priority(args.config)
     geosite = args.out_dir / "geosite.dat"
     geoip = args.out_dir / "geoip.dat"
-    site_stats = convert_geosite(args.singbox_dist, geosite, excluded_site_categories)
+    site_stats = convert_geosite(
+        args.singbox_dist, geosite, excluded_site_categories, priority_categories
+    )
     ip_stats = convert_geoip(args.singbox_dist, geoip, excluded_categories)
     summary = [
         "构建模式：sing-box 规则转换",
         "规则来源：sing-box 已构建规则集",
         f"排除分类：{', '.join(sorted(excluded_categories)) if excluded_categories else '无'}",
         f"GeoSite 单独排除：{', '.join(sorted(excluded_geosite_categories)) if excluded_geosite_categories else '无'}",
-        f"GeoSite 优先级：private > lan > video > cn > 其他，移除 {site_stats['priority_overlaps_removed']} 条低优先级重叠规则",
+        f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {site_stats['priority_overlaps_removed']} 条低优先级重叠规则",
         f"geosite.dat：{site_stats['files']} 个文件（排除 {site_stats['excluded_files']} 个），{site_stats['entries']:,} 条规则",
         f"geoip.dat：{ip_stats['files']} 个文件（排除 {ip_stats['excluded_files']} 个），{ip_stats['entries']:,} 条网段",
     ]
