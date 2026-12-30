@@ -522,6 +522,42 @@ class NativeMergeTests(unittest.TestCase):
             (builder.geo.T_FULL, "safe.example.cn", []),
         ])
 
+    def test_hybrid_merge_applies_core_overseas_protection_before_cn_supplements(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base-geosite.dat"
+            native = root / "native-geosite.dat"
+            builder.geo.write_geosite(base, {
+                "cn": [
+                    (builder.geo.T_FULL, "api.apple.com", []),
+                    (builder.geo.T_FULL, "colab.research.google.com", []),
+                    (builder.geo.T_FULL, "api.openai.com", []),
+                    (builder.geo.T_REGEX, r"^api\\.apple\\.com$", []),
+                    (builder.geo.T_KEYWORD, "apple", []),
+                    (builder.geo.T_FULL, "safe.example.cn", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {
+                "apple": [(builder.geo.T_DOMAIN, "apple.com", [])],
+                "google": [(builder.geo.T_KEYWORD, "colab", [])],
+                "openai": [(builder.geo.T_REGEX, r"^api\\.openai\\.com$", [])],
+            })
+
+            stats = builder.merge_geosite(
+                base,
+                native,
+                set(),
+                custom_cn_entries=[(builder.geo.T_FULL, "api.apple.com")],
+            )
+            sites = builder.geo.read_geosite(base)
+
+            self.assertEqual(stats["core_overseas_entries_removed"], 5)
+            self.assertEqual(
+                {(kind, value) for kind, value, *_ in sites["cn"]},
+                {(builder.geo.T_FULL, "api.apple.com"),
+                 (builder.geo.T_FULL, "safe.example.cn")},
+            )
+
 
     def test_hybrid_protection_uses_unmerged_native_core_categories(self):
         def packed(cidr):
