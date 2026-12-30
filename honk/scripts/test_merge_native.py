@@ -227,6 +227,43 @@ class NativeMergeTests(unittest.TestCase):
                 },
             )
 
+    def test_hybrid_merge_restores_unprotected_custom_cn_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            builder.geo.write_geosite(base, {
+                "cn": [
+                    (builder.geo.T_DOMAIN, "tzgm.cn", []),
+                    (builder.geo.T_DOMAIN, "mf.tzgm.cn", []),
+                    (builder.geo.T_DOMAIN, "gvt1.com", []),
+                    (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {
+                "cn": [],
+                "google": [
+                    (builder.geo.T_FULL, "api.tzgm.cn", []),
+                    (builder.geo.T_DOMAIN, "gvt1.com", []),
+                    (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com", []),
+                ],
+            })
+
+            builder.merge_geosite(
+                base,
+                native,
+                {"cn"},
+                custom_cn_entries=[
+                    (builder.geo.T_DOMAIN, "mf.tzgm.cn"),
+                    (builder.geo.T_DOMAIN, "gvt1.com"),
+                    (builder.geo.T_DOMAIN, "xn--ngstr-lra8j.com"),
+                ],
+            )
+            sites = builder.geo.read_geosite(base)
+            self.assertEqual(sites["cn"], [
+                (builder.geo.T_DOMAIN, "mf.tzgm.cn", []),
+            ])
+
     def test_hybrid_geosite_protection_uses_unmerged_core_category(self):
         mapping = {
             "cn": [
