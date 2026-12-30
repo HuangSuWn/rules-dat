@@ -546,13 +546,23 @@ def protect_core_overseas_geosite(mapping: dict[str, list[tuple]], protected_ent
     """Re-apply exact and suffix exclusions after all Geosite sources are merged."""
     protected_set = set(protected_entries)
     protected_trie = build_trie_from_entries(protected_entries)
+    protected_ancestors = set()
+    for protected_kind, protected_value in protected_entries:
+        if protected_kind in (T_DOMAIN, T_FULL):
+            labels = protected_value.split(".")
+            for index in range(len(labels)):
+                protected_ancestors.add(".".join(labels[index:]))
+
     kept = []
     removed = 0
     for entry in mapping.get("cn", []):
         kind, value, *rest = entry
-        if (kind, value) in protected_set or (
-            kind in (T_DOMAIN, T_FULL) and protected_trie.covered_by(value)
-        ):
+        overlaps = (kind, value) in protected_set
+        if kind in (T_DOMAIN, T_FULL):
+            overlaps = overlaps or protected_trie.covered_by(value)
+            if kind == T_DOMAIN and value in protected_ancestors:
+                overlaps = True
+        if overlaps:
             removed += 1
         else:
             kept.append(entry)

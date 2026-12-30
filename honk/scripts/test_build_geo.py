@@ -197,6 +197,21 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "safe.example.cn", []),
         ])
 
+    def test_final_geosite_protection_removes_cn_parent_suffix_overseas_child(self):
+        mapping = {
+            "cn": [
+                (geo.T_DOMAIN, "apple.com", []),
+                (geo.T_FULL, "notapple.com", []),
+            ]
+        }
+        removed = geo.protect_core_overseas_geosite(
+            mapping, [(geo.T_FULL, "api.apple.com")]
+        )
+        self.assertEqual(removed, 1)
+        self.assertEqual(mapping["cn"], [
+            (geo.T_FULL, "notapple.com", []),
+        ])
+
     def test_final_geoip_protection_removes_apple_reintroduced_by_base_data(self):
         def packed(cidr):
             n = ipaddress.ip_network(cidr)
