@@ -257,8 +257,8 @@ class NativeMergeTests(unittest.TestCase):
 
             self.assertNotIn("private", sites)
             self.assertEqual(sites["google"], [
-                (builder.geo.T_FULL, "cdn.private.test", []),
                 (builder.geo.T_DOMAIN, "google.com", []),
+                (builder.geo.T_FULL, "cdn.private.test", []),
             ])
 
     def test_hybrid_merge_gives_custom_cn_priority_over_other_categories(self):
