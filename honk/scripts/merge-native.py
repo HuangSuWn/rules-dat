@@ -210,6 +210,7 @@ def merge_geosite(
     rename_map: dict[str, str] | None = None,
     excluded_categories: set[str] | None = None,
     custom_cn_entries: list[tuple[int, str]] | None = None,
+    priority_categories: tuple[str, ...] | None = None,
 ) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
@@ -243,7 +244,9 @@ def merge_geosite(
         if excluded_categories is not None else 0
     )
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
-    priority_overlap_removed = geo.apply_geosite_category_priority(output)
+    priority_overlap_removed = geo.apply_geosite_category_priority(
+        output, priority_categories
+    )
     category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
@@ -316,7 +319,11 @@ def merge_geoip(
     }
 
 
-def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
+def exclude_final_categories(
+    out_dir: Path,
+    config: dict,
+    priority_categories: tuple[str, ...] | None = None,
+) -> dict[str, int]:
     """Apply the configured exclusions after every Hybrid source has been merged."""
     excluded_geosite = (
         normalize_list(config, "exclude_categories")
@@ -332,7 +339,7 @@ def exclude_final_categories(out_dir: Path, config: dict) -> dict[str, int]:
     ips = geo.read_geoip(geoip_path)
 
     removed_geosite = remove_excluded_categories(sites, excluded_geosite)
-    geo.apply_geosite_category_priority(sites)
+    geo.apply_geosite_category_priority(sites, priority_categories)
     removed_geoip = remove_excluded_categories(
         ips, excluded_geoip, required_category="cn"
     )
@@ -352,6 +359,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8"))
+    priority_categories = geo.load_geosite_category_priority(args.config)
 
     site_rename = normalize_rename_map(config, "native_geosite_rename")
     ip_rename = normalize_rename_map(config, "native_geoip_rename", geoip=True)
@@ -389,6 +397,7 @@ def main() -> None:
         site_rename,
         excluded_geosite,
         custom_geosite.get("cn", []) if "cn" not in excluded_geosite else [],
+        priority_categories,
     )
     ip_stats = merge_geoip(
         args.out_dir / "geoip.dat",
@@ -407,7 +416,7 @@ def main() -> None:
         f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
         f"大陆 IP 网段保护：调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
         f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
-        f"GeoSite 优先级：private > lan > video > cn > 其他，移除 {site_stats['priority_overlaps_removed']} 条",
+        f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {site_stats['priority_overlaps_removed']} 条",
         f"GeoSite 单独排除：{', '.join(sorted(normalize_list(config, 'exclude_geosite_categories'))) if normalize_list(config, 'exclude_geosite_categories') else '无'}",
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
