@@ -30,6 +30,10 @@ def main() -> None:
         assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
     assert ips.get("cn"), "missing geoip:cn"
 
+    excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
+    if "cn" not in excluded_geosite_categories:
+        geo.validate_cn_geosite_count(sites)
+
     if args.native_dist:
         native_ips = geo.read_geoip(args.native_dist / "geoip.dat")
         site_priority_probe = {
