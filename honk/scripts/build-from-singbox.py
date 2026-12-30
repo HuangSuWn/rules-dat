@@ -13,6 +13,8 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+GEOSITE_RULE_FIELDS = {"domain", "domain_suffix", "domain_keyword", "domain_regex"}
+GEOIP_RULE_FIELDS = {"ip_cidr", "geoip"}
 spec = importlib.util.spec_from_file_location("honk_build_geo", HERE / "build-geo.py")
 geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
@@ -64,19 +66,32 @@ def convert_geosite(directory: Path, output: Path, exclude_categories: set[str] 
             stats["excluded_files"] += 1
             continue
         entries: list[tuple[int, str]] = []
-        for rule in data["rules"]:
+        for rule_index, rule in enumerate(data["rules"], 1):
             if not isinstance(rule, dict):
-                continue
-            for value in rule.get("domain", []) or []:
-                entries.append((geo.T_FULL, str(value).strip().lower().rstrip(".")))
-            for value in rule.get("domain_suffix", []) or []:
-                entries.append((geo.T_DOMAIN, str(value).strip().lower().lstrip(".").rstrip(".")))
-            for value in rule.get("domain_keyword", []) or []:
-                entries.append((geo.T_KEYWORD, str(value).strip().lower()))
-            for value in rule.get("domain_regex", []) or []:
-                cleaned = geo.clean_regex(str(value))
-                if cleaned:
-                    entries.append((geo.T_REGEX, cleaned))
+                raise ValueError(f"{code}: rule #{rule_index} must be an object")
+            unsupported = set(rule) - GEOSITE_RULE_FIELDS
+            if unsupported:
+                raise ValueError(
+                    f"{code}: unsupported geosite rule fields in {rule_index}: "
+                    f"{', '.join(sorted(unsupported))}"
+                )
+            for field in sorted(GEOSITE_RULE_FIELDS):
+                values = rule.get(field, []) or []
+                if isinstance(values, str):
+                    values = [values]
+                if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+                    raise ValueError(f"{code}: {field} must contain strings in rule #{rule_index}")
+                for value in values:
+                    if field == "domain":
+                        entries.append((geo.T_FULL, value.strip().lower().rstrip(".")))
+                    elif field == "domain_suffix":
+                        entries.append((geo.T_DOMAIN, value.strip().lower().lstrip(".").rstrip(".")))
+                    elif field == "domain_keyword":
+                        entries.append((geo.T_KEYWORD, value.strip().lower()))
+                    elif field == "domain_regex":
+                        cleaned = geo.clean_regex(value)
+                        if cleaned:
+                            entries.append((geo.T_REGEX, cleaned))
         if entries:
             raw_by_code[code].extend(entries)
     for code, entries in raw_by_code.items():
@@ -106,16 +121,27 @@ def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | 
             stats["excluded_files"] += 1
             continue
         networks = []
-        for rule in data["rules"]:
+        for rule_index, rule in enumerate(data["rules"], 1):
             if not isinstance(rule, dict):
-                continue
+                raise ValueError(f"{code}: rule #{rule_index} must be an object")
+            unsupported = set(rule) - GEOIP_RULE_FIELDS
+            if unsupported:
+                raise ValueError(
+                    f"{code}: unsupported geoip rule fields in rule #{rule_index}: "
+                    f"{', '.join(sorted(unsupported))}"
+                )
             if rule.get("geoip"):
                 raise ValueError(
                     f"{code}: sing-box geoip country-code selectors cannot be converted "
                     "to Honk CIDRs without an IP database; provide ip_cidr rules"
                 )
-            for value in rule.get("ip_cidr", []) or []:
-                networks.append(ipaddress.ip_network(str(value), strict=False))
+            values = rule.get("ip_cidr", []) or []
+            if isinstance(values, str):
+                values = [values]
+            if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+                raise ValueError(f"{code}: ip_cidr must contain strings in rule #{rule_index}")
+            for value in values:
+                networks.append(ipaddress.ip_network(value, strict=False))
         if networks:
             raw_by_code[code].extend(networks)
     for code, networks in raw_by_code.items():
