@@ -211,9 +211,16 @@ def merge_geosite(base_path: Path, native_path: Path, categories: set[str], rena
         cleaned, _ = geo.deduplicate_geosite_entries(entries)
         output[code] = cleaned
     protected_removed = protect_cn_geosite(output, normalized_native)
+    geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
-    return {"selected_categories": len(categories), "renamed_categories": renamed, "categories": len(output), "protected_cn_entries_removed": protected_removed}
+    return {
+        "selected_categories": len(categories),
+        "renamed_categories": renamed,
+        "categories": len(output),
+        "protected_cn_entries_removed": protected_removed,
+        "geolocation_not_cn_entries_removed": geolocation_not_cn_removed,
+    }
 
 
 def merge_geoip(
@@ -329,6 +336,7 @@ def main() -> None:
         f"原生分类合并：GeoSite {len(site_categories)} 个，GeoIP {len(ip_categories)} 个，自定义 GeoIP {len(custom_geoip)} 个",
         f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
         f"大陆规则保护：GeoSite 移除 {site_stats['protected_cn_entries_removed']} 条，GeoIP 调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
+        f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
     ]
     build_file = args.out_dir / "BUILD.txt"
