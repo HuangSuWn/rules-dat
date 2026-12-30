@@ -189,6 +189,28 @@ class SingBoxImportTests(unittest.TestCase):
                 (builder.geo.T_FULL, "google.com", []),
             ])
 
+    def test_geosite_conversion_uses_configured_priority_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixtures = {
+                "geosite-cn.json": [{"domain_suffix": ["example.test"]}],
+                "geosite-video.json": [{"domain": ["cdn.example.test"]}],
+                "geosite-google.json": [{"domain": ["cdn.example.test", "google.com"]}],
+            }
+            for filename, rules in fixtures.items():
+                (root / filename).write_text(
+                    json.dumps({"version": 4, "rules": rules}),
+                    encoding="utf-8",
+                )
+            output = root / "geosite.dat"
+            priority = ("cn", "video")
+            builder.convert_geosite(root, output, priority_categories=priority)
+            parsed = builder.geo.read_geosite(output)
+            self.assertEqual(parsed["video"], [])
+            self.assertEqual(parsed["google"], [
+                (builder.geo.T_DOMAIN, "google.com", []),
+            ])
+
     def test_geosite_exclusion_runs_before_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
