@@ -189,7 +189,7 @@ class SingBoxImportTests(unittest.TestCase):
                 (builder.geo.T_FULL, "google.com", []),
             ])
 
-    def test_geosite_exclusion_runs_before_priority_and_does_not_affect_geoip(self):
+    def test_geosite_exclusion_runs_before_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "geosite-cn.json").write_text(json.dumps({
@@ -208,6 +208,16 @@ class SingBoxImportTests(unittest.TestCase):
                 (builder.geo.T_FULL, "cdn.cn.test", []),
                 (builder.geo.T_FULL, "google.com", []),
             ])
+
+    def test_geoip_cn_remains_required(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip-google.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["198.51.100.0/24"]}],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "requires geoip:cn"):
+                builder.convert_geoip(root, root / "geoip.dat")
 
     def test_missing_geosite_input_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
