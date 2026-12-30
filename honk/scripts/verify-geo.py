@@ -16,6 +16,7 @@ gs_path = dist / "geosite.dat"
 gi_path = dist / "geoip.dat"
 
 excluded_geosite_categories = bg.load_excluded_geosite_categories()
+effectively_excluded_geosite_categories = bg.load_effective_excluded_geosite_categories()
 min_geosite_size = 1_000_000 if excluded_geosite_categories else 4_000_000
 assert gs_path.stat().st_size > min_geosite_size, f"geosite.dat too small: {gs_path.stat().st_size}"
 assert gi_path.stat().st_size > 10_000_000, f"geoip.dat too small: {gi_path.stat().st_size}"
@@ -40,7 +41,7 @@ required_site_sources = [
 required_sites = sorted({
     bg.output_category_code(code)
     for code in required_site_sources
-    if bg.output_category_code(code) not in excluded_geosite_categories
+    if bg.output_category_code(code) not in effectively_excluded_geosite_categories
 })
 # Priority filtering may empty lower-priority categories when their
 # selectors are covered by earlier enabled categories. Explicitly excluded
@@ -70,8 +71,8 @@ for code in ips:
     assert not code.startswith("merged-"), f"unstripped geoip category: {code}"
     assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
 
-if "cn" not in excluded_geosite_categories:
-    assert len(sites.get("cn", [])) > 50_000, f"cn unexpectedly small: {len(sites.get('cn', []))}"
+if "cn" not in effectively_excluded_geosite_categories:
+    bg.validate_cn_geosite_count(sites)
 if "ads" not in excluded_geosite_categories:
     assert len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}"
 
