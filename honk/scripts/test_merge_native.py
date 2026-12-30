@@ -270,6 +270,50 @@ class NativeMergeTests(unittest.TestCase):
                 (builder.geo.T_DOMAIN, "google.com", []),
             ])
 
+    def test_hybrid_merge_enforces_private_lan_cn_priority(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            builder.geo.write_geosite(base, {
+                "private": [
+                    (builder.geo.T_DOMAIN, "private.test", []),
+                ],
+                "lan": [
+                    (builder.geo.T_DOMAIN, "host.private.test", []),
+                    (builder.geo.T_DOMAIN, "lan.test", []),
+                ],
+                "cn": [
+                    (builder.geo.T_DOMAIN, "host.private.test", []),
+                    (builder.geo.T_DOMAIN, "host.lan.test", []),
+                    (builder.geo.T_DOMAIN, "cn.test", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {
+                "google": [
+                    (builder.geo.T_FULL, "cdn.private.test", []),
+                    (builder.geo.T_FULL, "cdn.lan.test", []),
+                    (builder.geo.T_FULL, "cdn.cn.test", []),
+                    (builder.geo.T_DOMAIN, "google.com", []),
+                ],
+            })
+
+            builder.merge_geosite(base, native, {"google"})
+            sites = builder.geo.read_geosite(base)
+
+            self.assertEqual(sites["private"], [
+                (builder.geo.T_DOMAIN, "private.test", []),
+            ])
+            self.assertEqual(sites["lan"], [
+                (builder.geo.T_DOMAIN, "lan.test", []),
+            ])
+            self.assertEqual(sites["cn"], [
+                (builder.geo.T_DOMAIN, "cn.test", []),
+            ])
+            self.assertEqual(sites["google"], [
+                (builder.geo.T_DOMAIN, "google.com", []),
+            ])
+
     def test_hybrid_geosite_protection_uses_unmerged_core_category(self):
         mapping = {
             "cn": [
