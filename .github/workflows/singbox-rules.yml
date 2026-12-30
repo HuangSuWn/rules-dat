@@ -80,13 +80,19 @@ jobs:
 
       - name: Install sing-box
         env:
-          SING_BOX_DEB_URL: https://github.com/SagerNet/sing-box/releases/download/v1.13.0-alpha.27/sing-box_1.13.0-alpha.27_linux_amd64.deb
+          SING_BOX_VERSION: "1.14.12"
+          SING_BOX_DEB_URL: https://github.com/SagerNet/sing-box/releases/download/v1.14.12/sing-box_1.14.12_linux_amd64.deb
         run: |
           set -Eeuo pipefail
           curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors \
             "$SING_BOX_DEB_URL" -o /tmp/sing-box.deb
           sudo dpkg -i /tmp/sing-box.deb
-          sing-box version
+          VERSION_OUTPUT="$(sing-box version)"
+          printf '%s\n' "$VERSION_OUTPUT"
+          grep -Fq "$SING_BOX_VERSION" <<< "$VERSION_OUTPUT" || {
+            echo "::error::Expected sing-box $SING_BOX_VERSION, got: $VERSION_OUTPUT"
+            exit 1
+          }
 
       - name: Install Python dependencies
         run: python -m pip install --disable-pip-version-check -r singbox/requirements.txt
