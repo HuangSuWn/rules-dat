@@ -338,8 +338,7 @@ class NativeMergeTests(unittest.TestCase):
                 "suffix:custom.blocked.example\n", encoding="utf-8"
             )
             (native_dir / "BUILD.txt").write_text(
-                "[Source Fingerprint Report]\nsource: test\n"
-                "[Source Contribution Report]\nsource contribution: test\n",
+                "【来源贡献统计】\n来源贡献：测试\n",
                 encoding="utf-8",
             )
             config_path = root / "config.json"
@@ -369,16 +368,12 @@ class NativeMergeTests(unittest.TestCase):
             self.assertIn("cn", sites)
             self.assertIn("cn", ips)
             summary = (out_dir / "BUILD.txt").read_text(encoding="utf-8")
-            self.assertIn(f"sing-box-derived base: {out_dir}", summary)
-            self.assertIn("native source: " + str(native_dir), summary)
-            self.assertIn("[Native Source Fingerprint Report]", summary)
-            self.assertIn("source: test", summary)
-            self.assertIn("[Source Contribution Report]", summary)
-            self.assertIn("source contribution: test", summary)
-            self.assertIn("[Cross-Category Overlap Report]", summary)
-            self.assertIn("domain exact cn <-> test-native", summary)
+            self.assertIn("构建模式：混合（sing-box 基础规则 + 原生分类）", summary)
+            self.assertIn("【原生来源贡献】", summary)
+            self.assertIn("来源贡献：测试", summary)
+            self.assertIn("【跨分类重叠检查】", summary)
             self.assertIn(
-                "post-merge exclusions: geosite removed 1 categories; geoip removed 1 categories",
+                "排除分类：GeoSite 1 个，GeoIP 1 个",
                 summary,
             )
 
