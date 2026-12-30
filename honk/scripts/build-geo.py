@@ -1452,8 +1452,8 @@ def main() -> None:
     )
 
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
-    # CN 是核心直连优先分类。先完整收集大陆来源，再在最终分类阶段
-    # 按 private > lan > video > cn > 其他统一扣减低优先级分类，避免海外分类反向删除 CN。
+    # CN 是核心大陆直连分类。先完整收集大陆来源，再按
+    # private > lan > video > cn > 其他的优先级统一扣减低优先级分类。
     merged_cn = build_domain_bucket(
         "merged-cn",
         ["cn", "geolocation-cn", "category-media-cn"],
