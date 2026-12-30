@@ -62,6 +62,16 @@ suffix:example.net
 
 `sing-box` 模式不会重新下载 Honk 原来的 7 个上游源；`hybrid` 模式会额外构建 native 数据作为分类补充源。两种模式都不会修改 sing-box 的 JSON/SRS 产物。缺少规则文件、名单中的 native 分类不存在、出现不支持的 GeoIP country-code 选择器或转换/校验失败时会直接失败，不会静默切换数据源。
 
+## 融合去重与诊断报告
+
+- 域名统一转为小写 ASCII/Punycode，校验 DNS 标签长度与边界；保留 `_sip._tcp` 等服务发现标签。
+- Regex 按原始大小写保留，不会套用普通域名的小写规范化；不支持的正则语法仍按原有兼容性规则过滤。
+- 同分类内执行精确去重与 DNS 后缀覆盖消除；GeoSite 属性不同的条目不会互相覆盖。
+- GeoIP 按 IPv4 / IPv6 分开进行 CIDR 聚合；海外核心服务与大陆 CN 的冲突扣减继续保留。
+- sing-box 复合规则和逻辑 AND/OR 规则按规范化结构识别等价项，保留原有字段、数值类型和逻辑结构，不拆散条件。
+- 构建产物的 `BUILD.txt` 新增 `Source Contribution Report`，统计 MetaCubeX、Blackmatrix7、Surfing、AWAvenue 及 7 组 CN GeoIP 输入的去重贡献；另有 `Cross-Category Overlap Report`，列出跨分类域名后缀覆盖和 GeoIP CIDR 重叠样例。
+- 跨来源贡献与跨分类重叠报告均为诊断信息，不会自动删除跨分类条目，避免破坏有意共享的业务规则。Hybrid 最终报告会基于最终合并后的数据重新计算跨分类重叠。
+
 ## 自动发布计划
 
 - **GitHub Actions**：每天北京时间 **`00:00`**（UTC `0 16 * * *`，与 sing-box 共用同一工作流；`native` 模式下 Honk 与 sing-box 并行构建，`sing-box` 模式下 Honk 等待本次 sing-box 产物，`hybrid` 模式下先并行构建 sing-box 与 native 数据，再合并指定 native 分类）构建、校验并发布到直链通道。`native` 模式拉取 7 个上游源，并执行原有 Trie 域名覆盖去重、CIDR 超网聚合、跨桶冲突扣减和完整性校验：
