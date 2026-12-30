@@ -220,8 +220,7 @@ class RuleParser:
                     tmp_file.write(chunk)
                 tmp_file_path = tmp_file.name  # 获取临时文件路径
 
-            # logging.info(f"JSON 文件下载成功，临时路径: {tmp_file_path}")
-
+    
             # 读取临时 JSON 文件
             with open(tmp_file_path, 'r', encoding='utf-8') as file:
                 json_data = json.load(file)
