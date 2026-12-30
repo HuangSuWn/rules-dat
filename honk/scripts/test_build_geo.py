@@ -409,6 +409,51 @@ class BM7SourceValidationTests(unittest.TestCase):
         self.assertEqual(sites, site_before)
         self.assertEqual(ips, ip_before)
 
+    def test_cross_category_report_bounds_samples_but_keeps_exact_counts(self):
+        sites = {
+            "left": [
+                (geo.T_FULL, f"{letter}.example", [])
+                for letter in ("e", "d", "c", "b", "a")
+            ],
+            "right": [
+                (geo.T_FULL, f"{letter}.example", [])
+                for letter in ("e", "d", "c", "b", "a")
+            ],
+        }
+        report = geo.build_cross_category_overlap_report(
+            sites, {}, domains_normalized=True
+        )
+        joined = "\\n".join(report)
+        self.assertIn(
+            "exact domain values shared across categories: 5 across 1 category pairs",
+            joined,
+        )
+        self.assertIn(
+            "domain exact left <-> right: 5 values; sample=a.example, b.example, c.example",
+            joined,
+        )
+
+    def test_cross_category_suffix_pairs_are_counted_once_when_bidirectional(self):
+        sites = {
+            "a": [
+                (geo.T_DOMAIN, "example.com", []),
+                (geo.T_FULL, "api.example.com", []),
+            ],
+            "b": [
+                (geo.T_DOMAIN, "example.com", []),
+                (geo.T_FULL, "api.example.com", []),
+            ],
+            "c": [(geo.T_FULL, "api.example.com", [])],
+        }
+        report = geo.build_cross_category_overlap_report(
+            sites, {}, domains_normalized=True
+        )
+        joined = "\\n".join(report)
+        self.assertIn(
+            "parent-suffix coverage across categories: 3 across 3 category pairs",
+            joined,
+        )
+
     def test_source_contribution_report_counts_shared_and_exclusive_rules(self):
         domain_sources = {
             "MetaCubeX": [(geo.T_DOMAIN, "shared.example"), (geo.T_FULL, "mcx.example")],
