@@ -2074,6 +2074,7 @@ def main() -> None:
         f"  GeoSite 分类合并耗时：{time.perf_counter() - phase_started:.2f} 秒",
         flush=True,
     )
+    phase_started = time.perf_counter()
     # Final attribute-aware deduplication across every merged category.
     final_geosite_report: list[str] = []
     final_geosite_totals = {
