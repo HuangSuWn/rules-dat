@@ -8,6 +8,8 @@
     "pixiv",
     "youtube"
   ],
+  "_geosite_exclude_note": "仅排除 geosite.dat 分类，不影响 geoip.dat；可填写 private、lan、video、cn 或其他 GeoSite 分类",
+  "exclude_geosite_categories": [],
   "_geosite_note": "补充 native 分类；仅 hybrid 模式",
   "native_geosite_categories": [
     "cn",
