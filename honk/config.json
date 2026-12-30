@@ -1,13 +1,13 @@
 {
   "source_mode": "hybrid",
   "exclude": {
-    "categories": [
+    "all": [
       "fakeip-filter",
       "ai",
       "pixiv",
       "youtube"
     ],
-    "geosite": []
+    "geosite_only": []
   },
   "priority": {
     "geosite": [
@@ -18,32 +18,26 @@
     ]
   },
   "native": {
-    "geosite": [
-      "cn",
-      "lan",
-      "openai",
-      "github",
-      "google",
-      "telegram"
-    ],
-    "geoip": [
-      "cn",
-      "openai",
-      "google",
-      "telegram"
-    ],
-    "rename": {
-      "geosite": {
-        "overseas": "geolocation-!cn",
-        "surfing-direct": "lan",
-        "cn-mirror": "cn",
-        "chinamedia": "video",
-        "douyin": "video",
-        "bilibili": "video"
-      },
-      "geoip": {
-        "lan": "private"
-      }
+    "geosite": {
+      "cn": null,
+      "lan": null,
+      "openai": null,
+      "github": null,
+      "google": null,
+      "telegram": null,
+      "overseas": "geolocation-!cn",
+      "surfing-direct": "lan",
+      "cn-mirror": "cn",
+      "chinamedia": "video",
+      "douyin": "video",
+      "bilibili": "video"
+    },
+    "geoip": {
+      "cn": null,
+      "openai": null,
+      "google": null,
+      "telegram": null,
+      "lan": "private"
     }
   }
 }
