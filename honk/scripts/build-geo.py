@@ -1414,7 +1414,23 @@ def main() -> None:
             )
             print(line)
             final_geosite_report.append(line.strip())
-    final_cn_protected_removed = protect_core_overseas_geosite(out_sites, strict_overseas_protect)
+    # Build the final protection set from the same normalized categories that
+    # will be written to geosite.dat. MetaCubeX base categories are merged here
+    # too, so protecting only the pre-merge custom buckets leaves overlaps behind.
+    final_core_category_entries = {
+        code: [
+            (kind, value)
+            for kind, value, *_ in out_sites.get(code, [])
+        ]
+        for code in CORE_OVERSEAS_PROTECT_CATEGORIES
+    }
+    final_core_overseas_protect = build_core_overseas_protection(
+        final_core_category_entries,
+        strict_overseas_extra_domains,
+    )
+    final_cn_protected_removed = protect_core_overseas_geosite(
+        out_sites, final_core_overseas_protect
+    )
     if final_cn_protected_removed:
         final_geosite_totals["final"] -= final_cn_protected_removed
         final_geosite_report.append(
