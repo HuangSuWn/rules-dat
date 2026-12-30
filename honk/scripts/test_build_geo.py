@@ -293,11 +293,15 @@ class FinalCoreProtectionTests(unittest.TestCase):
                 (geo.T_FULL, "api.media.example", []),
                 (geo.T_DOMAIN, "cn.example", []),
             ],
+            "cn-mirror": [
+                (geo.T_DOMAIN, "mirror.cn.example", []),
+            ],
             "google": [
                 (geo.T_FULL, "cdn.video.example", []),
                 (geo.T_FULL, "api.video.example", []),
                 (geo.T_FULL, "api.media.example", []),
                 (geo.T_FULL, "host.cn.example", []),
+                (geo.T_FULL, "host.mirror.cn.example", []),
                 (geo.T_DOMAIN, "google.com", []),
             ],
         }
@@ -305,6 +309,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
             "bilibili": "video",
             "douyin": "video",
             "chinamedia": "video",
+            "cn-mirror": "cn",
         }
 
         removed = geo.apply_geosite_category_priority(
@@ -327,10 +332,14 @@ class FinalCoreProtectionTests(unittest.TestCase):
         self.assertEqual(mapping["cn"], [
             (geo.T_DOMAIN, "cn.example", []),
         ])
+        # CN aliases also stay together instead of being filtered by cn itself.
+        self.assertEqual(mapping["cn-mirror"], [
+            (geo.T_DOMAIN, "mirror.cn.example", []),
+        ])
         self.assertEqual(mapping["google"], [
             (geo.T_DOMAIN, "google.com", []),
         ])
-        self.assertEqual(removed, 7)
+        self.assertEqual(removed, 8)
 
     def test_load_geosite_category_aliases_from_explicit_config(self):
         config = {
@@ -341,6 +350,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
                         "bilibili": "video",
                         "douyin": "video",
                         "chinamedia": "video",
+                        "cn-mirror": "cn",
                     },
                 }
             }
@@ -351,6 +361,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
                 "bilibili": "video",
                 "douyin": "video",
                 "chinamedia": "video",
+                "cn-mirror": "cn",
             },
         )
 
