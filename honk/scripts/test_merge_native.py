@@ -349,6 +349,35 @@ class NativeMergeTests(unittest.TestCase):
                 (builder.geo.T_FULL, "cdn.video.test", []),
             ])
 
+    def test_hybrid_merge_uses_configured_priority_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            builder.geo.write_geosite(base, {
+                "cn": [(builder.geo.T_DOMAIN, "example.test", [])],
+                "video": [(builder.geo.T_FULL, "cdn.example.test", [])],
+                "google": [
+                    (builder.geo.T_FULL, "cdn.example.test", []),
+                    (builder.geo.T_DOMAIN, "google.com", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {
+                "unused": [(builder.geo.T_FULL, "unused.example", [])],
+            })
+
+            builder.merge_geosite(
+                base,
+                native,
+                set(),
+                priority_categories=("cn", "video"),
+            )
+            sites = builder.geo.read_geosite(base)
+            self.assertEqual(sites["video"], [])
+            self.assertEqual(sites["google"], [
+                (builder.geo.T_DOMAIN, "google.com", []),
+            ])
+
     def test_hybrid_merge_enforces_private_lan_video_cn_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
