@@ -188,10 +188,18 @@ def merge_geosite(
     core_overseas_removed = protect_cn_geosite(output, protection_source)
     if custom_cn_entries:
         geo.preserve_custom_cn_entries(output, custom_cn_entries)
+    nonempty_before_final_filter = {
+        code for code, entries in output.items() if entries
+    }
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
     priority_overlap_removed = geo.apply_geosite_category_priority(
         output, priority_categories
     )
+    # Preserve source-provided empty buckets, but drop categories emptied by
+    # final protection/priority filtering so BUILD.txt reflects usable output.
+    for code in nonempty_before_final_filter:
+        if not output.get(code):
+            output.pop(code, None)
     category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
