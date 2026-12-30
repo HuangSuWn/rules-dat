@@ -1544,7 +1544,6 @@ def main() -> None:
     ap.add_argument("--shelby-cn-v4", required=True, type=Path)
     ap.add_argument("--shelby-cn-v6", required=True, type=Path)
     ap.add_argument("--ipinfo-lite-csv", type=Path, default=None, help="IPinfo Lite 数据库（.csv 或 .csv.gz），按 country_code==CN 提取 IPv4+IPv6")
-    ap.add_argument("--source-metadata", type=Path, default=None, help="下载阶段生成的上游版本和响应元数据 JSON")
     ap.add_argument("--out-geosite", required=True, type=Path)
     ap.add_argument("--out-geoip", required=True, type=Path)
     ap.add_argument("--build-txt", type=Path, default=None)
@@ -2364,23 +2363,6 @@ def main() -> None:
             *source_contribution_report,
             "",
         ]
-        source_version_lines = []
-        if args.source_metadata and args.source_metadata.is_file():
-            metadata = json.loads(args.source_metadata.read_text(encoding="utf-8"))
-            if isinstance(metadata, dict):
-                source_version_lines = ["【上游版本】"]
-                for source_name, details in sorted(metadata.items()):
-                    if not isinstance(details, dict):
-                        continue
-                    version = details.get("version") or details.get("last_modified") or details.get("etag")
-                    if not version:
-                        resolved_url = details.get("resolved_url", "")
-                        version_match = re.search(r"/releases/(?:download|tag)/([^/]+)/", resolved_url)
-                        version = version_match.group(1) if version_match else "未提供版本标识"
-                    size = details.get("bytes")
-                    suffix = f"（{size:,} B）" if isinstance(size, int) else ""
-                    source_version_lines.append(f"  {source_name}：{version}{suffix}")
-                summary.extend(["", *source_version_lines, ""])
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
         append_category_inventory(
             args.build_txt,
