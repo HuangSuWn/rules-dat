@@ -8,7 +8,6 @@ import datetime
 import ipaddress
 import json
 import re
-import time
 from pathlib import Path
 import importlib.util
 
@@ -368,21 +367,9 @@ def main() -> None:
                     native_source_entry_counts.get(source_name, 0) + original_count
                 )
     native_source_contribution_section = [
-        f"- {name}：原始条目 {count:,}"
+        f"- {name}：{count:,}"
         for name, count in sorted(native_source_entry_counts.items())
     ]
-
-    overlap_started = time.perf_counter()
-    hybrid_overlap_report = geo.build_cross_category_overlap_report(
-        geo.read_geosite(args.out_dir / "geosite.dat"),
-        geo.read_geoip(args.out_dir / "geoip.dat"),
-        domains_normalized=True,
-        report_timing=True,
-    )
-    print(
-        f"  混合结果跨分类重叠检查耗时：{time.perf_counter() - overlap_started:.2f} 秒",
-        flush=True,
-    )
 
     final_summary = [
         f"构建时间：{datetime.datetime.now().isoformat(timespec='seconds')}",
@@ -393,8 +380,6 @@ def main() -> None:
         "",
         "【原生来源贡献】",
         *(native_source_contribution_section or ["无可用来源统计"]),
-        "",
-        *hybrid_overlap_report,
     ]
     build_file.write_text("\n".join(final_summary) + "\n", encoding="utf-8")
     geo.append_category_inventory(
