@@ -89,9 +89,7 @@ jobs:
           sing-box version
 
       - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r singbox/requirements.txt
+        run: python -m pip install --disable-pip-version-check -r singbox/requirements.txt
 
       - name: Build sing-box rules
         run: python singbox/scripts/build.py
