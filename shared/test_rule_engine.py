@@ -103,8 +103,8 @@ class RuleEngineTests(unittest.TestCase):
 
 
     def test_regex_case_is_preserved_and_case_distinct_patterns_remain_distinct(self):
-        first = r"^Foo\\.Example$"
-        second = r"^foo\\.example$"
+        first = r"^Foo.Example$"
+        second = r"^foo.example$"
         result, stats = deduplicate_domain_entries([
             (T_REGEX, first), (T_REGEX, second), (T_REGEX, first),
         ])
