@@ -24,7 +24,7 @@ Honk 下载建议使用上述 Raw 直链或 [jsDelivr](https://www.jsdelivr.com/
 - `native`：使用 Honk 自带上游数据源，执行原有融合与去重流程。
 - `sing-box`：使用同一次构建生成的 sing-box JSON 转换 geodata。
 
-当前默认：`sing-box`。
+当前默认：`hybrid`。
 
 ## 构建
 
@@ -38,6 +38,6 @@ GitHub Actions 工作流：[Rules Build & Publish](.github/workflows/singbox-rul
 ## 说明
 
 - 本仓库只提供规则数据，不包含代理节点或客户端路由配置。
-- Honk 数据格式以 [v1.0.13](https://github.com/Wcoom/honk-android/tree/v1.0.13) 为兼容目标。
+- 每次构建自动解析最新稳定版 [Honk Android](https://github.com/Wcoom/honk-android/releases)，并使用对应版本解析器验证生成的 GeoData。
 - 修改规则源见 [singbox/README.md](singbox/README.md)。
 - Honk 数据源及转换说明见 [honk/README.md](honk/README.md)。

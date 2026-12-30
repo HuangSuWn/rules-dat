@@ -20,12 +20,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -43,7 +43,7 @@ jobs:
       mode: ${{ steps.config.outputs.mode }}
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
       - name: Read Honk source mode
@@ -66,13 +66,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -100,7 +100,7 @@ jobs:
         run: python singbox/scripts/verify.py --output-dir singbox/dist
 
       - name: Upload sing-box build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: singbox-dist
           path: singbox/dist/
@@ -115,10 +115,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -213,7 +213,7 @@ jobs:
           )
 
       - name: Upload Honk geodata build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ needs.prepare-honk-mode.outputs.mode == 'hybrid' && 'honk-native-dist' || 'honk-dist' }}
           path: honk/dist/
@@ -230,21 +230,21 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Download sing-box JSON and SRS build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: singbox-dist
           path: singbox/dist/
       - name: Download selected native Honk build for hybrid mode
         if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: honk-native-dist
           path: honk/native-dist/
@@ -261,7 +261,7 @@ jobs:
       - name: Verify imported geodata and generate sha256sum
         run: |
           set -Eeuo pipefail
-          python3 honk/scripts/verify-singbox-import.py honk/dist
+          python3 honk/scripts/verify-singbox-import.py honk/dist --native-dist honk/native-dist
           (
             cd honk/dist
             sha256sum geosite.dat > geosite.dat.sha256sum
@@ -302,14 +302,14 @@ jobs:
 
       - name: Restore cached Honk parser binary
         id: honk-tool-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: /tmp/honk-android/src/target/debug/honk-tool
           key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
 
       - name: Restore legacy Cargo cache on parser cache miss
         if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
@@ -359,13 +359,13 @@ jobs:
 
       - name: Save Honk parser binary cache
         if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: /tmp/honk-android/src/target/debug/honk-tool
           key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
 
       - name: Upload Honk geodata build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: honk-dist
           path: honk/dist/
@@ -381,12 +381,12 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout rules-dat
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
 
       - name: Download generated Honk GeoData
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: honk-dist
           path: honk/dist/
@@ -424,14 +424,14 @@ jobs:
 
       - name: Restore cached Honk parser binary
         id: honk-tool-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: /tmp/honk-android/src/target/debug/honk-tool
           key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
 
       - name: Restore legacy Cargo cache on parser cache miss
         if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
@@ -480,7 +480,7 @@ jobs:
 
       - name: Save Honk parser binary cache
         if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: /tmp/honk-android/src/target/debug/honk-tool
           key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
@@ -501,21 +501,21 @@ jobs:
     steps:
       - name: Checkout main
         if: env.CAN_PUBLISH == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 1
 
       - name: Download sing-box build
         if: env.CAN_PUBLISH == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: singbox-dist
           path: singbox/dist/
 
       - name: Download Honk geodata build
         if: env.CAN_PUBLISH == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: honk-dist
           path: honk/dist/
@@ -576,25 +576,22 @@ jobs:
           git -C /tmp/release-worktree commit -m "$COMMIT_MESSAGE"
           git -C /tmp/release-worktree push origin HEAD:release
 
-      - name: Keep only the latest build across all Actions workflows
+      - name: Keep only the latest 10 Actions runs
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -Eeuo pipefail
-          # Discover workflow IDs, then enumerate each workflow's complete run history.
-          workflow_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
-            --jq '.workflow_runs[].workflow_id' | sort -u)"
-          
-          for workflow_id in $workflow_ids; do
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_id}/runs?per_page=100" \
-              --jq '.workflow_runs[] | select(.id != (env.CURRENT_RUN_ID | tonumber) and .status == "completed") | .id'
-          done | sort -u | while read -r run_id; do
+          # Keep this run plus the nine newest completed runs across all workflows.
+          old_run_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
+            --jq '.workflow_runs[] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | [.created_at, (.id | tostring)] | @tsv' \
+            | sort -r | tail -n +10 | cut -f2)"
+          while IFS= read -r run_id; do
             [ -n "$run_id" ] || continue
-            echo "Deleting previous completed Actions run: $run_id"
+            echo "Deleting Actions run outside the latest 10: $run_id"
             gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
-          done
+          done <<< "$old_run_ids"
 
       - name: Fail if required tests or build verification did not pass
         if: always()
