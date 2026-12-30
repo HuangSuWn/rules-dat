@@ -789,5 +789,53 @@ class NativeMergeTests(unittest.TestCase):
         self.assertIn("apple", builder.PROTECTED_GEOIP_CATEGORIES)
 
 
+    def test_hybrid_native_reader_selects_merge_and_protection_categories_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_site, native_site = root / "base-site.dat", root / "native-site.dat"
+            base_ip, native_ip = root / "base-ip.dat", root / "native-ip.dat"
+
+            protected_sites = {
+                code: [] for code in builder.geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+            }
+            native_sites = {
+                "cn": [(builder.geo.T_DOMAIN, "native.cn", [])],
+                **protected_sites,
+                "unused": [(builder.geo.T_DOMAIN, "ignored.example", [])],
+            }
+            builder.geo.write_geosite(base_site, {
+                "cn": [(builder.geo.T_DOMAIN, "base.cn", [])],
+            })
+            builder.geo.write_geosite(native_site, native_sites)
+
+            protected_ips = {code: [] for code in builder.PROTECTED_GEOIP_CATEGORIES}
+            native_ips = {
+                "cn": [(bytes([192, 0, 2, 0]), 24)],
+                **protected_ips,
+                "unused": [(bytes([203, 0, 113, 0]), 24)],
+            }
+            builder.geo.write_geoip(base_ip, {
+                "cn": [(bytes([198, 51, 100, 0]), 24)],
+            })
+            builder.geo.write_geoip(native_ip, native_ips)
+
+            original_read_site = builder.geo.read_geosite
+            original_read_ip = builder.geo.read_geoip
+            with patch.object(builder.geo, "read_geosite", wraps=original_read_site) as read_site, \\
+                 patch.object(builder.geo, "read_geoip", wraps=original_read_ip) as read_ip:
+                builder.merge_geosite(base_site, native_site, {"cn"})
+                builder.merge_geoip(base_ip, native_ip, {"cn"})
+
+            self.assertEqual(
+                read_site.call_args_list[1].kwargs["categories"],
+                {"cn"} | set(builder.geo.CORE_OVERSEAS_PROTECT_CATEGORIES),
+            )
+            self.assertEqual(
+                read_ip.call_args_list[1].kwargs["categories"],
+                {"cn"} | builder.PROTECTED_GEOIP_CATEGORIES,
+            )
+            self.assertNotIn("unused", builder.geo.read_geosite(base_site))
+            self.assertNotIn("unused", builder.geo.read_geoip(base_ip))
+
 if __name__ == "__main__":
     unittest.main()
