@@ -230,6 +230,30 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "notapple.com", []),
         ])
 
+    def test_final_protection_uses_categories_after_base_data_merge(self):
+        final_core_categories = {
+            code: [] for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+        }
+        # Simulate a protected domain present only in the original MetaCubeX
+        # category, not in the curated merged-apple bucket.
+        final_core_categories["apple"] = [
+            (geo.T_FULL, "api.apple.com"),
+        ]
+        protected = geo.build_core_overseas_protection(final_core_categories)
+        mapping = {
+            "cn": [
+                (geo.T_FULL, "api.apple.com", []),
+                (geo.T_FULL, "safe.example.cn", []),
+            ]
+        }
+
+        removed = geo.protect_core_overseas_geosite(mapping, protected)
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(mapping["cn"], [
+            (geo.T_FULL, "safe.example.cn", []),
+        ])
+
     def test_final_geoip_protection_removes_apple_reintroduced_by_base_data(self):
         def packed(cidr):
             n = ipaddress.ip_network(cidr)
