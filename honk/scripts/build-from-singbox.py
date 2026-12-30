@@ -174,9 +174,9 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8"))
-    configured_excludes = config.get("exclude_categories", [])
+    configured_excludes = geo.get_config_value(config, "exclude_categories", [])
     if not isinstance(configured_excludes, list) or any(not isinstance(item, str) or not item.strip() for item in configured_excludes):
-        raise ValueError("honk config exclude_categories must be an array of non-empty category names")
+        raise ValueError("honk config exclude.categories must be an array of non-empty category names")
     excluded_categories = {geo.output_category_code(item.strip()) for item in configured_excludes}
     excluded_geosite_categories = geo.load_excluded_geosite_categories(args.config)
     excluded_site_categories = excluded_categories | excluded_geosite_categories
