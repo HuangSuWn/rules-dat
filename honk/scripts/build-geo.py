@@ -1062,13 +1062,16 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
 
 
 def load_geosite_category_priority(
-    config_path: Path | None = None,
+    config_source: Path | dict | None = None,
 ) -> tuple[str, ...]:
     """Load ordered GeoSite categories from config.json, highest priority first."""
-    config_path = config_path or (HERE.parent / "config.json")
-    if not config_path.is_file():
-        return GEOSITE_CATEGORY_PRIORITY
-    config = json.loads(config_path.read_text(encoding="utf-8"))
+    if isinstance(config_source, dict):
+        config = config_source
+    else:
+        config_path = config_source or (HERE.parent / "config.json")
+        if not config_path.is_file():
+            return GEOSITE_CATEGORY_PRIORITY
+        config = json.loads(config_path.read_text(encoding="utf-8"))
     values = config.get("geosite_category_priority", list(GEOSITE_CATEGORY_PRIORITY))
     if not isinstance(values, list) or any(
         not isinstance(value, str) or not value.strip() for value in values
