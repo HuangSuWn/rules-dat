@@ -319,6 +319,26 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_DOMAIN, "google.com", []),
         ])
 
+    def test_priority_matching_preserves_distinct_attribute_groups(self):
+        mapping = {
+            "private": [
+                (geo.T_FULL, "api.example.com", [b"region=private"]),
+                (geo.T_DOMAIN, "all.example", []),
+            ],
+            "google": [
+                (geo.T_FULL, "api.example.com", [b"region=private"]),
+                (geo.T_FULL, "api.example.com", [b"region=global"]),
+                (geo.T_FULL, "cdn.all.example", [b"region=global"]),
+            ],
+        }
+
+        removed = geo.apply_geosite_category_priority(mapping)
+
+        self.assertEqual(removed, 2)
+        self.assertEqual(mapping["google"], [
+            (geo.T_FULL, "api.example.com", [b"region=global"]),
+        ])
+
     def test_high_priority_full_domain_does_not_delete_lower_parent_suffix(self):
         mapping = {
             "private": [(geo.T_FULL, "api.example.com", [])],
