@@ -27,6 +27,7 @@ import datetime
 import gzip
 import hashlib
 import ipaddress
+import os
 import re
 import sys
 from pathlib import Path
@@ -727,6 +728,12 @@ def sha256_file(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 
+
+def fingerprint_source(label: str, path: Path | None) -> str:
+    """Record the size and SHA-256 digest of a downloaded input file."""
+    if path is None or not path.is_file():
+        return f"{label}: skipped or missing"
+    return f"{label}: size={path.stat().st_size:,} sha256={sha256_file(path)}"
 
 
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
@@ -1438,6 +1445,19 @@ def main() -> None:
 
     bm7_domain_raw = sum(len(domains) for domains, _ in bm7_cache.values())
     bm7_cidr_raw = sum(len(cidrs) for _, cidrs in bm7_cache.values())
+    source_fingerprint_report = [
+        f"Blackmatrix7 commit: {os.environ.get('BM7_COMMIT_SHA', 'unknown')}",
+        fingerprint_source("MetaCubeX geosite.dat", args.mcx_geosite),
+        fingerprint_source("MetaCubeX geoip.dat", args.mcx_geoip),
+        fingerprint_source("Surfing custom rules", args.surfing_dir / "box_bll/clash/etc/自定义规则.list"),
+        fingerprint_source("Surfing WebRTC", args.surfing_dir / "box_bll/clash/rules/WebRTC.list"),
+        fingerprint_source("AWAvenue Ads", args.awavenue_yaml),
+        fingerprint_source("Hackl0us CN IPv4", args.hackl0us_cn),
+        fingerprint_source("ispip CN IPv6", args.clang_cn_v6),
+        fingerprint_source("X-Shelby CN IPv4", args.shelby_cn_v4),
+        fingerprint_source("X-Shelby CN IPv6", args.shelby_cn_v6),
+        fingerprint_source("IPinfo Lite", args.ipinfo_lite_csv),
+    ]
     source_report = [
         (
             "MetaCubeX: "
@@ -1482,6 +1502,9 @@ def main() -> None:
             "",
             "[Source Input Report]",
             *source_report,
+            "",
+            "[Source Fingerprint Report]",
+            *source_fingerprint_report,
             "",
             "[Core Overseas Protection]",
             "categories: " + ", ".join(CORE_OVERSEAS_PROTECT_CATEGORIES),

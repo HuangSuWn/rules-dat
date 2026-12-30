@@ -303,6 +303,20 @@ def main() -> None:
     build_file = args.out_dir / "BUILD.txt"
     geosite_entries = sum(len(entries) for entries in geo.read_geosite(args.out_dir / "geosite.dat").values())
     geoip_entries = sum(len(entries) for entries in geo.read_geoip(args.out_dir / "geoip.dat").values())
+    native_build_file = args.native_dist / "BUILD.txt"
+    native_build_lines = (
+        native_build_file.read_text(encoding="utf-8").splitlines()
+        if native_build_file.is_file() else []
+    )
+    native_fingerprint_section = []
+    if "[Source Fingerprint Report]" in native_build_lines:
+        start = native_build_lines.index("[Source Fingerprint Report]") + 1
+        end = next(
+            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith("[")),
+            len(native_build_lines),
+        )
+        native_fingerprint_section = native_build_lines[start:end]
+
     final_summary = [
         f"built: {datetime.datetime.now().isoformat(timespec='seconds')}",
         "source_mode: hybrid (sing-box base + selected native categories)",
@@ -311,6 +325,8 @@ def main() -> None:
         f"excluded categories: {', '.join(sorted(normalize_list(config, 'exclude_categories'))) or 'none'}",
         f"geosite.dat: {site_stats['categories']} categories, {geosite_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geosite.dat')}",
         f"geoip.dat: {ip_stats['categories']} categories, {geoip_entries} entries, sha256={geo.sha256_file(args.out_dir / 'geoip.dat')}",
+        "[Native Source Fingerprint Report]",
+        *(native_fingerprint_section or ["unavailable"]),
         *summary[1:],
     ]
     build_file.write_text("\n".join(final_summary) + "\n", encoding="utf-8")

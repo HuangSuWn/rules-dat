@@ -175,6 +175,9 @@ jobs:
           wait "$clone_pid" || status=1
           [ "$status" -eq 0 ] || exit "$status"
           git -C honk/work/ios_rule_script sparse-checkout set rule/Clash
+          BM7_COMMIT_SHA="$(git -C honk/work/ios_rule_script rev-parse HEAD)"
+          echo "BM7_COMMIT_SHA=$BM7_COMMIT_SHA" >> "$GITHUB_ENV"
+          echo "Blackmatrix7 source commit: $BM7_COMMIT_SHA"
 
           ls -lh honk/work/*.dat honk/work/*.txt honk/work/*.yaml honk/work/*.gz 2>/dev/null || true
 
