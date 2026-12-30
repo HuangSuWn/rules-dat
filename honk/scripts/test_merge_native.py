@@ -227,6 +227,40 @@ class NativeMergeTests(unittest.TestCase):
                 },
             )
 
+    def test_excluded_private_category_does_not_filter_remaining_categories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            builder.geo.write_geosite(base, {
+                "private": [
+                    (builder.geo.T_DOMAIN, "private.test", []),
+                ],
+                "cn": [
+                    (builder.geo.T_DOMAIN, "cn.test", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {
+                "google": [
+                    (builder.geo.T_FULL, "cdn.private.test", []),
+                    (builder.geo.T_DOMAIN, "google.com", []),
+                ],
+            })
+
+            builder.merge_geosite(
+                base,
+                native,
+                {"google"},
+                excluded_categories={"private"},
+            )
+            sites = builder.geo.read_geosite(base)
+
+            self.assertNotIn("private", sites)
+            self.assertEqual(sites["google"], [
+                (builder.geo.T_FULL, "cdn.private.test", []),
+                (builder.geo.T_DOMAIN, "google.com", []),
+            ])
+
     def test_hybrid_merge_gives_custom_cn_priority_over_other_categories(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
