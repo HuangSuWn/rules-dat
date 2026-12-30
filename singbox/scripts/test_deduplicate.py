@@ -133,7 +133,7 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
             {"domain": ["Shared.Example.", "exact.example"]},
             {"domain_suffix": ["cn.example"]},
             {"domain_keyword": ["brand"]},
-            {"domain_regex": [r"^regex\\.example$"]},
+            {"domain_regex": [r"^regex\.example$"]},
         ]
         secondary = [
             {"domain": [
@@ -142,7 +142,7 @@ class SingBoxRegexRegressionTests(unittest.TestCase):
             ]},
             {"domain_suffix": ["nested.cn.example", "brand.example", "other.example"]},
             {"domain_keyword": ["brand", "brandplus", "other"]},
-            {"domain_regex": [r"^regex\\.example$", r"^other$"]},
+            {"domain_regex": [r"^regex\.example$", r"^other$"]},
             compound,
         ]
 
