@@ -54,6 +54,17 @@ class NativeGeoSiteOutputTests(unittest.TestCase):
         self.assertEqual(reused_count, 0)
         self.assertEqual(result["cn"], [(bytes([10, 0, 0, 0]), 24)])
 
+    def test_geoip_single_source_overlapping_entries_are_normalized(self):
+        result, collapsed_count, reused_count = geo.merge_geoip_categories([
+            ("CN", [
+                (bytes([10, 0, 0, 0]), 24),
+                (bytes([10, 0, 0, 0]), 25),
+            ]),
+        ])
+        self.assertEqual(collapsed_count, 1)
+        self.assertEqual(reused_count, 0)
+        self.assertEqual(result["cn"], [(bytes([10, 0, 0, 0]), 24)])
+
     def test_geoip_empty_single_source_category_is_preserved(self):
         result, collapsed_count, reused_count = geo.merge_geoip_categories([
             ("EMPTY", []),
