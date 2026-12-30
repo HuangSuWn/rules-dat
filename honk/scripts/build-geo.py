@@ -25,7 +25,6 @@ import argparse
 import csv
 import datetime
 import gzip
-import heapq
 import ipaddress
 import os
 import re
@@ -899,192 +898,6 @@ def build_source_contribution_report(
     return lines
 
 
-def build_cross_category_overlap_report(
-    geosite: dict[str, list[tuple]],
-    geoip: dict[str, list[tuple[bytes, int]]],
-    *,
-    domains_normalized: bool = False,
-    report_timing: bool = False,
-) -> list[str]:
-    """Report cross-category domain/CIDR overlaps without altering categories.
-
-    The build pipeline passes already-normalized GeoSite values. Keeping that
-    fast path avoids repeating DNS/IDNA validation across hundreds of thousands
-    of entries. Standalone callers retain normalization by default.
-    """
-    domain_index_started = time.perf_counter()
-    domain_categories: dict[str, set[str]] = {}
-    suffix_categories: dict[str, set[str]] = {}
-    for code, entries in geosite.items():
-        for entry in entries:
-            kind, raw_value = entry[:2]
-            if kind not in (T_DOMAIN, T_FULL) or not isinstance(raw_value, str):
-                continue
-            value = raw_value if domains_normalized else normalize_domain(raw_value)
-            if value is None:
-                continue
-            domain_categories.setdefault(value, set()).add(code)
-            if kind == T_DOMAIN:
-                suffix_categories.setdefault(value, set()).add(code)
-    domain_index_seconds = time.perf_counter() - domain_index_started
-
-    domain_overlap_started = time.perf_counter()
-
-    # Each domain value contributes at most once to a category pair. Keep only
-    # the count and three lexicographically smallest samples instead of storing
-    # every overlapping value in large per-pair sets.
-    def add_bounded_sample(report: dict[tuple[str, str], list], pair: tuple[str, str], sample) -> None:
-        record = report.get(pair)
-        if record is None:
-            report[pair] = [1, [sample]]
-            return
-        record[0] += 1
-        samples = record[1]
-        if len(samples) < 3:
-            samples.append(sample)
-            samples.sort()
-        elif sample < samples[-1]:
-            samples[-1] = sample
-            samples.sort()
-
-    exact_pairs: dict[tuple[str, str], list] = {}
-    suffix_pairs: dict[tuple[str, str], list] = {}
-    for value, categories in domain_categories.items():
-        ordered = sorted(categories)
-        for index, left in enumerate(ordered):
-            for right in ordered[index + 1:]:
-                add_bounded_sample(exact_pairs, (left, right), value)
-
-        labels = value.split(".")
-        for index in range(1, len(labels)):
-            parent = ".".join(labels[index:])
-            parent_categories = suffix_categories.get(parent)
-            if not parent_categories:
-                continue
-
-            # A pair can be discovered in both directions only when both
-            # categories contain both the parent suffix and child domain.
-            # Emit that reciprocal pair once while preserving every real
-            # parent/child/category overlap.
-            shared_categories = parent_categories & categories
-            for parent_category in parent_categories:
-                for child_category in categories:
-                    if child_category == parent_category:
-                        continue
-                    if (
-                        parent_category in shared_categories
-                        and child_category in shared_categories
-                        and parent_category > child_category
-                    ):
-                        continue
-                    pair = (
-                        (parent_category, child_category)
-                        if parent_category < child_category
-                        else (child_category, parent_category)
-                    )
-                    add_bounded_sample(suffix_pairs, pair, (parent, value))
-    domain_overlap_seconds = time.perf_counter() - domain_overlap_started
-
-    geoip_index_started = time.perf_counter()
-    ip_networks: dict[str, list] = {}
-    for code, entries in geoip.items():
-        networks = []
-        for raw, prefix in entries:
-            try:
-                networks.append(ipaddress.ip_network(
-                    (ipaddress.ip_address(raw), prefix), strict=False
-                ))
-            except ValueError:
-                continue
-        ip_networks[code] = list(collapse_networks(networks))
-    geoip_index_seconds = time.perf_counter() - geoip_index_started
-
-    # Sweep all CIDR intervals once per address family. Once a category pair
-    # has its first overlap sample, remove it from both categories' pending
-    # sets. This avoids rechecking already-resolved pairs for every remaining
-    # CIDR record (a costly Python-level scan on large geodata sets).
-    cidr_pairs: dict[tuple[str, str], tuple[str, str]] = {}
-    cidr_sweep_started = time.perf_counter()
-    for version in (4, 6):
-        records = [
-            (
-                int(network.network_address),
-                int(network.broadcast_address),
-                code,
-                str(network),
-            )
-            for code, networks in ip_networks.items()
-            for network in networks
-            if network.version == version
-        ]
-        records.sort(key=lambda item: (item[0], item[1], item[2]))
-
-        codes = {record[2] for record in records}
-        unresolved_pairs = {
-            code: codes - {code}
-            for code in codes
-        }
-        active_heap: list[tuple[int, int, str]] = []
-        active_by_category: dict[str, dict[int, tuple[int, str]]] = {}
-        sequence = 0
-        for start, end, code, network_text in records:
-            while active_heap and active_heap[0][0] < start:
-                _, old_id, old_code = heapq.heappop(active_heap)
-                old_items = active_by_category.get(old_code)
-                if old_items is not None:
-                    old_items.pop(old_id, None)
-                    if not old_items:
-                        del active_by_category[old_code]
-
-            remaining = unresolved_pairs[code]
-            if remaining and active_by_category:
-                # dict_keys/set intersection runs in C and visits only active
-                # categories whose pair with this category is still unknown.
-                for other_code in active_by_category.keys() & remaining:
-                    active_items = active_by_category[other_code]
-                    pair = (
-                        (other_code, code)
-                        if other_code < code
-                        else (code, other_code)
-                    )
-                    _, sample_network = next(iter(active_items.values()))
-                    cidr_pairs[pair] = (
-                        (sample_network, network_text)
-                        if other_code == pair[0]
-                        else (network_text, sample_network)
-                    )
-                    remaining.discard(other_code)
-                    unresolved_pairs[other_code].discard(code)
-
-            sequence += 1
-            active_by_category.setdefault(code, {})[sequence] = (end, network_text)
-            heapq.heappush(active_heap, (end, sequence, code))
-    cidr_sweep_seconds = time.perf_counter() - cidr_sweep_started
-
-    if report_timing:
-        print(
-            f"  重叠检查耗时：域名索引 {domain_index_seconds:.2f} 秒，"
-            f"域名比对 {domain_overlap_seconds:.2f} 秒，"
-            f"GeoIP 索引 {geoip_index_seconds:.2f} 秒，"
-            f"网段扫描 {cidr_sweep_seconds:.2f} 秒",
-            flush=True,
-        )
-
-    lines = [
-        "【跨分类重叠检查】",
-        (
-            f"完全相同域名：{sum(record[0] for record in exact_pairs.values()):,} 条，"
-            f"涉及 {len(exact_pairs):,} 组分类"
-        ),
-        (
-            f"父域名覆盖子域：{sum(record[0] for record in suffix_pairs.values()):,} 条，"
-            f"涉及 {len(suffix_pairs):,} 组分类"
-        ),
-        f"GeoIP 网段重叠：{len(cidr_pairs):,} 组分类",
-        "说明：仅用于提示潜在交叉，不会删除或改写任何规则。",
-    ]
-    return lines
-
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
     """Load one custom geosite category from each honk/geosite/<category>.txt file."""
     categories: dict[str, list[tuple[int, str]]] = {}
@@ -1160,7 +973,6 @@ def main() -> None:
     ap.add_argument("--out-geosite", required=True, type=Path)
     ap.add_argument("--out-geoip", required=True, type=Path)
     ap.add_argument("--build-txt", type=Path, default=None)
-    ap.add_argument("--defer-cross-category-overlap-report", action="store_true", help="在最终 Hybrid 合并后生成跨分类报告，跳过中间 Native 报告")
     args = ap.parse_args()
 
     print("[1/5] 读取 MetaCubeX 基础库...")
@@ -1887,25 +1699,6 @@ def main() -> None:
             flush=True,
         )
 
-        if args.defer_cross_category_overlap_report:
-            cross_category_report = [
-                "【跨分类重叠检查】",
-                "说明：混合模式将在原生分类合并后生成最终检查结果。",
-            ]
-            print(
-                "跨分类重叠检查：延后至混合结果生成。",
-                flush=True,
-            )
-        else:
-            report_started = time.perf_counter()
-            cross_category_report = build_cross_category_overlap_report(
-                out_sites, out_ips, domains_normalized=True, report_timing=True
-            )
-            overlap_report_seconds = time.perf_counter() - report_started
-            print(
-                f"  跨分类重叠检查耗时：{overlap_report_seconds:.2f} 秒",
-                flush=True,
-            )
         domain_totals = {
             key: sum(stats[key] for stats in domain_bucket_stats.values())
             for key in ("raw", "exact", "excluded", "subsumed", "final")
@@ -1945,7 +1738,6 @@ def main() -> None:
             "",
             *source_contribution_report,
             "",
-            *cross_category_report,
         ]
         args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
         append_category_inventory(args.build_txt, args.out_geosite, args.out_geoip)
