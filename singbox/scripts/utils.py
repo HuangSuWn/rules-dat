@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from shared.rule_engine import deduplicate_rule_mapping, normalize_domain
+from shared.rule_engine import SuffixTrie, deduplicate_rule_mapping, normalize_domain
 
 
 
@@ -261,6 +261,115 @@ def subtract_rules(base_data, subtract_data):
                 item.clear()
 
     return [item for item in result if item]
+
+
+def subtract_domain_overlaps(primary_rules, secondary_rules):
+    """Remove secondary domain selectors already fully covered by primary selectors.
+
+    Exact domains and suffixes are normalized before comparison. A primary
+    suffix also covers nested secondary domains/suffixes; primary keywords
+    cover narrower keywords and matching domain selectors; primary regexes
+    are applied only to secondary exact-domain entries. Structured rules are
+    removed only when the complete canonical rule is identical.
+    """
+    if not isinstance(primary_rules, list) or not isinstance(secondary_rules, list):
+        raise ValueError("domain overlap inputs must be rule lists")
+
+    primary_domains = set()
+    primary_suffixes = set()
+    suffix_trie = SuffixTrie()
+    primary_keywords = set()
+    primary_regex_values = set()
+    primary_regexes = []
+    primary_structured = set()
+
+    for rule in primary_rules:
+        if not _simple_string_rule(rule):
+            if isinstance(rule, dict):
+                primary_structured.add(_canonical_rule(rule))
+            continue
+
+        field, raw_values = next(iter(rule.items()))
+        if field not in {"domain", "domain_suffix", "domain_keyword", "domain_regex"}:
+            continue
+        values = [raw_values] if isinstance(raw_values, str) else list(raw_values)
+        for raw_value in values:
+            value = raw_value.strip()
+            if field == "domain":
+                primary_domains.add(normalize_domain(value) or value.lower().rstrip("."))
+            elif field == "domain_suffix":
+                normalized = normalize_domain(value)
+                fallback = normalized or value.lower().lstrip(".").rstrip(".")
+                primary_suffixes.add(fallback)
+                if normalized:
+                    suffix_trie.insert(normalized)
+            elif field == "domain_keyword":
+                if value:
+                    primary_keywords.add(value.lower())
+            elif field == "domain_regex":
+                if not value:
+                    continue
+                primary_regex_values.add(value)
+                try:
+                    primary_regexes.append(re.compile(value))
+                except re.error:
+                    pass
+
+    def is_covered(field, raw_value):
+        value = raw_value.strip()
+        if field == "domain":
+            candidate = normalize_domain(value) or value.lower().rstrip(".")
+            if candidate in primary_domains or suffix_trie.covered_by(candidate):
+                return True
+            if any(keyword in candidate for keyword in primary_keywords):
+                return True
+            return any(pattern.search(candidate) for pattern in primary_regexes)
+
+        if field == "domain_suffix":
+            normalized = normalize_domain(value)
+            candidate = normalized or value.lower().lstrip(".").rstrip(".")
+            if candidate in primary_suffixes:
+                return True
+            if normalized and suffix_trie.covered_by(normalized):
+                return True
+            return any(keyword in candidate for keyword in primary_keywords)
+
+        if field == "domain_keyword":
+            candidate = value.lower()
+            return candidate in primary_keywords or any(
+                keyword in candidate for keyword in primary_keywords
+            )
+
+        if field == "domain_regex":
+            return value in primary_regex_values
+
+        return False
+
+    remaining = []
+    removed = 0
+    for rule in secondary_rules:
+        if _simple_string_rule(rule):
+            field, raw_values = next(iter(rule.items()))
+            if field not in {"domain", "domain_suffix", "domain_keyword", "domain_regex"}:
+                remaining.append(rule)
+                continue
+            values = [raw_values] if isinstance(raw_values, str) else list(raw_values)
+            kept = []
+            for value in values:
+                if is_covered(field, value):
+                    removed += 1
+                else:
+                    kept.append(value)
+            if kept:
+                remaining.append({field: kept})
+            continue
+
+        if isinstance(rule, dict) and _canonical_rule(rule) in primary_structured:
+            removed += 1
+        else:
+            remaining.append(rule)
+
+    return remaining, removed
 
 
 def load_json(filepath):
