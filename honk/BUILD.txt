@@ -1,5 +1,5 @@
-built_at: 2026-12-31T00:00:47+08:00
-构建时间：2026-12-30T16:00:31
+built_at: 2026-12-31T00:13:01+08:00
+构建时间：2026-12-30T16:12:49
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
@@ -7,25 +7,25 @@ built_at: 2026-12-31T00:00:47+08:00
 分类重命名：GeoSite 6 个，GeoIP 1 个
 大陆 IP 网段保护：调整 180 个网段
 CN 优先去重：geolocation-!cn 移除 174 条
-GeoSite 优先级：private > lan > video > cn > 其他，移除 490 条
+GeoSite 优先级：private > lan > video > cn > 其他，移除 521 条
 GeoSite 单独排除：无
 排除分类：GeoSite 0 个，GeoIP 0 个
 
 【原生来源贡献】
-- Blackmatrix7：233,589
+- Blackmatrix7：233,634
 - GitMetaio/Surfing：38
 - Hackl0us/GeoIP2-CN：7,066
 - IPinfo Lite：92,386
 - MetaCubeX：231,300
-- Repository supplements：48
+- Repository supplements：61
 - TG-Twilight/AWAvenue：1,025
 - X-Shelby IPv4：8,054
 - X-Shelby IPv6：4,668
-- ispip.clang.cn：1,871
+- ispip.clang.cn：1,805
 
 【最终分类统计】
 geosite.dat：9 个分类
-  - cn：113,443
+  - cn：113,404
   - geolocation-!cn：29,614
   - github：49
   - google：898
@@ -33,7 +33,7 @@ geosite.dat：9 个分类
   - openai：47
   - private：141
   - telegram：28
-  - video：822
+  - video：871
 geoip.dat：5 个分类
   - cn：24,374
   - google：6,698
