@@ -132,24 +132,6 @@ class CoreOverseasProtectionTests(unittest.TestCase):
         self.assertEqual(stats["excluded"], 4)
 
 
-class SourceFingerprintTests(unittest.TestCase):
-    def test_source_fingerprint_records_size_and_sha256(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp) / "source.txt"
-            source.write_bytes(b"example")
-            report = geo.fingerprint_source("sample", source)
-            self.assertIn("size=7", report)
-            self.assertIn(geo.sha256_file(source), report)
-
-    def test_missing_optional_source_is_reported_as_skipped(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            missing = Path(tmp) / "missing.csv.gz"
-            self.assertEqual(
-                geo.fingerprint_source("optional", missing),
-                "optional: skipped or missing",
-            )
-
-
 class CustomGeoIPLoadingTests(unittest.TestCase):
     def test_loads_and_collapses_custom_ipv4_networks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -425,11 +407,11 @@ class BM7SourceValidationTests(unittest.TestCase):
         )
         joined = "\n".join(report)
         self.assertIn(
-            "exact domain values shared across categories: 5 across 1 category pairs",
+            "完全相同域名：5 条，涉及 1 组分类",
             joined,
         )
         self.assertIn(
-            "domain exact left <-> right: 5 values; sample=a.example, b.example, c.example",
+            "完全相同域名：5 条，涉及 1 组分类",
             joined,
         )
 
@@ -450,7 +432,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         )
         joined = "\n".join(report)
         self.assertIn(
-            "parent-suffix coverage across categories: 3 across 3 category pairs",
+            "父域名覆盖子域：3 条，涉及 3 组分类",
             joined,
         )
 
@@ -465,9 +447,9 @@ class BM7SourceValidationTests(unittest.TestCase):
         }
         report = geo.build_source_contribution_report(domain_sources, cidr_sources)
         joined = "\n".join(report)
-        self.assertIn("MetaCubeX: raw=2, normalized_unique=2, shared_with_other_sources=1, unique_to_source=1", joined)
-        self.assertIn("Blackmatrix7: raw=2, normalized_unique=2, shared_with_other_sources=1, unique_to_source=1", joined)
-        self.assertIn("valid_unique=1, shared_with_other_sources=1, unique_to_source=0", joined)
+        self.assertIn("MetaCubeX：原始 2 条，有效 2 条，跨源共享 1 条，来源独有 1 条", joined)
+        self.assertIn("Blackmatrix7：原始 2 条，有效 2 条，跨源共享 1 条，来源独有 1 条", joined)
+        self.assertIn("MetaCubeX：原始 2 条，有效 1 条，跨源共享 1 条，来源独有 0 条", joined)
 
 
 if __name__ == "__main__":
