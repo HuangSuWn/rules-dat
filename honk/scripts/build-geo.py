@@ -26,6 +26,7 @@ import csv
 import datetime
 import gzip
 import hashlib
+import heapq
 import ipaddress
 import os
 import re
@@ -882,30 +883,54 @@ def build_cross_category_overlap_report(
                 continue
         ip_networks[code] = list(collapse_networks(networks))
 
-    # Both per-category lists are collapsed and sorted, so a two-pointer sweep
-    # finds one representative overlap per category pair without quadratic scans.
+    # Sweep all CIDR intervals once per address family. The previous code
+    # compared every pair of categories independently, repeatedly walking
+    # large CIDR lists even when categories had no overlap. A sorted interval
+    # sweep expires inactive ranges with a min-heap and records only the first
+    # overlap sample for each category pair.
     cidr_pairs: dict[tuple[str, str], tuple[str, str]] = {}
-    codes = sorted(ip_networks)
-    for index, left_code in enumerate(codes):
-        left_nets = ip_networks[left_code]
-        for right_code in codes[index + 1:]:
-            right_nets = ip_networks[right_code]
-            i = j = 0
-            while i < len(left_nets) and j < len(right_nets):
-                left_net, right_net = left_nets[i], right_nets[j]
-                if left_net.version < right_net.version:
-                    i += 1
+    for version in (4, 6):
+        records = [
+            (
+                int(network.network_address),
+                int(network.broadcast_address),
+                code,
+                str(network),
+            )
+            for code, networks in ip_networks.items()
+            for network in networks
+            if network.version == version
+        ]
+        records.sort(key=lambda item: (item[0], item[1], item[2]))
+
+        active_heap: list[tuple[int, int, str]] = []
+        active_by_category: dict[str, dict[int, tuple[int, str]]] = {}
+        sequence = 0
+        for start, end, code, network_text in records:
+            while active_heap and active_heap[0][0] < start:
+                _, old_id, old_code = heapq.heappop(active_heap)
+                old_items = active_by_category.get(old_code)
+                if old_items is not None:
+                    old_items.pop(old_id, None)
+                    if not old_items:
+                        del active_by_category[old_code]
+
+            for other_code, active_items in active_by_category.items():
+                if other_code == code:
                     continue
-                if right_net.version < left_net.version:
-                    j += 1
+                pair = (other_code, code) if other_code < code else (code, other_code)
+                if pair in cidr_pairs:
                     continue
-                if left_net.overlaps(right_net):
-                    cidr_pairs[(left_code, right_code)] = (str(left_net), str(right_net))
-                    break
-                if int(left_net.broadcast_address) < int(right_net.network_address):
-                    i += 1
-                else:
-                    j += 1
+                _, sample_network = next(iter(active_items.values()))
+                cidr_pairs[pair] = (
+                    (sample_network, network_text)
+                    if other_code == pair[0]
+                    else (network_text, sample_network)
+                )
+
+            sequence += 1
+            active_by_category.setdefault(code, {})[sequence] = (end, network_text)
+            heapq.heappush(active_heap, (end, sequence, code))
 
     lines = ["[Cross-Category Overlap Report]"]
     lines.append(
