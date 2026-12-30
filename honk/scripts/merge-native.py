@@ -152,7 +152,8 @@ def merge_geosite(
 ) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geosite(base_path)
-    native = geo.read_geosite(native_path)
+    native_read_categories = categories | set(geo.CORE_OVERSEAS_PROTECT_CATEGORIES)
+    native = geo.read_geosite(native_path, categories=native_read_categories)
     normalized_native: dict[str, list[tuple]] = {}
     for code, entries in native.items():
         target = geo.output_category_code(code)
@@ -217,7 +218,8 @@ def merge_geoip(
 ) -> dict:
     rename_map = rename_map or {}
     base = geo.read_geoip(base_path)
-    native = geo.read_geoip(native_path)
+    native_read_categories = categories | PROTECTED_GEOIP_CATEGORIES
+    native = geo.read_geoip(native_path, categories=native_read_categories)
     normalized_native: dict[str, list[tuple[bytes, int]]] = {}
     for code, entries in native.items():
         normalized_native.setdefault(geo.output_category_code(code, geoip=True), []).extend(entries)
@@ -235,17 +237,11 @@ def merge_geoip(
         target = geo.output_category_code(code, geoip=True)
         output.setdefault(target, []).extend(entries)
 
-    for code, entries in output.items():
-        networks = [
-            ipaddress.ip_network((ipaddress.ip_address(raw), prefix), strict=False)
-            for raw, prefix in entries
-        ]
-        collapsed4 = ipaddress.collapse_addresses([net for net in networks if net.version == 4])
-        collapsed6 = ipaddress.collapse_addresses([net for net in networks if net.version == 6])
-        output[code] = [
-            (net.network_address.packed, net.prefixlen)
-            for net in list(collapsed4) + list(collapsed6)
-        ]
+    # Reuse categories that are already canonical and disjoint; only re-aggregate
+    # merged buckets that contain duplicates, overlaps, siblings or non-canonical CIDRs.
+    output, reaggregated_categories, reused_categories = geo.merge_geoip_categories(
+        list(output.items())
+    )
     protected_removed, protected_hits = protect_cn_geoip(output, normalized_native)
     if excluded_categories and "cn" in excluded_categories:
         raise ValueError(
@@ -264,6 +260,8 @@ def merge_geoip(
         "categories": len(output),
         "protected_cn_networks_adjusted": protected_removed,
         "protected_cn_networks_touched": protected_hits,
+        "cidr_categories_reaggregated": reaggregated_categories,
+        "cidr_categories_reused": reused_categories,
         "excluded_categories_removed": excluded_count,
         "category_counts": category_counts,
     }
