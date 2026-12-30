@@ -15,69 +15,48 @@ import shutil
 
 class RuleParser:
     def parse_adguard_file(self, yaml_file_path, output_directory):
-        """
-        处理 AdGuard 链接并返回解析后的 JSON 数据。
-        """
+        """Download all required AdGuard sources and compile them to SRS."""
         try:
-            with open(yaml_file_path, 'r') as file:
+            with open(yaml_file_path, "r", encoding="utf-8") as file:
                 data = yaml.safe_load(file)
-                logging.debug(f"解析的 YAML 数据: {data}")
+            if not isinstance(data, dict):
+                raise ValueError(f"Invalid AdGuard source config: {yaml_file_path}")
 
-            rule_set_name = os.path.basename(yaml_file_path).split('.')[0]
-            adg_links = data.get('adguard', [])
+            rule_set_name = os.path.basename(yaml_file_path).split(".")[0]
+            adg_links = data.get("adguard", [])
+            if not isinstance(adg_links, list) or not adg_links:
+                raise ValueError(f"No AdGuard URLs configured in {yaml_file_path}")
+
             unique_lines = set()
+            for link in sorted(set(adg_links)):
+                response = requests.get(link, timeout=(10, 60))
+                response.raise_for_status()
+                unique_lines.update(
+                    line.strip() for line in response.text.splitlines() if line.strip()
+                )
+            if not unique_lines:
+                raise ValueError(f"All AdGuard sources were empty: {yaml_file_path}")
 
-            # 遍历每个 AdGuard 规则文件链接，获取并处理数据
-            for link in adg_links:
-                try:
-                    response = requests.get(link)
-                    response.raise_for_status()
-                    raw_data = response.text
+            with tempfile.TemporaryDirectory(prefix="adguard-") as tmp_dir:
+                input_path = os.path.join(tmp_dir, "adguard_combined.txt")
+                with open(input_path, "w", encoding="utf-8") as file:
+                    file.write("\n".join(sorted(unique_lines)))
 
-                    # 将数据按行分割，并添加到集合中去重
-                    lines = raw_data.splitlines()
-                    for line in lines:
-                        if line.strip():  # 过滤掉空行
-                            unique_lines.add(line.strip())
-
-                except requests.RequestException as e:
-                    logging.error(f"获取链接 {link} 时出错: {e}")
-
-            # 创建临时目录和文件
-            tmp_dir = tempfile.mkdtemp()
-            logging.debug(f"创建临时目录: {tmp_dir}")
-            adguard_file_path = os.path.join(tmp_dir, "adguard_combined.txt")
-
-            # 将去重后的行写入临时文件
-            with open(adguard_file_path, "w") as f:
-                f.write("\n".join(sorted(unique_lines)))  # 排序并写入文件
-
-            # 执行 sing-box 转换为 srs 格式
-            srs_file_path = os.path.join(output_directory, "{}.srs".format(rule_set_name))
-            conversion_command = [
-                "sing-box", "rule-set", "convert", "--type", "adguard",
-                "--output", srs_file_path, adguard_file_path
-            ]
-            logging.debug(f"执行转换命令: {' '.join(conversion_command)}")
-
-            result = subprocess.run(conversion_command, capture_output=True, text=True)
-            if result.returncode != 0:
-                logging.error(f"转换命令失败，错误信息: {result.stderr}")
-                return None
-
-            # 确认 .srs 文件已经生成
-            if not os.path.exists(srs_file_path):
-                logging.error(f"转换失败，没有找到生成的 SRS 文件: {srs_file_path}")
-                return None
-
-
-            # 清理临时文件
-            os.remove(adguard_file_path)
-            os.rmdir(tmp_dir)  # 删除临时目录
-
-        except Exception as e:
-            logging.error(f"处理 AdGuard 文件时出错: {e}")
-            return None
+                srs_path = os.path.join(output_directory, f"{rule_set_name}.srs")
+                command = [
+                    "sing-box", "rule-set", "convert", "--type", "adguard",
+                    "--output", srs_path, input_path,
+                ]
+                result = subprocess.run(command, capture_output=True, text=True, check=False)
+                if result.returncode != 0:
+                    raise RuntimeError(
+                        f"AdGuard conversion failed for {yaml_file_path}: {result.stderr.strip()}"
+                    )
+                if not os.path.isfile(srs_path) or os.path.getsize(srs_path) == 0:
+                    raise RuntimeError(f"AdGuard conversion produced no valid SRS: {srs_path}")
+            return True
+        except Exception as exc:
+            raise RuntimeError(f"AdGuard source build failed: {yaml_file_path}: {exc}") from exc
 
     def parse_littlesnitch_file(self, link, retries=3, delay=5):
         """
@@ -88,7 +67,7 @@ class RuleParser:
 
             for attempt in range(retries):
                 try:
-                    response = requests.get(link)
+                    response = requests.get(link, timeout=(10, 60))
                     response.raise_for_status()  # 如果请求失败，抛出异常
                     break  # 请求成功，退出循环
                 except requests.exceptions.RequestException as e:
@@ -212,7 +191,7 @@ class RuleParser:
             srs_file_path = os.path.join(tmp_dir, os.path.basename(url))
 
             # 下载文件
-            response = requests.get(url)
+            response = requests.get(url, timeout=(10, 60))
             response.raise_for_status()  # 确保请求成功
             with open(srs_file_path, 'wb') as file:
                 file.write(response.content)
@@ -233,7 +212,7 @@ class RuleParser:
 
             # 创建临时文件用于存储下载的 JSON 文件
             with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_file:
-                response = requests.get(json_file_url, stream=True)
+                response = requests.get(json_file_url, stream=True, timeout=(10, 60))
                 response.raise_for_status()  # 检查请求是否成功
                 for chunk in response.iter_content(chunk_size=8192):
                     tmp_file.write(chunk)
@@ -265,13 +244,17 @@ class RuleParser:
         生成合并后的 JSON 文件并返回处理统计信息。
         """
         # 去重链接
-        unique_links = list(set(links))
+        unique_links = sorted(set(links))
 
         json_file_list = []
         for link in unique_links:
             json_file = self.parse_link_file_to_json(link)
+            if not isinstance(json_file, dict) or not isinstance(json_file.get("rules"), list):
+                raise RuntimeError(f"规则源解析失败或结构无效：{link}")
             json_file_list.append(json_file)
 
+        if not json_file_list:
+            raise RuntimeError(f"{rule_set_name}: 没有成功读取任何规则源")
         # 如果只有一个 JSON 文件，直接保存，不调用 merge_json
         if len(json_file_list) == 1 and config.trust_upstream:
             single_file_stats = json_file_list[0]
@@ -311,8 +294,7 @@ class RuleParser:
                 with open(output_file, 'w', encoding='utf-8') as file:
                     json.dump(final_rules, file, ensure_ascii=False, indent=4)
             except Exception as e:
-                logging.error(f"保存 JSON 文件时出错: {e}")
-                return {"error": str(e)}
+                raise RuntimeError(f"保存 JSON 文件失败：{output_file}: {e}") from e
 
             # 返回统计信息
             return statistics
@@ -337,17 +319,16 @@ class RuleParser:
 
         # 第一轮合并与去重
         for json_file in json_file_list:
-            try:
-                for rule in json_file.get("rules", []):
-                    if isinstance(rule, dict):
-                        for category, values in rule.items():
-                            if category in merged_rules and values:
-                                if isinstance(values, list):
-                                    merged_rules[category].update(values)
-                                elif isinstance(values, str):
-                                    merged_rules[category].add(values)
-            except Exception as e:
-                logging.error(f"解析 JSON 数据时出错: {e}")
+            if not isinstance(json_file, dict) or not isinstance(json_file.get("rules"), list):
+                raise RuntimeError(f"{rule_set_name}: 上游 JSON 结构无效")
+            for rule in json_file.get("rules", []):
+                if isinstance(rule, dict):
+                    for category, values in rule.items():
+                        if category in merged_rules and values:
+                            if isinstance(values, list):
+                                merged_rules[category].update(values)
+                            elif isinstance(values, str):
+                                merged_rules[category].add(values)
 
         # 使用与 Honk 相同的域名 Trie 与 CIDR 聚合引擎。
         original_domain_count = len(merged_rules.get("domain", set()))
@@ -380,7 +361,7 @@ class RuleParser:
             with open(output_file, 'w', encoding='utf-8') as file:
                 json.dump({"version": 4, "rules": final_rules}, file, ensure_ascii=False, indent=4)
         except Exception as e:
-            logging.error(f"保存 JSON 文件时出错: {e}")
+            raise RuntimeError(f"保存 JSON 文件失败：{output_file}: {e}") from e
 
         # 返回统计信息
         return {
@@ -407,7 +388,14 @@ class RuleParser:
 
             # 解编译 SRS 文件为 JSON
             output_json_path = srs_file.replace(".srs", ".json")
-            os.system(f"sing-box rule-set decompile --output {output_json_path} {srs_file}")
+            result = subprocess.run(
+                ["sing-box", "rule-set", "decompile", "--output", output_json_path, srs_file],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(f"SRS 反编译失败：{srs_file}: {result.stderr.strip()}")
             # logging.info(f"成功将 SRS 文件 {srs_file} 解编译为 JSON 文件 {output_json_path}")
 
             # 读取解编译后的 JSON 文件并返回
@@ -469,7 +457,7 @@ class RuleParser:
                     rule_entry = {pattern: [address.strip() for address in addresses]}
                     result_rules["rules"].append(rule_entry)
 
-            domain_entries = list(set(domain_entries))
+            domain_entries = sorted(set(domain_entries))
             if domain_entries:
                 result_rules["rules"].insert(0, {'domain': domain_entries})
 
@@ -482,7 +470,7 @@ class RuleParser:
 
     def process_category_files(self, directory):
         # 找到包含 category 的文件并按类别分组
-        category_files = [f for f in os.listdir(directory) if "category" in f and f.endswith('.json')]
+        category_files = sorted(f for f in os.listdir(directory) if "category" in f and f.endswith('.json'))
         grouped_files = defaultdict(list)
 
         # 按类别分组文件，例如 geoip-category-communitaion.json -> geoip-category-communitaion
@@ -491,15 +479,15 @@ class RuleParser:
             grouped_files[base_name].append(file)
 
         # 分别处理每一组文件
-        for category, files in grouped_files.items():
+        for category, files in sorted(grouped_files.items()):
             logging.info(f"处理类别：{category}")
-            self.process_single_category(directory, category, files)
+            self.process_single_category(directory, category, sorted(files))
 
     def process_single_category(self, directory, category, files):
         # 分组文件
-        general_files = [f for f in files if "@" not in f]
-        non_cn_files = [f for f in files if "@!cn" in f]
-        cn_files = [f for f in files if "@cn" in f]
+        general_files = sorted(f for f in files if "@" not in f)
+        non_cn_files = sorted(f for f in files if "@!cn" in f)
+        cn_files = sorted(f for f in files if "@cn" in f)
 
         # 如果没有全体文件，跳过
         if not general_files:
@@ -587,23 +575,33 @@ class RuleParser:
             shutil.rmtree(output_directory)
         os.makedirs(output_directory)
 
-        yaml_files = [f for f in os.listdir(source_directory) if f.endswith('.yaml')]
+        yaml_files = sorted(f for f in os.listdir(source_directory) if f.endswith('.yaml'))
         for yaml_file in yaml_files:
             print('正在处理{}'.format(yaml_file))
             yaml_file_path = os.path.join(source_directory, yaml_file)
             # 检查 adg文件
             if any(keyword in yaml_file for keyword in config.adg_keyword):
-                self.parse_adguard_file(yaml_file_path, output_directory)
+                if not self.parse_adguard_file(yaml_file_path, output_directory):
+                    raise RuntimeError(f"AdGuard parsing failed: {yaml_file_path}")
             else:
                 self.parse_yaml_file(yaml_file_path, output_directory)
 
         # 生成 SRS 文件
         self.process_category_files(output_directory) # 拆分!cn规则 与 cn规则
-        json_files = [f for f in os.listdir(output_directory) if f.endswith('.json')]
+        json_files = sorted(f for f in os.listdir(output_directory) if f.endswith('.json'))
         for json_file in json_files:
             json_file_path = os.path.join(output_directory, json_file)
             srs_path = json_file_path.replace(".json", ".srs")
-            os.system(f"sing-box rule-set compile --output {srs_path} {json_file_path}")
+            result = subprocess.run(
+                ["sing-box", "rule-set", "compile", "--output", srs_path, json_file_path],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(f"SRS 编译失败：{json_file_path}: {result.stderr.strip()}")
+            if not os.path.isfile(srs_path) or os.path.getsize(srs_path) == 0:
+                raise RuntimeError(f"SRS 编译未生成有效文件：{srs_path}")
             logging.debug(f"成功生成 SRS 文件 {srs_path}")
 
 
