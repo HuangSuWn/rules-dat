@@ -74,13 +74,21 @@ CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
 # Rust regex crate 不支持环视和反向引用
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
-# Extra mainland TV/video sources not already present in Blackmatrix7 ChinaMedia.
-# Keep BiliBili, DouYin and ChinaMedia in their existing dedicated buckets.
+# Additional mainland video, film and live-streaming sources beyond ChinaMedia.
+# BiliBili, DouYin and CCTV are already covered by their existing buckets/sources.
 CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "BesTV",
     "HuaShuTV",
     "LeTV",
     "PPTV",
+    "TencentVideo",
+    "iQIYI",
+    "Youku",
+    "Migu",
+    "HunanTV",
+    "AcFun",
+    "Douyu",
+    "HuYa",
 )
 
 
