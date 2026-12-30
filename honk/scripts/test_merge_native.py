@@ -164,6 +164,42 @@ class NativeMergeTests(unittest.TestCase):
             builder.normalize_rename_map({"native_geosite_rename": {"overseas": ""}}, "native_geosite_rename")
 
 
+    def test_grouped_native_lists_and_rename_maps_are_read(self):
+        config = {
+            "native": {
+                "geosite": ["bilibili"],
+                "geoip": ["cn"],
+                "rename": {
+                    "geosite": {"chinamedia": "video"},
+                    "geoip": {"lan": "private"},
+                },
+            },
+            "exclude": {
+                "categories": ["fakeip-filter"],
+                "geosite": ["video"],
+            },
+        }
+        self.assertEqual(
+            builder.normalize_list(config, "native_geosite_categories"),
+            {"bilibili"},
+        )
+        self.assertEqual(
+            builder.normalize_list(config, "native_geoip_categories", geoip=True),
+            {"cn"},
+        )
+        self.assertEqual(
+            builder.normalize_rename_map(config, "native_geosite_rename"),
+            {"chinamedia": "video"},
+        )
+        self.assertEqual(
+            builder.normalize_rename_map(config, "native_geoip_rename", geoip=True),
+            {"lan": "private"},
+        )
+        self.assertEqual(
+            builder.normalize_list(config, "exclude_geosite_categories"),
+            {"video"},
+        )
+
     def test_custom_geoip_merges_without_requiring_native_category(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -687,6 +723,11 @@ class NativeMergeTests(unittest.TestCase):
             builder.exclude_final_categories(
                 Path("/tmp/unused"),
                 {"exclude_categories": ["cn"]},
+            )
+        with self.assertRaisesRegex(ValueError, "required geoip:cn"):
+            builder.exclude_final_categories(
+                Path("/tmp/unused"),
+                {"exclude": {"categories": ["cn"]}},
             )
 
     def test_protected_geoip_categories_include_apple(self):
