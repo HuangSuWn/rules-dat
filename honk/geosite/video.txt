@@ -49,3 +49,8 @@ suffix:yy.com
 suffix:yy.com.cn
 suffix:yyclouds.com
 suffix:yystatic.com
+# 央视频、1905电影网与搜狐视频
+suffix:yangshipin.cn
+suffix:1905.com
+suffix:tv.sohu.com
+suffix:v.sohu.com
