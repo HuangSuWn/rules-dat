@@ -643,39 +643,87 @@ def preserve_custom_cn_entries(
     return max(0, len(cleaned) - before)
 
 
-def remove_custom_cn_overlaps(
-    mapping: dict[str, list[tuple]],
-    custom_entries: list[tuple[int, str]],
-) -> int:
-    """Remove custom-CN-covered domain rules from every non-CN category."""
-    if not custom_entries:
-        return 0
+GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "cn")
 
-    normalized, _ = deduplicate_domain_entries(
-        custom_entries,
-        keyword_type=T_KEYWORD,
-        regex_type=T_REGEX,
-        suffix_type=T_DOMAIN,
-        full_type=T_FULL,
-    )
-    exact_entries = set(normalized)
-    suffix_trie = build_trie_from_entries(normalized)
+
+def apply_geosite_category_priority(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Apply private > lan > cn > all other GeoSite categories."""
+    protected_entries: list[tuple[int, str]] = []
+    processed: set[str] = set()
     removed = 0
 
-    for category, entries in mapping.items():
-        if category == "cn":
+    def overlaps(kind: int, value: str, protected: list[tuple[int, str]]) -> bool:
+        if not protected:
+            return False
+
+        exact_entries = set(protected)
+        domain_rules = [
+            (rule_kind, rule_value)
+            for rule_kind, rule_value in protected
+            if rule_kind in (T_DOMAIN, T_FULL)
+        ]
+        suffixes = [
+            (rule_kind, rule_value)
+            for rule_kind, rule_value in domain_rules
+            if rule_kind == T_DOMAIN
+        ]
+        suffix_trie = build_trie_from_entries(suffixes)
+        protected_ancestors = set()
+        for _, rule_value in domain_rules:
+            labels = rule_value.split(".")
+            for index in range(len(labels)):
+                protected_ancestors.add(".".join(labels[index:]))
+
+        if (kind, value) in exact_entries:
+            return True
+        if kind in (T_DOMAIN, T_FULL):
+            if suffix_trie.covered_by(value):
+                return True
+            if kind == T_DOMAIN and value in protected_ancestors:
+                return True
+
+        protected_keywords = [
+            rule_value for rule_kind, rule_value in protected
+            if rule_kind == T_KEYWORD
+        ]
+        if kind in (T_DOMAIN, T_FULL, T_KEYWORD) and any(
+            keyword in value for keyword in protected_keywords
+        ):
+            return True
+
+        if kind == T_FULL:
+            for rule_kind, rule_value in protected:
+                if rule_kind == T_REGEX:
+                    pattern = clean_regex(rule_value)
+                    if pattern and re.search(pattern, value):
+                        return True
+        return False
+
+    for category in GEOSITE_CATEGORY_PRIORITY:
+        if category not in mapping:
             continue
-        kept = []
-        for entry in entries:
-            kind, value, *rest = entry
-            covered = (kind, value) in exact_entries
-            if kind in (T_DOMAIN, T_FULL):
-                covered = covered or suffix_trie.covered_by(value)
-            if covered:
-                removed += 1
-            else:
-                kept.append(entry)
-        mapping[category] = kept
+
+        # Earlier priority categories have already filtered this category.
+        protected_entries.extend(
+            (kind, value)
+            for kind, value, *_ in mapping.get(category, [])
+        )
+
+        for lower_category in list(mapping):
+            if lower_category in processed or lower_category == category:
+                continue
+            kept = []
+            for entry in mapping[lower_category]:
+                kind, value, *rest = entry
+                if overlaps(kind, value, protected_entries):
+                    removed += 1
+                else:
+                    kept.append(entry)
+            mapping[lower_category] = kept
+
+        processed.add(category)
 
     return removed
 
@@ -1688,14 +1736,12 @@ def main() -> None:
             f"{final_geolocation_not_cn_removed} entries"
         )
 
-    custom_cn_overlap_removed = remove_custom_cn_overlaps(
-        out_sites, custom_sites.get("cn", [])
-    )
-    if custom_cn_overlap_removed:
-        final_geosite_totals["final"] -= custom_cn_overlap_removed
+    priority_overlap_removed = apply_geosite_category_priority(out_sites)
+    if priority_overlap_removed:
+        final_geosite_totals["final"] -= priority_overlap_removed
         final_geosite_report.append(
-            "geosite/custom CN priority: other categories removed "
-            f"{custom_cn_overlap_removed} overlapping entries"
+            "geosite priority (private > lan > cn): lower categories removed "
+            f"{priority_overlap_removed} overlapping entries"
         )
 
     print(
