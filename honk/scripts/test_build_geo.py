@@ -969,5 +969,61 @@ class BM7SourceValidationTests(unittest.TestCase):
         ])
 
 
+class GeoDataSelectionAndRegressionTests(unittest.TestCase):
+    def test_read_geosite_decodes_only_selected_categories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geosite.dat"
+            geo.write_geosite(path, {
+                "cn": [(geo.T_DOMAIN, "example.cn", [])],
+                "google": [(geo.T_DOMAIN, "google.com", [])],
+            })
+            selected = geo.read_geosite(path, categories={"cn"})
+            self.assertEqual(set(selected), {"cn"})
+            self.assertEqual(selected["cn"], [(geo.T_DOMAIN, "example.cn", [])])
+
+    def test_read_geoip_decodes_only_selected_categories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "geoip.dat"
+            geo.write_geoip(path, {
+                "cn": [(bytes([1, 1, 1, 0]), 24)],
+                "google": [(bytes([8, 8, 8, 0]), 24)],
+            })
+            selected = geo.read_geoip(path, categories={"cn"})
+            self.assertEqual(set(selected), {"cn"})
+            self.assertEqual(selected["cn"], [(bytes([1, 1, 1, 0]), 24)])
+
+    def test_video_count_guard_accepts_current_floor_and_rejects_regression(self):
+        accepted = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(500)]}
+        self.assertEqual(geo.validate_video_geosite_count(accepted), 500)
+
+        regressed = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(499)]}
+        with self.assertRaisesRegex(ValueError, r"geosite:video unexpectedly small.*minimum: 500"):
+            geo.validate_video_geosite_count(regressed)
+
+        with self.assertRaisesRegex(ValueError, r"geosite:video unexpectedly small"):
+            geo.validate_video_geosite_count({})
+
+    def test_ipinfo_lite_uses_named_columns_and_requires_cn_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ipinfo.csv"
+            rows = ["country_code,extra,network"]
+            rows.extend("CN,x,10.0.0.0/8" for _ in range(10_000))
+            path.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+            result = geo.read_ipinfo_lite_cn(path)
+            self.assertEqual(len(result), 10_000)
+            self.assertEqual(result[0], "10.0.0.0/8")
+
+    def test_ipinfo_lite_rejects_missing_columns_and_empty_cn_extract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ipinfo.csv"
+            path.write_text("network,country\\n10.0.0.0/8,CN\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "network and country_code"):
+                geo.read_ipinfo_lite_cn(path)
+
+            path.write_text("network,country_code\\n1.1.1.0/24,US\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "extraction unexpectedly small"):
+                geo.read_ipinfo_lite_cn(path)
+
+
 if __name__ == "__main__":
     unittest.main()
