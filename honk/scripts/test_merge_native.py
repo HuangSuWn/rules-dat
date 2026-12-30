@@ -312,6 +312,41 @@ class NativeMergeTests(unittest.TestCase):
             ])
             self.assertTrue(cn_trie.covered_by("mf.tzgm.cn"))
 
+    def test_excluded_video_does_not_suppress_cn_or_lower_categories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            builder.geo.write_geosite(base, {
+                "private": [(builder.geo.T_DOMAIN, "private.test", [])],
+                "lan": [(builder.geo.T_DOMAIN, "lan.test", [])],
+                "video": [(builder.geo.T_DOMAIN, "video.test", [])],
+                "cn": [
+                    (builder.geo.T_FULL, "api.video.test", []),
+                    (builder.geo.T_DOMAIN, "cn.test", []),
+                ],
+                "google": [
+                    (builder.geo.T_FULL, "cdn.video.test", []),
+                    (builder.geo.T_FULL, "cdn.cn.test", []),
+                    (builder.geo.T_DOMAIN, "google.com", []),
+                ],
+            })
+            builder.geo.write_geosite(native, {})
+
+            builder.merge_geosite(
+                base, native, set(), excluded_categories={"video"}
+            )
+            sites = builder.geo.read_geosite(base)
+            self.assertNotIn("video", sites)
+            self.assertIn(
+                (builder.geo.T_FULL, "api.video.test", []),
+                sites["cn"],
+            )
+            self.assertEqual(sites["google"], [
+                (builder.geo.T_FULL, "cdn.video.test", []),
+                (builder.geo.T_DOMAIN, "google.com", []),
+            ])
+
     def test_hybrid_merge_enforces_private_lan_video_cn_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
