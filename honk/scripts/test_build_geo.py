@@ -215,6 +215,14 @@ class CustomGeoIPLoadingTests(unittest.TestCase):
 
 
 class FinalCoreProtectionTests(unittest.TestCase):
+    def test_final_geosite_protection_does_not_create_missing_cn(self):
+        mapping = {"proxy": [(geo.T_DOMAIN, "example.com", [])]}
+        removed = geo.protect_core_overseas_geosite(
+            mapping, [(geo.T_DOMAIN, "overseas.example")]
+        )
+        self.assertEqual(removed, 0)
+        self.assertNotIn("cn", mapping)
+
     def test_final_geosite_protection_runs_after_category_remerge(self):
         mapping = {"cn": [
             (geo.T_FULL, "api.apple.com", [b"region=global"]),
