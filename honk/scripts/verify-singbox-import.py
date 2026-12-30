@@ -35,7 +35,28 @@ def main() -> None:
         geo.validate_cn_geosite_count(sites)
 
     if args.native_dist:
+        native_sites = geo.read_geosite(args.native_dist / "geosite.dat")
         native_ips = geo.read_geoip(args.native_dist / "geoip.dat")
+        if "cn" in sites:
+            custom_cn = geo.load_custom_geosite(geo.HERE.parent / "geosite").get("cn", [])
+            custom_cn_keys = {(kind, value) for kind, value, *_ in custom_cn}
+            core_categories = {
+                code: list(sites.get(code, [])) + list(native_sites.get(code, []))
+                for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+            }
+            protected_core = geo.build_core_overseas_protection(
+                core_categories,
+                list(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
+            )
+            cn_probe = {
+                "cn": [
+                    entry for entry in sites["cn"]
+                    if (entry[0], entry[1]) not in custom_cn_keys
+                ]
+            }
+            assert geo.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
+                "hybrid geosite:cn still overlaps protected core overseas selectors"
+            )
         site_priority_probe = {
             code: list(entries) for code, entries in sites.items()
         }
