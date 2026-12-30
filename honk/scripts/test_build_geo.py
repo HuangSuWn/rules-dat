@@ -251,14 +251,14 @@ class FinalCoreProtectionTests(unittest.TestCase):
                 (geo.T_FULL, "colab.research.google.com", []),
                 (geo.T_FULL, "api.openai.com", []),
                 (geo.T_DOMAIN, "apple.com", []),
-                (geo.T_REGEX, r"^api\\.apple\\.com$", []),
+                (geo.T_REGEX, r"^api\.apple\.com$", []),
                 (geo.T_KEYWORD, "apple", []),
                 (geo.T_FULL, "safe.example.cn", []),
             ]
         }
         protected = [
             (geo.T_KEYWORD, "colab"),
-            (geo.T_REGEX, r"^api\\.openai\\.com$"),
+            (geo.T_REGEX, r"^api\.openai\.com$"),
             (geo.T_FULL, "api.apple.com"),
         ]
 
