@@ -162,6 +162,50 @@ class SingBoxImportTests(unittest.TestCase):
             self.assertEqual(site_stats["excluded_files"], 1)
             self.assertEqual(ip_stats["excluded_files"], 1)
 
+    def test_geosite_conversion_allows_missing_cn_and_keeps_other_priorities(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixtures = {
+                "geosite-lan.json": [{"domain_suffix": ["lan.test"]}],
+                "geosite-google.json": [{"domain": ["cdn.lan.test", "google.com"]}],
+            }
+            for filename, rules in fixtures.items():
+                (root / filename).write_text(
+                    json.dumps({"version": 4, "rules": rules}),
+                    encoding="utf-8",
+                )
+            output = root / "geosite.dat"
+            stats = builder.convert_geosite(root, output)
+            parsed = builder.geo.read_geosite(output)
+            self.assertNotIn("cn", parsed)
+            self.assertEqual(stats["priority_overlaps_removed"], 1)
+            self.assertEqual(parsed["lan"], [
+                (builder.geo.T_DOMAIN, "lan.test", []),
+            ])
+            self.assertEqual(parsed["google"], [
+                (builder.geo.T_FULL, "google.com", []),
+            ])
+
+    def test_geosite_exclusion_runs_before_priority_and_does_not_affect_geoip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["cdn.cn.test"]}],
+            }), encoding="utf-8")
+            (root / "geosite-google.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["cdn.cn.test", "google.com"]}],
+            }), encoding="utf-8")
+            output = root / "geosite.dat"
+            builder.convert_geosite(root, output, {"cn"})
+            parsed = builder.geo.read_geosite(output)
+            self.assertNotIn("cn", parsed)
+            self.assertEqual(parsed["google"], [
+                (builder.geo.T_FULL, "cdn.cn.test", []),
+                (builder.geo.T_FULL, "google.com", []),
+            ])
+
     def test_missing_geosite_input_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileNotFoundError):
