@@ -1,19 +1,29 @@
-built_at: 2026-12-30T15:20:15+08:00
-source_mode: sing-box
-sing-box source: singbox/dist
-excluded categories: ai, fakeip-filter, pixiv, youtube
-geosite.dat: 10 files (4 excluded), 136562 entries, sha256=5874d231ec2f17532c08ac17125009c0b3de196daff45bcbf219caf1617a1edf
-geoip.dat: 4 files (0 excluded), 25447 entries, sha256=f172218007534f23a4c3ff53a4bc1a26614f65c63ee7c6148297095599c929dc
-
+built_at: 2026-12-30T16:14:14+08:00
 source_mode: hybrid (sing-box base + selected native categories)
+sing-box-derived base: honk/dist
+native source: honk/native-dist
+excluded categories: ai, fakeip-filter, pixiv, youtube
+geosite.dat: 9 categories, 145900 entries, sha256=b32bc95e578c62780022b7f24b5be28b4f256befebaba15019a6675b6b7dc90c
+geoip.dat: 5 categories, 31115 entries, sha256=714641d4306c7c7d4aaec0ac1b6237df63bc9c2f33584b3d22541616ab13400f
+[Native Source Fingerprint Report]
+Blackmatrix7 commit: 0b6897dc17e0c513d25449c935a9694818e32f0c
+MetaCubeX geosite.dat: size=4,403,753 sha256=bec00d6af03846c07318a7c362887d69d08530c4ea14979049138381d24c8ece
+MetaCubeX geoip.dat: size=16,857,557 sha256=ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc
+Surfing custom rules: size=450 sha256=36059c489d97a0ee2977ea8df9fddb0f53a9109a2e1548873c19c4d2acae89ce
+Surfing WebRTC: size=800 sha256=3aadb7c3ce723370f580491e7db0970324a820f91e39acefa9f7bf2e97df10bf
+AWAvenue Ads: size=27,530 sha256=b7fccc4ebe5b5efde2bebb98af9279e34e096d10a474991c66d80e0a86565dcf
+Hackl0us CN IPv4: size=110,925 sha256=87032b5890ee4c97f91affb8e0dd80e8cfeb3294393220b9307ad1a058ce3030
+ispip CN IPv6: size=33,510 sha256=388c7471ef1634d3c7e7eec4d27d81ab18a2529ef02a7726d56d3cb9eb55629e
+X-Shelby CN IPv4: size=126,310 sha256=1f10b7578f6d97924164d4cadfb4a91affc2fe6f321b368c0461aa9c1ffe8cdd
+X-Shelby CN IPv6: size=87,315 sha256=5f481c1371b6235ff7c581441ac61d8a19c2ecf9f1548ec92d16daba65eab5cc
+IPinfo Lite: size=24,087,749 sha256=4ac7d00e5e8d1cb44e363d796af7f1ee30c2de0666cf1a81ae6e9efddf08f961
+
 native geosite categories: bilibili, chinamedia, cn, cn-mirror, douyin, github, google, lan, openai, overseas, private, surfing-direct, telegram, video
 native geoip categories: cn, google, lan, openai, telegram
 custom geoip categories: private
 geosite renamed categories: 6
 geoip renamed categories: 1
-geosite.dat: 9 categories (14 native categories merged)
-geoip.dat: 5 categories (5 native categories merged)
-post-merge CN protection: geosite removed 118 entries; geoip adjusted 7 CN input networks
+post-merge CN protection: geosite removed 501 entries; geoip adjusted 180 CN input networks
 
 [Final Category Inventory]
 geosite.dat (9):
