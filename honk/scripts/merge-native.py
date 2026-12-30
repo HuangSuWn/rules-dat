@@ -339,14 +339,21 @@ def main() -> None:
         native_build_file.read_text(encoding="utf-8").splitlines()
         if native_build_file.is_file() else []
     )
-    native_source_contribution_section = []
+    native_source_names = set()
     if "【来源贡献统计】" in native_build_lines:
         start = native_build_lines.index("【来源贡献统计】") + 1
         end = next(
             (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith(("【", "["))),
             len(native_build_lines),
         )
-        native_source_contribution_section = native_build_lines[start:end]
+        for line in native_build_lines[start:end]:
+            if line.startswith("  ") and "：" in line:
+                source_name = line.strip().split("：", 1)[0]
+                if source_name and source_name not in {"域名规则", "中国 IP 网段"}:
+                    native_source_names.add(source_name)
+    native_source_contribution_section = [
+        f"- {name}：下载成功" for name in sorted(native_source_names)
+    ]
 
     overlap_started = time.perf_counter()
     hybrid_overlap_report = geo.build_cross_category_overlap_report(
