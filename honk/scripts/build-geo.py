@@ -650,10 +650,20 @@ GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 def apply_geosite_category_priority(
     mapping: dict[str, list[tuple]],
     priority_categories: tuple[str, ...] | list[str] | None = None,
+    category_aliases: dict[str, str] | None = None,
 ) -> int:
-    """Apply configured GeoSite priority; unlisted categories are lower priority."""
+    """Apply priority to logical categories, including configured rename aliases."""
     if priority_categories is None:
         priority_categories = load_geosite_category_priority()
+    aliases = {
+        output_category_code(source): output_category_code(target)
+        for source, target in (category_aliases or {}).items()
+    }
+    category_members: dict[str, list[str]] = {}
+    for code in mapping:
+        group = aliases.get(code, code)
+        category_members.setdefault(group, []).append(code)
+
     protected_by_attributes: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
     processed: set[str] = set()
     removed = 0
@@ -711,36 +721,40 @@ def apply_geosite_category_priority(
         return matches
 
     for category in priority_categories:
-        if category not in mapping:
+        members = category_members.get(category, [])
+        if not members:
             continue
 
-        # Earlier priority categories have already filtered this category.
-        for entry in mapping.get(category, []):
-            kind, value, *_ = entry
-            protected_by_attributes.setdefault(attribute_key(entry), []).append(
-                (kind, value)
-            )
+        # All source categories renamed to this target share one priority tier.
+        # Keep their entries separate here; they are physically merged later.
+        for member in members:
+            for entry in mapping.get(member, []):
+                kind, value, *_ = entry
+                protected_by_attributes.setdefault(attribute_key(entry), []).append(
+                    (kind, value)
+                )
 
         matcher_cache = {}
-        for lower_category in list(mapping):
-            if lower_category in processed or lower_category == category:
+        for lower_group, lower_members in category_members.items():
+            if lower_group in processed or lower_group == category:
                 continue
-            kept = []
-            for entry in mapping[lower_category]:
-                kind, value, *_ = entry
-                attrs = attribute_key(entry)
-                if attrs not in matcher_cache:
-                    # An untagged higher-priority selector is universal. A
-                    # tagged selector only overrides entries with the same tags.
-                    protected = list(protected_by_attributes.get((), []))
-                    if attrs:
-                        protected.extend(protected_by_attributes.get(attrs, []))
-                    matcher_cache[attrs] = build_overlap_matcher(protected)
-                if matcher_cache[attrs](kind, value):
-                    removed += 1
-                else:
-                    kept.append(entry)
-            mapping[lower_category] = kept
+            for lower_category in lower_members:
+                kept = []
+                for entry in mapping[lower_category]:
+                    kind, value, *_ = entry
+                    attrs = attribute_key(entry)
+                    if attrs not in matcher_cache:
+                        # An untagged higher-priority selector is universal. A
+                        # tagged selector only overrides entries with the same tags.
+                        protected = list(protected_by_attributes.get((), []))
+                        if attrs:
+                            protected.extend(protected_by_attributes.get(attrs, []))
+                        matcher_cache[attrs] = build_overlap_matcher(protected)
+                    if matcher_cache[attrs](kind, value):
+                        removed += 1
+                    else:
+                        kept.append(entry)
+                mapping[lower_category] = kept
 
         processed.add(category)
 
@@ -1130,6 +1144,38 @@ def load_geosite_category_priority(
     if len(normalized) != len(set(normalized)):
         raise ValueError("honk config geosite_category_priority contains duplicate categories")
     return normalized
+
+def load_geosite_category_aliases(
+    config_source: Path | dict | None = None,
+) -> dict[str, str]:
+    """Load native source-to-target names for priority grouping."""
+    if isinstance(config_source, dict):
+        config = config_source
+    else:
+        config_path = config_source or (HERE.parent / "config.json")
+        if not config_path.is_file():
+            return {}
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+
+    values = get_config_value(config, "native_geosite_rename", {})
+    if not isinstance(values, dict):
+        raise ValueError("honk config native.geosite.rename must be an object")
+    aliases: dict[str, str] = {}
+    for source, target in values.items():
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("honk config native.geosite.rename has an empty source name")
+        if target is None:
+            target = source
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("honk config native.geosite.rename has an empty target name")
+        source_code = output_category_code(source.strip())
+        target_code = output_category_code(target.strip())
+        if source_code in aliases and aliases[source_code] != target_code:
+            raise ValueError(
+                f"Conflicting normalized native.geosite.rename source: {source_code}"
+            )
+        aliases[source_code] = target_code
+    return aliases
 
 
 def load_excluded_geosite_categories(config_source: Path | dict | None = None) -> set[str]:
@@ -1807,8 +1853,9 @@ def main() -> None:
         )
 
     priority_categories = load_geosite_category_priority()
+    priority_aliases = load_geosite_category_aliases()
     priority_overlap_removed = apply_geosite_category_priority(
-        out_sites, priority_categories
+        out_sites, priority_categories, priority_aliases
     )
     if priority_overlap_removed:
         final_geosite_totals["final"] -= priority_overlap_removed
