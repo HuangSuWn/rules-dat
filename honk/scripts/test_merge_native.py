@@ -426,6 +426,8 @@ class NativeMergeTests(unittest.TestCase):
                 "排除分类：GeoSite 1 个，GeoIP 1 个",
                 summary,
             )
+            self.assertIn("geosite.dat：2 个分类", summary)
+            self.assertIn("geoip.dat：2 个分类", summary)
 
     def test_final_exclusions_reject_required_cn_category(self):
         with self.assertRaisesRegex(ValueError, "must not remove the required cn"):
