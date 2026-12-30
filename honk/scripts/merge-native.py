@@ -233,11 +233,12 @@ def merge_geosite(
     if custom_cn_entries:
         geo.preserve_custom_cn_entries(output, custom_cn_entries)
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
-    priority_overlap_removed = geo.apply_geosite_category_priority(output)
+    # Excluded categories must not suppress rules in categories that remain.
     excluded_count = (
         remove_excluded_categories(output, excluded_categories)
         if excluded_categories is not None else 0
     )
+    priority_overlap_removed = geo.apply_geosite_category_priority(output)
     category_counts = {code: len(entries) for code, entries in output.items()}
     geo.write_geosite(base_path, dict(sorted(output.items())))
     renamed = sum(1 for source in categories if rename_map.get(source, source) != source)
