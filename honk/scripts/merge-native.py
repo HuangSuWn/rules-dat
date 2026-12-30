@@ -49,94 +49,24 @@ def normalize_rename_map(config: dict, key: str, *, geoip: bool = False) -> dict
     }
 
 
-PROTECTED_GEOSITE_CATEGORIES = set(geo.CORE_OVERSEAS_PROTECT_CATEGORIES)
 PROTECTED_GEOIP_CATEGORIES = set(geo.CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES)
-PROTECTED_EXTRA_DOMAINS = {
-    value for kind, value in geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS
-}
-
-
-def _domain_rules_overlap(left: tuple[int, str], right: tuple[int, str]) -> bool:
-    left_kind, left_value = left
-    right_kind, right_value = right
-    if left_kind not in (geo.T_DOMAIN, geo.T_FULL) or right_kind not in (geo.T_DOMAIN, geo.T_FULL):
-        return False
-    if left_value == right_value:
-        return True
-    if left_kind == geo.T_DOMAIN and right_value.endswith("." + left_value):
-        return True
-    if right_kind == geo.T_DOMAIN and left_value.endswith("." + right_value):
-        return True
-    return False
 
 
 def protect_cn_geosite(
     mapping: dict[str, list[tuple]],
     protection_source: dict[str, list[tuple]] | None = None,
 ) -> int:
-    """Use full native core categories, including categories not selected for merge."""
+    """Delegate Hybrid CN protection to the shared GeoSite selector matcher."""
     source = protection_source or mapping
-    protected = [
-        (kind, value)
-        for code in PROTECTED_GEOSITE_CATEGORIES
-        for kind, value, *_ in source.get(code, [])
-    ]
-    protected.extend((geo.T_DOMAIN, value) for value in PROTECTED_EXTRA_DOMAINS)
-    if not protected:
-        return 0
-
-    # Index exact protected values and suffix rules once. The previous implementation
-    # scanned every protected domain for every CN entry (O(CN * overseas)).
-    exact_entries = set(protected)
-    domain_rules = [
-        (kind, value) for kind, value in protected
-        if kind in (geo.T_DOMAIN, geo.T_FULL)
-    ]
-    exact_values = {value for _, value in domain_rules}
-    protected_suffixes = {value for kind, value in domain_rules if kind == geo.T_DOMAIN}
-    protected_ancestors = set()
-    for _, value in domain_rules:
-        labels = value.split(".")
-        for index in range(len(labels)):
-            protected_ancestors.add(".".join(labels[index:]))
-
-    def overlaps(kind: int, value: str) -> bool:
-        if (kind, value) in exact_entries:
-            return True
-        if kind not in (geo.T_DOMAIN, geo.T_FULL):
-            return False
-        if value in exact_values:
-            return True
-
-        # A protected suffix covers this CN entry or one of its parent domains.
-        parent = value
-        while "." in parent:
-            parent = parent.split(".", 1)[1]
-            if parent in protected_suffixes:
-                return True
-
-        # A CN suffix also overlaps protected full/suffix entries below it.
-        return kind == geo.T_DOMAIN and value in protected_ancestors
-
-    kept = []
-    removed = 0
-    for entry in mapping.get("cn", []):
-        kind, value, *rest = entry
-        if overlaps(kind, value):
-            removed += 1
-        else:
-            kept.append(entry)
-    mapping["cn"] = kept
-
-    # Retain the fail-closed postcondition check, using the same indexed lookup.
-    conflicts = [
-        (kind, value)
-        for kind, value, *_ in kept
-        if overlaps(kind, value)
-    ]
-    if conflicts:
-        raise ValueError(f"Protected overseas geosite overlap remains in CN: {conflicts[:5]}")
-    return removed
+    categories = {
+        code: list(source.get(code, []))
+        for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+    }
+    protected = geo.build_core_overseas_protection(
+        categories,
+        list(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
+    )
+    return geo.protect_core_overseas_geosite(mapping, protected)
 
 
 def protect_cn_geoip(
@@ -243,14 +173,21 @@ def merge_geosite(
     for code, entries in combined.items():
         cleaned, _ = geo.deduplicate_geosite_entries(entries)
         output[code] = cleaned
-    if custom_cn_entries:
-        geo.preserve_custom_cn_entries(output, custom_cn_entries)
+    protection_source = {
+        code: list(combined.get(code, []))
+        for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+    }
+    for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES:
+        protection_source[code].extend(normalized_native.get(code, []))
     # Exclude disabled categories before CN protection and priority filtering,
     # so the next enabled category inherits priority without losing covered rules.
     excluded_count = (
         remove_excluded_categories(output, excluded_categories)
         if excluded_categories is not None else 0
     )
+    core_overseas_removed = protect_cn_geosite(output, protection_source)
+    if custom_cn_entries:
+        geo.preserve_custom_cn_entries(output, custom_cn_entries)
     geolocation_not_cn_removed = geo.protect_geolocation_not_cn(output)
     priority_overlap_removed = geo.apply_geosite_category_priority(
         output, priority_categories
@@ -263,6 +200,7 @@ def merge_geosite(
         "renamed_categories": renamed,
         "categories": len(output),
         "geolocation_not_cn_entries_removed": geolocation_not_cn_removed,
+        "core_overseas_entries_removed": core_overseas_removed,
         "priority_overlaps_removed": priority_overlap_removed,
         "excluded_categories_removed": excluded_count,
         "category_counts": category_counts,
@@ -324,41 +262,6 @@ def merge_geoip(
         "protected_cn_networks_touched": protected_hits,
         "excluded_categories_removed": excluded_count,
         "category_counts": category_counts,
-    }
-
-
-def exclude_final_categories(
-    out_dir: Path,
-    config: dict,
-    priority_categories: tuple[str, ...] | None = None,
-) -> dict[str, int]:
-    """Apply the configured exclusions after every Hybrid source has been merged."""
-    excluded_geosite = (
-        normalize_list(config, "exclude_categories")
-        | normalize_list(config, "exclude_geosite_categories")
-    )
-    excluded_geoip = normalize_list(config, "exclude_categories", geoip=True)
-    if "cn" in excluded_geoip:
-        raise ValueError("exclude_categories must not remove the required geoip:cn category")
-
-    geosite_path = out_dir / "geosite.dat"
-    geoip_path = out_dir / "geoip.dat"
-    sites = geo.read_geosite(geosite_path)
-    ips = geo.read_geoip(geoip_path)
-
-    removed_geosite = remove_excluded_categories(sites, excluded_geosite)
-    if priority_categories is None:
-        priority_categories = geo.load_geosite_category_priority(config)
-    geo.apply_geosite_category_priority(sites, priority_categories)
-    removed_geoip = remove_excluded_categories(
-        ips, excluded_geoip, required_category="cn"
-    )
-
-    geo.write_geosite(geosite_path, dict(sorted(sites.items())))
-    geo.write_geoip(geoip_path, dict(sorted(ips.items())))
-    return {
-        "geosite_categories_removed": removed_geosite,
-        "geoip_categories_removed": removed_geoip,
     }
 
 
@@ -426,6 +329,7 @@ def main() -> None:
         f"分类重命名：GeoSite {site_stats['renamed_categories']} 个，GeoIP {ip_stats['renamed_categories']} 个",
         f"大陆 IP 网段保护：调整 {ip_stats['protected_cn_networks_adjusted']} 个网段",
         f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
+        f"核心海外保护：从 CN 移除 {site_stats['core_overseas_entries_removed']} 条重叠规则",
         f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {site_stats['priority_overlaps_removed']} 条",
         f"GeoSite 单独排除：{', '.join(sorted(normalize_list(config, 'exclude_geosite_categories'))) if normalize_list(config, 'exclude_geosite_categories') else '无'}",
         f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
