@@ -569,6 +569,41 @@ class BM7SourceValidationTests(unittest.TestCase):
         self.assertNotIn("跨源共享", joined)
         self.assertNotIn("来源独有", joined)
 
+    def test_priority_skips_missing_categories_and_promotes_next_enabled(self):
+        mapping = {
+            "lan": [(geo.T_DOMAIN, "lan.test", [])],
+            "cn": [
+                (geo.T_FULL, "api.lan.test", []),
+                (geo.T_DOMAIN, "cn.test", []),
+            ],
+            "google": [
+                (geo.T_FULL, "cdn.lan.test", []),
+                (geo.T_FULL, "cdn.cn.test", []),
+                (geo.T_DOMAIN, "google.com", []),
+            ],
+        }
+        removed = geo.apply_geosite_category_priority(mapping)
+        self.assertEqual(removed, 3)
+        self.assertNotIn("private", mapping)
+        self.assertNotIn("video", mapping)
+        self.assertEqual(mapping["lan"], [(geo.T_DOMAIN, "lan.test", [])])
+        self.assertEqual(mapping["cn"], [(geo.T_DOMAIN, "cn.test", [])])
+        self.assertEqual(mapping["google"], [(geo.T_DOMAIN, "google.com", [])])
+
+        without_cn = {
+            "video": [(geo.T_DOMAIN, "video.test", [])],
+            "google": [
+                (geo.T_FULL, "cdn.video.test", []),
+                (geo.T_DOMAIN, "google.com", []),
+            ],
+        }
+        removed_without_cn = geo.apply_geosite_category_priority(without_cn)
+        self.assertEqual(removed_without_cn, 1)
+        self.assertNotIn("cn", without_cn)
+        self.assertEqual(without_cn["google"], [
+            (geo.T_DOMAIN, "google.com", []),
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()
