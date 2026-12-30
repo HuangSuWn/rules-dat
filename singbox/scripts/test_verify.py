@@ -35,6 +35,38 @@ class SingBoxArtifactVerificationTests(unittest.TestCase):
             with patch("verify.subprocess.run", side_effect=decompile):
                 self.assertEqual(verify.verify(root), 0)
 
+    def test_accepts_canonical_version_three_from_srs_decompile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._make_artifacts(root)
+
+            def decompile(command, **kwargs):
+                target = Path(command[command.index("--output") + 1])
+                target.write_text(
+                    json.dumps({"version": 3, "rules": [{"domain": ["example.com"]}]}),
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stderr="")
+
+            with patch("verify.subprocess.run", side_effect=decompile):
+                self.assertEqual(verify.verify(root), 0)
+
+    def test_rejects_unsupported_version_from_srs_decompile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._make_artifacts(root)
+
+            def decompile(command, **kwargs):
+                target = Path(command[command.index("--output") + 1])
+                target.write_text(
+                    json.dumps({"version": 2, "rules": [{"domain": ["example.com"]}]}),
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stderr="")
+
+            with patch("verify.subprocess.run", side_effect=decompile):
+                self.assertEqual(verify.verify(root), 1)
+
     def test_fails_when_json_has_no_matching_srs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
