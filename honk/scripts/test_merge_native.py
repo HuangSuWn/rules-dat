@@ -331,7 +331,9 @@ class NativeMergeTests(unittest.TestCase):
                     (builder.geo.T_DOMAIN, "google.com", []),
                 ],
             })
-            builder.geo.write_geosite(native, {})
+            builder.geo.write_geosite(native, {
+                "unused": [(builder.geo.T_FULL, "unused.example", [])],
+            })
 
             builder.merge_geosite(
                 base, native, set(), excluded_categories={"video"}
