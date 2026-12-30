@@ -256,7 +256,7 @@ jobs:
               }
 
           (root / "source-metadata.json").write_text(
-              json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n",
+              json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8",
           )
           print("Recorded upstream version metadata for", len(metadata), "sources.")
