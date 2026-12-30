@@ -581,6 +581,46 @@ class BM7SourceValidationTests(unittest.TestCase):
                 {"cn", "video"},
             )
 
+    def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
+        self.assertEqual(
+            geo.load_geosite_category_priority(),
+            ("private", "lan", "video", "cn"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            config_path.write_text(json.dumps({
+                "geosite_category_priority": ["CN", "merged-video"],
+            }), encoding="utf-8")
+            priority = geo.load_geosite_category_priority(config_path)
+            self.assertEqual(priority, ("cn", "video",))
+
+            mapping = {
+                "cn": [(geo.T_DOMAIN, "example.test", [])],
+                "video": [(geo.T_FULL, "cdn.example.test", [])],
+                "google": [
+                    (geo.T_FULL, "cdn.example.test", []),
+                    (geo.T_DOMAIN, "google.com", []),
+                ],
+            }
+            removed = geo.apply_geosite_category_priority(mapping, priority)
+            self.assertEqual(removed, 2)
+            self.assertEqual(mapping["cn"], [
+                (geo.T_DOMAIN, "example.test", []),
+            ])
+            self.assertEqual(mapping["video"], [])
+            self.assertEqual(mapping["google"], [
+                (geo.T_DOMAIN, "google.com", []),
+            ])
+
+    def test_geosite_category_priority_rejects_duplicate_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.json"
+            config_path.write_text(json.dumps({
+                "geosite_category_priority": ["cn", "CN"],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate categories"):
+                geo.load_geosite_category_priority(config_path)
+
     def test_priority_skips_missing_categories_and_promotes_next_enabled(self):
         mapping = {
             "lan": [(geo.T_DOMAIN, "lan.test", [])],
