@@ -408,7 +408,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         )
         self.assertEqual(stats["invalid"], 2)
 
-    def test_source_contribution_report_counts_shared_and_exclusive_rules(self):
+    def test_source_contribution_report_keeps_only_raw_source_counts(self):
         domain_sources = {
             "MetaCubeX": [(geo.T_DOMAIN, "shared.example"), (geo.T_FULL, "mcx.example")],
             "Blackmatrix7": [(geo.T_DOMAIN, "shared.example"), (geo.T_FULL, "bm7.example")],
@@ -419,9 +419,12 @@ class BM7SourceValidationTests(unittest.TestCase):
         }
         report = geo.build_source_contribution_report(domain_sources, cidr_sources)
         joined = "\n".join(report)
-        self.assertIn("MetaCubeX：原始 2 条，有效 2 条，跨源共享 1 条，来源独有 1 条", joined)
-        self.assertIn("Blackmatrix7：原始 2 条，有效 2 条，跨源共享 1 条，来源独有 1 条", joined)
-        self.assertIn("MetaCubeX：原始 2 条，有效 1 条，跨源共享 1 条，来源独有 0 条", joined)
+        self.assertIn("MetaCubeX：2", joined)
+        self.assertIn("Blackmatrix7：2", joined)
+        self.assertNotIn("原始", joined)
+        self.assertNotIn("有效", joined)
+        self.assertNotIn("跨源共享", joined)
+        self.assertNotIn("来源独有", joined)
 
 
 if __name__ == "__main__":
