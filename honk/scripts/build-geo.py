@@ -633,13 +633,16 @@ def protect_core_overseas_geosite(
     protected_entries: list[tuple[int, str]],
 ) -> int:
     """Remove CN selectors that overlap protected overseas domain selectors."""
-    exact_entries = set(protected_entries)
+    # GeoSite entries carry a third attributes field (often a list), so only
+    # selector type/value may be used as hash keys or matcher inputs.
+    selectors = [(entry[0], entry[1]) for entry in protected_entries]
+    exact_entries = set(selectors)
     domain_rules = [
-        (kind, value) for kind, value in protected_entries
+        (kind, value) for kind, value in selectors
         if kind in (T_DOMAIN, T_FULL)
     ]
     domain_values = [value for _, value in domain_rules]
-    suffix_trie = build_trie_from_entries(protected_entries)
+    suffix_trie = build_trie_from_entries(selectors)
     protected_ancestors = set()
     for _, value in domain_rules:
         labels = value.split(".")
@@ -647,17 +650,17 @@ def protect_core_overseas_geosite(
             protected_ancestors.add(".".join(labels[index:]))
 
     protected_keywords = [
-        value for kind, value in protected_entries if kind == T_KEYWORD
+        value for kind, value in selectors if kind == T_KEYWORD
     ]
     protected_regexes = [
-        pattern for kind, value in protected_entries
+        pattern for kind, value in selectors
         if kind == T_REGEX
         for pattern in [_compile_geosite_regex(value)]
         if pattern is not None
     ]
     protected_regex_literals = [
         _unescape_regex_literals(value)
-        for kind, value in protected_entries if kind == T_REGEX
+        for kind, value in selectors if kind == T_REGEX
     ]
 
     def overlaps(kind: int, value: str) -> bool:
