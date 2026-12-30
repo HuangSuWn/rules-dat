@@ -1,4 +1,4 @@
-built_at: 2026-12-30T18:17:45+08:00
+built_at: 2026-12-30T18:27:45+08:00
 source_mode: hybrid (sing-box base + selected native categories)
 sing-box-derived base: honk/dist
 native source: honk/native-dist
