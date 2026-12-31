@@ -147,6 +147,52 @@ class SingBoxImportTests(unittest.TestCase):
             self.assertEqual(len(parsed["cn"]), 3)
             self.assertEqual({prefix for _, prefix in parsed["cn"]}, {24, 32})
 
+    def test_pure_singbox_geosite_applies_core_overseas_protection_before_exclusion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["api.google.com", "safe.example.cn"]}],
+            }), encoding="utf-8")
+            (root / "geosite-google.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_suffix": ["google.com"]}],
+            }), encoding="utf-8")
+            output = root / "geosite.dat"
+
+            stats = builder.convert_geosite(root, output, {"google"})
+            parsed = builder.geo.read_geosite(output)
+
+            self.assertNotIn("google", parsed)
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["cn"]},
+                {(builder.geo.T_FULL, "safe.example.cn")},
+            )
+            self.assertEqual(stats["core_overseas_entries_removed"], 1)
+
+    def test_pure_singbox_geoip_applies_core_overseas_protection_before_exclusion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["8.8.8.0/24", "192.0.2.0/24"]}],
+            }), encoding="utf-8")
+            (root / "geoip-google.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["8.8.8.0/24"]}],
+            }), encoding="utf-8")
+            output = root / "geoip.dat"
+
+            stats = builder.convert_geoip(root, output, {"google"})
+            parsed = builder.geo.read_geoip(output)
+
+            self.assertNotIn("google", parsed)
+            self.assertEqual(
+                parsed["cn"],
+                [(bytes([192, 0, 2, 0]), 24)],
+            )
+            self.assertEqual(stats["protected_cn_networks_adjusted"], 1)
+
     def test_configured_categories_are_excluded_from_linked_conversion(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
