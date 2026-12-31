@@ -89,7 +89,7 @@ for code in ips:
     assert not code.startswith("merged-"), f"unstripped geoip category: {code}"
     assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
 
-if "cn" not in effectively_excluded_geosite_categories:
+if "cn" not in excluded_geosite_categories:
     bg.validate_cn_geosite_count(sites)
 if "cn" in sites:
     custom_cn = bg.load_custom_geosite(bg.HERE.parent / "geosite").get("cn", [])
