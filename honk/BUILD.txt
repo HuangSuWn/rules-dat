@@ -1,5 +1,5 @@
-built_at: 2027-01-01T00:52:55+08:00
-构建时间：2027-01-01T00:52:40+08:00
+built_at: 2027-01-01T01:15:51+08:00
+构建时间：2027-01-01T01:15:32+08:00
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
@@ -8,7 +8,7 @@ built_at: 2027-01-01T00:52:55+08:00
 大陆 IP 网段保护：调整 173 个网段
 CN 优先去重：geolocation-!cn 移除 134 条
 核心海外保护：从 CN 移除 485 条重叠规则
-GeoSite 优先级：private > lan > video > cn > 其他，移除 648 条
+GeoSite 优先级：private > lan > video > cn > 其他，移除 650 条
 配置排除：GeoSite ai, fakeip-filter, pixiv, youtube；GeoIP ai, fakeip-filter, pixiv, youtube
 本次合并移除：GeoSite 0 个，GeoIP 0 个分类
 
@@ -18,7 +18,7 @@ GeoSite 优先级：private > lan > video > cn > 其他，移除 648 条
 - Hackl0us/GeoIP2-CN：7,066
 - IPinfo Lite：92,414
 - MetaCubeX：231,339
-- Repository supplements：243
+- Repository supplements：252
 - TG-Twilight/AWAvenue：1,025
 - X-Shelby IPv4：8,052
 - X-Shelby IPv6：4,669
@@ -26,7 +26,7 @@ GeoSite 优先级：private > lan > video > cn > 其他，移除 648 条
 
 【最终分类统计】
 geosite.dat：9 个分类
-  - cn：113,033
+  - cn：113,031
   - geolocation-!cn：29,670
   - github：50
   - google：927
@@ -34,7 +34,7 @@ geosite.dat：9 个分类
   - openai：48
   - private：141
   - telegram：28
-  - video：1,053
+  - video：1,062
 geoip.dat：5 个分类
   - cn：24,399
   - google：6,733
