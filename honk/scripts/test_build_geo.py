@@ -1017,10 +1017,10 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
         self.assertEqual(geo.validate_video_geosite_count(accepted), 500)
 
         regressed = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(499)]}
-        with self.assertRaisesRegex(ValueError, r"geosite:video unexpectedly small.*minimum: 500"):
+        with self.assertRaisesRegex(ValueError, r"geosite:video category group unexpectedly small.*minimum: 500"):
             geo.validate_video_geosite_count(regressed)
 
-        with self.assertRaisesRegex(ValueError, r"geosite:video unexpectedly small"):
+        with self.assertRaisesRegex(ValueError, r"geosite:video category group unexpectedly small"):
             geo.validate_video_geosite_count({})
 
     def test_video_count_guard_includes_native_rename_sources(self):
