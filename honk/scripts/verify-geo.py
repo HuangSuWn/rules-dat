@@ -4,6 +4,12 @@ import ipaddress
 import sys
 from pathlib import Path
 
+
+def require(condition: bool, message: str) -> None:
+    """Raise an explicit verification error even when Python assertions are optimized out."""
+    if not condition:
+        raise RuntimeError(message)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import importlib.util
 
@@ -18,8 +24,8 @@ gi_path = dist / "geoip.dat"
 excluded_geoip_categories = bg.load_excluded_categories()
 excluded_geosite_categories = bg.load_effective_excluded_geosite_categories()
 min_geosite_size = 1_000_000 if excluded_geosite_categories else 4_000_000
-assert gs_path.stat().st_size > min_geosite_size, f"geosite.dat too small: {gs_path.stat().st_size}"
-assert gi_path.stat().st_size > 10_000_000, f"geoip.dat too small: {gi_path.stat().st_size}"
+require(gs_path.stat().st_size > min_geosite_size, f"geosite.dat too small: {gs_path.stat().st_size}")
+require(gi_path.stat().st_size > 10_000_000, f"geoip.dat too small: {gi_path.stat().st_size}")
 
 sites = bg.read_geosite(gs_path)
 ips = bg.read_geoip(gi_path)
@@ -50,7 +56,7 @@ required_sites = sorted({
 # selectors are covered by earlier enabled categories. Explicitly excluded
 # categories are omitted from the required-category checks below.
 for code in required_sites:
-    assert code in sites, f"missing geosite code: {code}"
+    require(code in sites, f"missing geosite code: {code}")
 
 required_ip_sources = [
     "CN", "cn-v4", "cn-v6", "merged-lan-ip", "merged-webrtc-ip", "merged-ads-ip",
@@ -66,27 +72,27 @@ required_ips = sorted({
 })
 for code in required_ips:
     cnt = len(ips.get(code) or [])
-    assert cnt > 0, f"missing or empty geoip code: {code}"
+    require(cnt > 0, f"missing or empty geoip code: {code}")
 
 for code in sites:
     logical_code = priority_aliases.get(code, code)
-    assert logical_code not in excluded_geosite_categories, (
-        f"excluded GeoSite category remains in output: {code}"
-    )
+    require(logical_code not in excluded_geosite_categories, (
+f"excluded GeoSite category remains in output: {code}"
+))
 for code in ips:
-    assert code not in excluded_geoip_categories, (
-        f"excluded GeoIP category remains in output: {code}"
-    )
+    require(code not in excluded_geoip_categories, (
+f"excluded GeoIP category remains in output: {code}"
+))
 
 # Enforce the requested final naming contract across every category, not only
 # the handful of required categories. This catches future upstream name variants.
 for code in sites:
-    assert code == code.lower(), f"geosite category is not lowercase: {code}"
-    assert not code.startswith("merged-"), f"unstripped geosite category: {code}"
+    require(code == code.lower(), f"geosite category is not lowercase: {code}")
+    require(not code.startswith("merged-"), f"unstripped geosite category: {code}")
 for code in ips:
-    assert code == code.lower(), f"geoip category is not lowercase: {code}"
-    assert not code.startswith("merged-"), f"unstripped geoip category: {code}"
-    assert not code.endswith("-ip"), f"unstripped geoip suffix: {code}"
+    require(code == code.lower(), f"geoip category is not lowercase: {code}")
+    require(not code.startswith("merged-"), f"unstripped geoip category: {code}")
+    require(not code.endswith("-ip"), f"unstripped geoip suffix: {code}")
 
 if "cn" not in excluded_geosite_categories:
     bg.validate_cn_geosite_count(sites)
@@ -107,11 +113,11 @@ if "cn" in sites:
             if (entry[0], entry[1]) not in custom_cn_keys
         ]
     }
-    assert bg.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
-        "geosite:cn still overlaps protected core overseas selectors"
-    )
+    require(bg.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
+"geosite:cn still overlaps protected core overseas selectors"
+))
 if "ads" not in excluded_geosite_categories:
-    assert len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}"
+    require(len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}")
 if "video" not in excluded_geosite_categories:
     bg.validate_video_geosite_count(sites, priority_aliases)
 
@@ -121,21 +127,21 @@ site_priority_probe = {
 # Use the same rename aliases as the builder: renamed source categories share
 # their target category's priority tier during both build and verification.
 priority_categories = bg.load_geosite_category_priority()
-assert bg.apply_geosite_category_priority(
-    site_priority_probe, priority_categories, priority_aliases
+require(bg.apply_geosite_category_priority(
+site_priority_probe, priority_categories, priority_aliases
 ) == 0, (
-    "geosite.dat still contains entries fully covered by a higher-priority category"
-)
+"geosite.dat still contains entries fully covered by a higher-priority category"
+))
 ip_probe = dict(ips)
 ip_protection = bg.protect_core_overseas_geoip(ip_probe)
-assert not ip_protection.get("cn", {}).get("adjusted", 0), (
-    "geoip:cn overlaps protected overseas service networks"
-)
+require(not ip_protection.get("cn", {}).get("adjusted", 0), (
+"geoip:cn overlaps protected overseas service networks"
+))
 bg.validate_cn_geoip_count(ips)
 if "cn-v4" not in excluded_geoip_categories:
-    assert len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}"
+    require(len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}")
 if "cn-v6" not in excluded_geoip_categories:
-    assert len(ips["cn-v6"]) > 2_000, f"geoip:cn-v6 unexpectedly small: {len(ips['cn-v6'])}"
+    require(len(ips["cn-v6"]) > 2_000, f"geoip:cn-v6 unexpectedly small: {len(ips['cn-v6'])}")
 
 cn_all_nets = [
     ipaddress.ip_network((raw, prefix), strict=False)
@@ -158,9 +164,9 @@ def in_cn(ip_s: str) -> bool:
     return any(ip in n for n in nets)
 
 for must_cn in ["223.5.5.5", "114.114.114.114", "119.29.29.29", "180.101.50.242", "240e::1", "2409:8000::1"]:
-    assert in_cn(must_cn), f"expected CN IP missing from geoip:cn: {must_cn}"
+    require(in_cn(must_cn), f"expected CN IP missing from geoip:cn: {must_cn}")
 for must_not_cn in ["8.8.8.8", "1.1.1.1", "149.154.167.50", "140.82.112.4", "104.21.89.181"]:
-    assert not in_cn(must_not_cn), f"overseas IP wrongly included in geoip:cn: {must_not_cn}"
+    require(not in_cn(must_not_cn), f"overseas IP wrongly included in geoip:cn: {must_not_cn}")
 
 print(
     f"VERIFY PASSED: geosite={len(sites)} codes ({gs_path.stat().st_size:,} B, "

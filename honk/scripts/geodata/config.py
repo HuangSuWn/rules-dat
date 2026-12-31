@@ -1,6 +1,7 @@
 """Honk configuration access, exclusions, and data-count guards."""
 
 import json
+import re
 from pathlib import Path
 
 from geodata.codec import output_category_code
@@ -213,3 +214,172 @@ def validate_cn_geoip_count(
             f"(minimum: {MIN_CN_GEOIP_ENTRIES:,})"
         )
     return count
+
+
+
+_CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9_-]+$")
+_VALID_SOURCE_MODES = {"native", "sing-box", "hybrid"}
+_REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "cn")
+
+
+def _validated_category(value, label: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must contain non-empty category names")
+    normalized = output_category_code(value.strip())
+    if not _CATEGORY_TOKEN_RE.fullmatch(normalized):
+        raise ValueError(f"{label} contains an invalid category name: {value!r}")
+    return normalized
+
+
+def _validate_category_list(values, label: str) -> tuple[str, ...]:
+    if not isinstance(values, list):
+        raise ValueError(f"{label} must be an array of category names")
+    normalized = tuple(_validated_category(value, label) for value in values)
+    if len(normalized) != len(set(normalized)):
+        raise ValueError(f"{label} contains duplicate categories")
+    return normalized
+
+
+def _validate_rename_map(values, label: str) -> dict[str, str]:
+    if not isinstance(values, dict):
+        raise ValueError(f"{label} must be an object")
+    aliases: dict[str, str] = {}
+    for source, target in values.items():
+        source_code = _validated_category(source, f"{label} source")
+        target_code = source_code if target is None else _validated_category(
+            target, f"{label} target for {source!r}"
+        )
+        previous = aliases.get(source_code)
+        if previous is not None and previous != target_code:
+            raise ValueError(f"{label} has conflicting normalized source: {source_code}")
+        aliases[source_code] = target_code
+    return aliases
+
+
+def _validate_native_config(config: dict) -> None:
+    native = config.get("native")
+    if native is not None and not isinstance(native, dict):
+        raise ValueError("honk config native must be an object")
+
+    if isinstance(native, dict):
+        for area in ("geosite", "geoip"):
+            if area not in native:
+                continue
+            section = native[area]
+            label = f"honk config native.{area}"
+            if isinstance(section, list):
+                _validate_category_list(section, f"{label}.include")
+            elif isinstance(section, dict):
+                if "include" in section or "rename" in section:
+                    unknown = set(section) - {"include", "rename"}
+                    if unknown:
+                        raise ValueError(
+                            f"{label} has unsupported keys: {', '.join(sorted(unknown))}"
+                        )
+                    if "include" in section:
+                        _validate_category_list(section["include"], f"{label}.include")
+                    if "rename" in section:
+                        _validate_rename_map(section["rename"], f"{label}.rename")
+                else:
+                    # Legacy layout: native.geosite/native.geoip is a rename map.
+                    _validate_rename_map(section, label)
+            else:
+                raise ValueError(
+                    f"{label} must be an include array, a grouped object, or a legacy rename map"
+                )
+
+        rename = native.get("rename")
+        if rename is not None:
+            if not isinstance(rename, dict):
+                raise ValueError("honk config native.rename must be an object")
+            for area in ("geosite", "geoip"):
+                if area in rename:
+                    _validate_rename_map(rename[area], f"honk config native.rename.{area}")
+
+    # Validate effective values too, including supported flat/legacy aliases.
+    for key, label in (
+        ("native_geosite_categories", "honk config native.geosite.include"),
+        ("native_geoip_categories", "honk config native.geoip.include"),
+    ):
+        value = get_config_value(config, key, [])
+        if value is not None:
+            _validate_category_list(value, label)
+
+    for key, label in (
+        ("native_geosite_rename", "honk config native.geosite.rename"),
+        ("native_geoip_rename", "honk config native.geoip.rename"),
+    ):
+        value = get_config_value(config, key, {})
+        if value is not None:
+            _validate_rename_map(value, label)
+
+
+def validate_honk_config(config_source: Path | dict | None = None) -> dict:
+    """Validate the repository Honk config before expensive build inputs are fetched."""
+    if isinstance(config_source, dict):
+        config = config_source
+    else:
+        config_path = config_source or _default_config_path()
+        if not config_path.is_file():
+            raise FileNotFoundError(f"honk config file does not exist: {config_path}")
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{config_path}:{exc.lineno}:{exc.colno}: invalid JSON: {exc.msg}"
+            ) from exc
+
+    if not isinstance(config, dict):
+        raise ValueError("honk config top-level value must be an object")
+
+    source_mode = config.get("source_mode", "native")
+    if not isinstance(source_mode, str) or source_mode not in _VALID_SOURCE_MODES:
+        raise ValueError("honk config source_mode must be one of: native, sing-box, hybrid")
+
+    exclude = config.get("exclude")
+    if exclude is not None:
+        if not isinstance(exclude, dict):
+            raise ValueError("honk config exclude must be an object")
+        for key in ("all", "categories", "geosite", "geosite_only"):
+            if key in exclude:
+                _validate_category_list(exclude[key], f"honk config exclude.{key}")
+
+    for key, label in (
+        ("exclude_categories", "honk config exclude.all"),
+        ("exclude_geosite_categories", "honk config exclude.geosite"),
+    ):
+        _validate_category_list(get_config_value(config, key, []), label)
+
+    excluded_geoip = load_excluded_categories(config)
+    excluded_geosite = load_excluded_geosite_categories(config)
+    if "cn" in excluded_geoip:
+        raise ValueError("honk config exclude.all must not exclude required geoip:cn")
+
+    priority_section = config.get("priority")
+    if priority_section is not None and not isinstance(priority_section, dict):
+        raise ValueError("honk config priority must be an object")
+    priority = load_geosite_category_priority(config)
+    normalized_priority = _validate_category_list(list(priority), "honk config priority.geosite")
+    missing_priority = [
+        name for name in _REQUIRED_GEOSITE_PRIORITY if name not in normalized_priority
+    ]
+    if missing_priority:
+        raise ValueError(
+            "honk config priority.geosite must retain private > lan > video > cn; "
+            f"missing: {', '.join(missing_priority)}"
+        )
+    positions = [normalized_priority.index(name) for name in _REQUIRED_GEOSITE_PRIORITY]
+    if positions != sorted(positions):
+        raise ValueError(
+            "honk config priority.geosite must retain private > lan > video > cn order"
+        )
+
+    _validate_native_config(config)
+    aliases = load_geosite_category_aliases(config)
+    return {
+        "source_mode": source_mode,
+        "priority": normalized_priority,
+        "excluded_geoip": excluded_geoip,
+        "excluded_geosite": excluded_geosite,
+        "geosite_aliases": aliases,
+    }
