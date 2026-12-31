@@ -1,5 +1,5 @@
-built_at: 2026-12-31T14:25:28+08:00
-构建时间：2026-12-31T14:25:12+08:00
+built_at: 2026-12-31T15:17:09+08:00
+构建时间：2026-12-31T15:16:54+08:00
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
@@ -7,10 +7,10 @@ built_at: 2026-12-31T14:25:28+08:00
 分类重命名：GeoSite 6 个，GeoIP 1 个
 大陆 IP 网段保护：调整 173 个网段
 CN 优先去重：geolocation-!cn 移除 134 条
-核心海外保护：从 CN 移除 486 条重叠规则
+核心海外保护：从 CN 移除 485 条重叠规则
 GeoSite 优先级：private > lan > video > cn > 其他，移除 534 条
-GeoSite 单独排除：无
-排除分类：GeoSite 0 个，GeoIP 0 个
+配置排除：GeoSite ai, fakeip-filter, pixiv, youtube；GeoIP ai, fakeip-filter, pixiv, youtube
+本次合并移除：GeoSite 0 个，GeoIP 0 个分类
 
 【原生来源贡献】
 - Blackmatrix7：233,807
@@ -26,7 +26,7 @@ GeoSite 单独排除：无
 
 【最终分类统计】
 geosite.dat：9 个分类
-  - cn：113,153
+  - cn：113,154
   - geolocation-!cn：29,671
   - github：50
   - google：927
