@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import codec, constants, domains, network
+from geodata import codec, constants, domains, network, reporting
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -67,6 +67,58 @@ class GeodataFacadeTests(unittest.TestCase):
             config._default_config_path(),
             Path(__file__).resolve().parents[1] / "config.json",
         )
+
+    def test_reporting_helpers_are_reexported(self):
+        self.assertIs(geo.build_source_contribution_report, reporting.build_source_contribution_report)
+        self.assertIs(geo.build_source_contribution_data, reporting.build_source_contribution_data)
+
+    def test_source_contribution_data_uses_sorted_union_and_raw_counts(self):
+        data = geo.build_source_contribution_data(
+            {
+                "B": [(1, "b.example"), (1, "b2.example")],
+                "A": [(1, "a.example")],
+            },
+            {
+                "B": ["192.0.2.0/24"],
+                "C": ["2001:db8::/32", "2001:db8:1::/48"],
+            },
+        )
+        self.assertEqual(data, {
+            "schema_version": 1,
+            "sources": {
+                "A": {
+                    "domain_entries": 1,
+                    "cn_geoip_cidrs": 0,
+                    "total_entries": 1,
+                },
+                "B": {
+                    "domain_entries": 2,
+                    "cn_geoip_cidrs": 1,
+                    "total_entries": 3,
+                },
+                "C": {
+                    "domain_entries": 0,
+                    "cn_geoip_cidrs": 2,
+                    "total_entries": 2,
+                },
+            },
+        })
+        self.assertEqual(list(data["sources"]), ["A", "B", "C"])
+
+    def test_source_contribution_report_preserves_sorted_raw_counts(self):
+        report = geo.build_source_contribution_report(
+            {"B": [(1, "b.example"), (1, "b2.example")], "A": [(1, "a.example")]},
+            {"C": ["2001:db8::/32"], "B": ["192.0.2.0/24"]},
+        )
+        self.assertEqual(report, [
+            "【来源贡献统计】",
+            "域名规则：",
+            "  A：1",
+            "  B：2",
+            "中国 IP 网段：",
+            "  B：1",
+            "  C：1",
+        ])
 
     def test_public_constants_are_reexported(self):
         self.assertEqual(geo.T_DOMAIN, constants.T_DOMAIN)
