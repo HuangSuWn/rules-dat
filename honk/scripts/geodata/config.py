@@ -217,7 +217,7 @@ def validate_cn_geoip_count(
 
 
 
-_CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9_-]+$")
+_CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9_.!-]+$")
 _VALID_SOURCE_MODES = {"native", "sing-box", "hybrid"}
 _REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "cn")
 

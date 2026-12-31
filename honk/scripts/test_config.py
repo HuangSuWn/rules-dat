@@ -37,6 +37,12 @@ class HonkConfigValidationTests(unittest.TestCase):
         self.assertEqual(result["source_mode"], "hybrid")
         self.assertEqual(result["geosite_aliases"], {"chinamedia": "video"})
 
+    def test_allows_negated_geolocation_category_alias(self):
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["native"]["geosite"]["rename"]["overseas"] = "geolocation-!cn"
+        result = validate_honk_config(config)
+        self.assertEqual(result["geosite_aliases"]["overseas"], "geolocation-!cn")
+
     def test_legacy_native_mapping_layout_remains_supported(self):
         config = {
             "source_mode": "native",
