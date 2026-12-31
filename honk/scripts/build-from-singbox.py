@@ -58,14 +58,11 @@ def convert_geosite(
     output: Path,
     exclude_categories: set[str] | None = None,
     priority_categories: tuple[str, ...] | None = None,
-    category_aliases: dict[str, str] | None = None,
 ) -> dict:
     raw_by_code: dict[str, list[tuple[int, str]]] = defaultdict(list)
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     stats = {"files": 0, "entries": 0, "excluded_files": 0}
     excluded = exclude_categories or set()
-    if category_aliases is None:
-        category_aliases = geo.load_geosite_category_aliases()
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
         code = geo.output_category_code(code)
         stats["files"] += 1
@@ -125,13 +122,13 @@ def convert_geosite(
     stats["geolocation_not_cn_entries_removed"] = geo.protect_geolocation_not_cn(merged)
 
     for code in list(merged):
-        if category_aliases.get(code, code) in excluded:
+        if code in excluded:
             merged.pop(code, None)
     if not merged:
         raise ValueError("No supported domain rules remain after configured exclusions")
 
     stats["priority_overlaps_removed"] = geo.apply_geosite_category_priority(
-        merged, priority_categories, category_aliases
+        merged, priority_categories
     )
     stats["entries"] = sum(len(entries) for entries in merged.values())
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -218,12 +215,10 @@ def main() -> None:
     excluded_geosite_categories = geo.load_excluded_geosite_categories(args.config)
     excluded_site_categories = excluded_categories | excluded_geosite_categories
     priority_categories = geo.load_geosite_category_priority(args.config)
-    category_aliases = geo.load_geosite_category_aliases(args.config)
     geosite = args.out_dir / "geosite.dat"
     geoip = args.out_dir / "geoip.dat"
     site_stats = convert_geosite(
         args.singbox_dist, geosite, excluded_site_categories, priority_categories,
-        category_aliases,
     )
     ip_stats = convert_geoip(args.singbox_dist, geoip, excluded_categories)
     summary = [
