@@ -124,6 +124,7 @@ if "ads" not in excluded_geosite_categories:
     require(len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}")
 if "video" not in excluded_geosite_categories:
     bg.validate_video_geosite_count(sites, priority_aliases)
+    bg.validate_video_geosite_samples(sites)
 
 site_priority_probe = {
     code: list(entries) for code, entries in sites.items()

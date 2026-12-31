@@ -98,6 +98,7 @@ from geodata.config import (
     validate_cn_geoip_count,
     validate_cn_geosite_count,
     validate_video_geosite_count,
+    validate_video_geosite_samples,
 )
 from geodata.protection import (
     _compile_geosite_regex,

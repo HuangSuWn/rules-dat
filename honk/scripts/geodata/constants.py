@@ -59,6 +59,41 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
 )
 
 
+# Explicit music-only selectors removed from the logical video bucket.
+# These remain collected by merged-cn, so domestic music traffic stays direct.
+# Do not exclude mixed-use roots such as kugou.com (Kugou Live is also video).
+CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS = (
+    "music.163.com",
+    "music.126.net",
+    "music.qq.com",
+    "music.tc.qq.com",
+    "aqqmusic.tc.qq.com",
+    "qqmusic.qq.com",
+    "y.qq.com",
+    "moo.qq.com",
+    "tencentmusic.com",
+    "kuwo.cn",
+    "koowo.com",
+    "qianqian.com",
+    "taihe.com",
+    "dmhmusic.com",
+    "xiami.com",
+    "xiami.net",
+)
+
+# Stable repository-owned selectors required in every native/hybrid video artifact.
+CHINA_VIDEO_REQUIRED_SELECTORS = (
+    (T_DOMAIN, "douyincdn.com"),
+    (T_DOMAIN, "kuaishou.com"),
+    (T_DOMAIN, "huajiao.com"),
+    (T_DOMAIN, "inke.com"),
+    (T_DOMAIN, "yangshipin.cn"),
+    (T_DOMAIN, "live.polyv.cn"),
+    (T_DOMAIN, "dcloudvod.com"),
+    (T_DOMAIN, "acfun.net"),
+)
+
+
 # 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
 EXTRA_NON_PUBLIC_V4 = [
     ipaddress.IPv4Network("100.64.0.0/10"),

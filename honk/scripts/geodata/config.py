@@ -6,6 +6,7 @@ from pathlib import Path
 
 from geodata.codec import output_category_code
 from geodata.constants import (
+    CHINA_VIDEO_REQUIRED_SELECTORS,
     CONFIG_KEY_PATHS,
     GEOSITE_CATEGORY_PRIORITY,
     MIN_CN_GEOIP_ENTRIES,
@@ -201,6 +202,27 @@ def validate_video_geosite_count(
             f"(minimum: {MIN_VIDEO_GEOSITE_ENTRIES:,})"
         )
     return count
+
+
+def validate_video_geosite_samples(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Require representative repository-owned video selectors in final GeoSite data."""
+    present = {
+        (entry[0], entry[1])
+        for entry in mapping.get("video", [])
+        if len(entry) >= 2
+    }
+    missing = [
+        f"{kind}:{value}"
+        for kind, value in CHINA_VIDEO_REQUIRED_SELECTORS
+        if (kind, value) not in present
+    ]
+    if missing:
+        raise ValueError(
+            "geosite:video missing representative selectors: " + ", ".join(missing)
+        )
+    return len(CHINA_VIDEO_REQUIRED_SELECTORS)
 
 
 def validate_cn_geoip_count(

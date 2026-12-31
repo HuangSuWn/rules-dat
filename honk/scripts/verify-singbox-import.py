@@ -99,6 +99,7 @@ def main() -> None:
         geo.validate_cn_geosite_count(sites)
     if args.native_dist and "video" not in excluded_geosite_categories:
         geo.validate_video_geosite_count(sites)
+        geo.validate_video_geosite_samples(sites)
 
     native_sites = {}
     native_ips = {}
