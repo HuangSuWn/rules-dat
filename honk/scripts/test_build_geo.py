@@ -777,6 +777,34 @@ class BM7SourceValidationTests(unittest.TestCase):
                 {"cn", "video"},
             )
 
+    def test_native_global_exclusions_remove_geoip_and_logical_geosite_groups(self):
+        sites = {
+            "video": [(geo.T_DOMAIN, "custom-video.example", [])],
+            "bilibili": [(geo.T_DOMAIN, "bilibili.example", [])],
+            "douyin": [(geo.T_DOMAIN, "douyin.example", [])],
+            "cn": [(geo.T_DOMAIN, "example.cn", [])],
+        }
+        removed_sites, site_count = geo.remove_excluded_geosite_categories(
+            sites,
+            {"video"},
+            {"bilibili": "video", "douyin": "video"},
+        )
+        self.assertEqual(removed_sites, ["bilibili", "douyin", "video"])
+        self.assertEqual(site_count, 3)
+        self.assertEqual(set(sites), {"cn"})
+
+        ips = {
+            "cn": [(bytes([1, 1, 1, 0]), 24)],
+            "ai": [(bytes([8, 8, 8, 0]), 24)],
+            "google": [(bytes([8, 8, 4, 0]), 24)],
+        }
+        removed_ips, ip_count = geo.remove_excluded_geoip_categories(ips, {"ai"})
+        self.assertEqual(removed_ips, ["ai"])
+        self.assertEqual(ip_count, 1)
+        self.assertEqual(set(ips), {"cn", "google"})
+        with self.assertRaisesRegex(ValueError, "required geoip:cn"):
+            geo.remove_excluded_geoip_categories(ips, {"cn"})
+
     def test_global_and_geosite_only_exclusions_are_normalized_separately(self):
         config = {
             "exclude": {
