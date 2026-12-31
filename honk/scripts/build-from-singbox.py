@@ -68,7 +68,6 @@ def convert_geosite(
         stats["files"] += 1
         if code in excluded:
             stats["excluded_files"] += 1
-            continue
         entries: list[tuple[int, str]] = []
         for rule_index, rule in enumerate(data["rules"], 1):
             if not isinstance(rule, dict):
@@ -106,8 +105,29 @@ def convert_geosite(
         stats["entries"] += len(cleaned)
     if not merged:
         raise ValueError("No supported domain rules found in geosite/geositeip JSON files")
+
+    # Use all imported core categories for CN protection, even when a category
+    # is excluded from the final output.
+    core_categories = {
+        code: list(merged.get(code, []))
+        for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
+    }
+    protected_core = geo.build_core_overseas_protection(
+        core_categories,
+        list(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
+    )
+    stats["core_overseas_entries_removed"] = geo.protect_core_overseas_geosite(
+        merged, protected_core
+    )
+    stats["geolocation_not_cn_entries_removed"] = geo.protect_geolocation_not_cn(merged)
+
+    for code in excluded:
+        merged.pop(code, None)
+    if not merged:
+        raise ValueError("No supported domain rules remain after configured exclusions")
+
     stats["priority_overlaps_removed"] = geo.apply_geosite_category_priority(
-        merged, priority_categories
+        merged, priority_categories, geo.load_geosite_category_aliases()
     )
     stats["entries"] = sum(len(entries) for entries in merged.values())
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -125,7 +145,6 @@ def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | 
         stats["files"] += 1
         if code in excluded:
             stats["excluded_files"] += 1
-            continue
         networks = []
         for rule_index, rule in enumerate(data["rules"], 1):
             if not isinstance(rule, dict):
@@ -160,8 +179,23 @@ def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | 
         stats["entries"] += len(merged[code])
     if "cn" not in merged:
         raise ValueError("Missing canonical CN category: Honk requires geoip:cn")
+    if "cn" in excluded:
+        raise ValueError("exclude.all must not remove the required geoip:cn category")
     if not merged:
         raise ValueError("No ip_cidr rules found in geoip/geositeip JSON files")
+
+    # Keep excluded core ranges available for CN subtraction, then omit them
+    # from the published category set.
+    protection_stats = geo.protect_core_overseas_geoip(merged)
+    stats["protected_cn_networks_adjusted"] = (
+        protection_stats.get("cn", {}).get("adjusted", 0)
+    )
+    for code in excluded:
+        if code != "cn":
+            merged.pop(code, None)
+    if not merged:
+        raise ValueError("No GeoIP categories remain after configured exclusions")
+    stats["entries"] = sum(len(entries) for entries in merged.values())
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geoip(output, dict(sorted(merged.items())))
     return stats
@@ -174,10 +208,9 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8"))
-    configured_excludes = geo.get_config_value(config, "exclude_categories", [])
-    if not isinstance(configured_excludes, list) or any(not isinstance(item, str) or not item.strip() for item in configured_excludes):
-        raise ValueError("honk config exclude.categories must be an array of non-empty category names")
-    excluded_categories = {geo.output_category_code(item.strip()) for item in configured_excludes}
+    excluded_categories = geo.load_excluded_categories(config)
+    if "cn" in excluded_categories:
+        raise ValueError("exclude.all must not remove the required geoip:cn category")
     excluded_geosite_categories = geo.load_excluded_geosite_categories(args.config)
     excluded_site_categories = excluded_categories | excluded_geosite_categories
     priority_categories = geo.load_geosite_category_priority(args.config)
@@ -192,7 +225,10 @@ def main() -> None:
         "规则来源：sing-box 已构建规则集",
         f"排除分类：{', '.join(sorted(excluded_categories)) if excluded_categories else '无'}",
         f"GeoSite 单独排除：{', '.join(sorted(excluded_geosite_categories)) if excluded_geosite_categories else '无'}",
+        f"GeoSite 核心海外保护：从 CN 移除 {site_stats['core_overseas_entries_removed']} 条重叠规则",
+        f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
         f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {site_stats['priority_overlaps_removed']} 条低优先级重叠规则",
+        f"GeoIP 海外冲突保护：从 CN 移除 {ip_stats['protected_cn_networks_adjusted']} 个网段",
         f"geosite.dat：{site_stats['files']} 个文件（排除 {site_stats['excluded_files']} 个），{site_stats['entries']:,} 条规则",
         f"geoip.dat：{ip_stats['files']} 个文件（排除 {ip_stats['excluded_files']} 个），{ip_stats['entries']:,} 条网段",
     ]
