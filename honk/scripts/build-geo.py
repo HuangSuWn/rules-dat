@@ -76,7 +76,7 @@ from geodata.codec import (
     write_geosite,
 )
 from geodata.domains import clean_regex, dedup_domains
-from geodata.network import collapse_cidrs, is_public_net, subtract_networks
+from geodata.network import is_public_net, subtract_networks
 
 from geodata.sources import (
     collect_bucket,
@@ -123,6 +123,11 @@ from geodata.buckets import (
     DomainBucketState,
     build_domain_bucket,
     build_domain_bucket as build_domain_bucket_impl,
+)
+from geodata.ip_buckets import (
+    IpBucketState,
+    build_ip_bucket,
+    build_ip_bucket as build_ip_bucket_impl,
 )
 
 # ── Protobuf 读写 ────────────────────────────────────────────────────────
@@ -571,31 +576,15 @@ def main() -> None:
     # ── 4. 融合并超网聚合去重 GeoIP ─────────────────────────────────────
     finish_stage("阶段 3/5")
     print("[4/5] 融合并超网聚合去重 GeoIP（含 7 源大陆 IPv4+IPv6）...", flush=True)
-    merged_ips: dict[str, list[tuple[bytes, int]]] = {}
-    ip_report: list[str] = []
-    ip_bucket_stats: dict[str, dict[str, int]] = {}
-
-    def build_ip_bucket(
-        code: str,
-        raw_cidrs: list[str],
-        public_only: bool = True,
-        excl_v4: list[ipaddress.IPv4Network] | None = None,
-        excl_v6: list[ipaddress.IPv6Network] | None = None,
-    ) -> tuple[list[ipaddress.IPv4Network], list[ipaddress.IPv6Network]]:
-        packed, c4, c6, st = collapse_cidrs(raw_cidrs, public_only, excl_v4, excl_v6)
-        merged_ips[code] = packed
-        ip_bucket_stats[code] = st
-        display_code = output_category_code(code, geoip=True)
-        line = (
-            f"  {display_code:22s}: "
-            f"IPv4 {st['raw_v4']:,}→{st['aggregated_v4']:,}→{st['col_v4']:,}, "
-            f"IPv6 {st['raw_v6']:,}→{st['aggregated_v6']:,}→{st['col_v6']:,} "
-            f"(无效/非公网={st['dropped']}, 特殊网段命中={st['special_excluded']}, "
-            f"海外冲突命中={st['excluded']})"
-        )
-        print(line)
-        ip_report.append(line.strip())
-        return c4, c6
+    ip_bucket_state = IpBucketState(
+        merged_ips={},
+        ip_report=[],
+        ip_bucket_stats={},
+    )
+    merged_ips = ip_bucket_state.merged_ips
+    ip_report = ip_bucket_state.ip_report
+    ip_bucket_stats = ip_bucket_state.ip_bucket_stats
+    build_ip_bucket = partial(build_ip_bucket_impl, state=ip_bucket_state)
 
     # 4.1 专属海外服务 IP 桶（先构建，以便保护不被大陆 CN 误含）
     tg_v4, tg_v6 = build_ip_bucket("merged-telegram-ip", load_mcx_ip(mcx_ips, "TELEGRAM") + bm7_bucket_ips.get("merged-telegram", []))

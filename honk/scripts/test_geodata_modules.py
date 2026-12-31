@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, codec, constants, domains, network, reporting
+from geodata import buckets, codec, constants, domains, ip_buckets, network, reporting
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -31,6 +31,62 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.is_public_net, network.is_public_net)
         self.assertIs(geo.subtract_networks, network.subtract_networks)
         self.assertIs(geo.collapse_cidrs, network.collapse_cidrs)
+
+    def test_ip_bucket_builder_preserves_state_arguments_and_report(self):
+        import io
+        import ipaddress
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        from geodata import ip_buckets
+
+        state = ip_buckets.IpBucketState({}, [], {})
+        packed = [(b"\\xc0\\x00\\x02\\x00", 24)]
+        ipv4 = [ipaddress.ip_network("192.0.2.0/24")]
+        ipv6 = [ipaddress.ip_network("2001:db8::/32")]
+        stats = {
+            "raw_v4": 7,
+            "raw_v6": 5,
+            "aggregated_v4": 3,
+            "aggregated_v6": 4,
+            "col_v4": 2,
+            "col_v6": 3,
+            "dropped": 1,
+            "special_excluded": 2,
+            "excluded": 4,
+        }
+        raw_cidrs = ["192.0.2.0/24", "2001:db8::/32"]
+        excl_v4 = [ipaddress.ip_network("198.51.100.0/24")]
+        excl_v6 = [ipaddress.ip_network("2001:db9::/32")]
+        output = io.StringIO()
+
+        with patch.object(
+            ip_buckets,
+            "collapse_cidrs",
+            return_value=(packed, ipv4, ipv6, stats),
+        ) as collapser, redirect_stdout(output):
+            result = geo.build_ip_bucket(
+                "merged-test",
+                raw_cidrs,
+                public_only=False,
+                excl_v4=excl_v4,
+                excl_v6=excl_v6,
+                state=state,
+            )
+
+        collapser.assert_called_once_with(
+            raw_cidrs, False, excl_v4, excl_v6
+        )
+        self.assertEqual(result, (ipv4, ipv6))
+        self.assertIs(state.merged_ips["merged-test"], packed)
+        self.assertIs(state.ip_bucket_stats["merged-test"], stats)
+
+        expected_line = (
+            f"  {geo.output_category_code('merged-test', geoip=True):22s}: "
+            "IPv4 7→3→2, IPv6 5→4→3 "
+            "(无效/非公网=1, 特殊网段命中=2, 海外冲突命中=4)"
+        )
+        self.assertEqual(output.getvalue(), expected_line + "\\n")
+        self.assertEqual(state.ip_report, [expected_line.strip()])
 
 
     def test_source_helpers_are_reexported(self):
