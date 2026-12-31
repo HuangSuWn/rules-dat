@@ -2367,7 +2367,7 @@ def main() -> None:
             for key in ("raw", "exact", "excluded", "subsumed", "final")
         }
         summary = [
-            f"构建时间：{datetime.datetime.now().isoformat(timespec='seconds')}",
+            f"构建时间：{datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')}",
             "构建模式：原生规则融合",
             "",
             "【数据文件】",
