@@ -132,11 +132,25 @@ assert not ip_protection.get("cn", {}).get("adjusted", 0), (
     "geoip:cn overlaps protected overseas service networks"
 )
 bg.validate_cn_geoip_count(ips)
-assert len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}"
-assert len(ips["cn-v6"]) > 2_000, f"geoip:cn-v6 unexpectedly small: {len(ips['cn-v6'])}"
+if "cn-v4" not in excluded_geoip_categories:
+    assert len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}"
+if "cn-v6" not in excluded_geoip_categories:
+    assert len(ips["cn-v6"]) > 2_000, f"geoip:cn-v6 unexpectedly small: {len(ips['cn-v6'])}"
 
-cn_v4_nets = [ipaddress.IPv4Network((b, p)) for b, p in ips["cn-v4"]]
-cn_v6_nets = [ipaddress.IPv6Network((b, p)) for b, p in ips["cn-v6"]]
+cn_all_nets = [
+    ipaddress.ip_network((raw, prefix), strict=False)
+    for raw, prefix in ips["cn"]
+]
+cn_v4_nets = (
+    [ipaddress.IPv4Network((raw, prefix)) for raw, prefix in ips.get("cn-v4", [])]
+    if "cn-v4" not in excluded_geoip_categories
+    else [net for net in cn_all_nets if net.version == 4]
+)
+cn_v6_nets = (
+    [ipaddress.IPv6Network((raw, prefix)) for raw, prefix in ips.get("cn-v6", [])]
+    if "cn-v6" not in excluded_geoip_categories
+    else [net for net in cn_all_nets if net.version == 6]
+)
 
 def in_cn(ip_s: str) -> bool:
     ip = ipaddress.ip_address(ip_s)
