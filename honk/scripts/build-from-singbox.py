@@ -119,7 +119,6 @@ def convert_geosite(
     stats["core_overseas_entries_removed"] = geo.protect_core_overseas_geosite(
         merged, protected_core
     )
-    stats["geolocation_not_cn_entries_removed"] = geo.protect_geolocation_not_cn(merged)
 
     for code in list(merged):
         if code in excluded:
@@ -127,6 +126,9 @@ def convert_geosite(
     if not merged:
         raise ValueError("No supported domain rules remain after configured exclusions")
 
+    # Exclusions must run before CN-vs-geolocation overlap removal, so an
+    # excluded CN category cannot suppress rules in the remaining fallback.
+    stats["geolocation_not_cn_entries_removed"] = geo.protect_geolocation_not_cn(merged)
     stats["priority_overlaps_removed"] = geo.apply_geosite_category_priority(
         merged, priority_categories
     )
