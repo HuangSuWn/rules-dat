@@ -66,7 +66,7 @@ def convert_geosite(
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
         code = geo.output_category_code(code)
         stats["files"] += 1
-        if category_aliases.get(code, code) in excluded:
+        if code in excluded:
             stats["excluded_files"] += 1
         entries: list[tuple[int, str]] = []
         for rule_index, rule in enumerate(data["rules"], 1):
