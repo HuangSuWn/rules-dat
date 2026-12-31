@@ -3,6 +3,8 @@
 from pathlib import Path
 import re
 
+from .constants import MIN_VIDEO_GEOSITE_ENTRIES
+
 DATASETS = ("geosite", "geoip")
 CRITICAL_CATEGORIES = {
     ("geosite", "cn"),
@@ -10,6 +12,12 @@ CRITICAL_CATEGORIES = {
     ("geoip", "cn"),
 }
 CRITICAL_DROP_PERCENT = 20.0
+# The broad mixed-media sources were intentionally removed from geosite:video.
+# Permit that reviewed rebase only while the final video category still meets
+# the same minimum enforced by the generated-artifact and sample validators.
+APPROVED_REBASE_FLOORS = {
+    ("geosite", "video"): MIN_VIDEO_GEOSITE_ENTRIES,
+}
 
 _INVENTORY_MARKER = "【最终分类统计】"
 _HEADER_RE = re.compile(r"^(geosite|geoip)\.dat\s*[：:]\s*([0-9][0-9,]*)\s*个分类$")
@@ -105,6 +113,18 @@ def compare_category_inventories(
                 if previous > 0 and latest < previous
                 else 0.0
             )
+            large_critical_drop = (
+                critical
+                and previous > 0
+                and latest < previous
+                and drop_percent >= critical_drop_percent
+            )
+            rebase_floor = APPROVED_REBASE_FLOORS.get((dataset, code))
+            approved_rebase = (
+                large_critical_drop
+                and rebase_floor is not None
+                and latest >= rebase_floor
+            )
             change = {
                 "dataset": dataset,
                 "category": code,
@@ -114,12 +134,9 @@ def compare_category_inventories(
                 "change_type": change_type,
                 "critical": critical,
                 "drop_percent": drop_percent,
-                "blocked": (
-                    critical
-                    and previous > 0
-                    and latest < previous
-                    and drop_percent >= critical_drop_percent
-                ),
+                "approved_rebase": approved_rebase,
+                "rebase_floor": rebase_floor,
+                "blocked": large_critical_drop and not approved_rebase,
             }
             changes.append(change)
             if change["blocked"]:
@@ -144,6 +161,7 @@ def format_category_diff_report(
         "【分类数据差异】",
         f"比较基线：{baseline_label}",
         f"关键分类收缩拦截阈值：{critical_drop_percent:.0f}%",
+        f"video 已审核收窄底线：{MIN_VIDEO_GEOSITE_ENTRIES:,} 条",
     ]
 
     for dataset in DATASETS:
@@ -183,14 +201,19 @@ def format_category_diff_report(
                 else:
                     change_label = f"{delta:+,}，原数量为 0"
                 detail = f"{previous} → {current}（{change_label}）"
-            marker = "【关键】" if item["critical"] else ""
+            if item.get("approved_rebase"):
+                marker = "【已审核收窄】"
+            else:
+                marker = "【关键】" if item["critical"] else ""
             lines.append(
                 f"  {dataset}:{item['category']} {marker}{detail}"
             )
 
+    approved_rebases = [item for item in changes if item.get("approved_rebase")]
     warnings = [
         item for item in changes
-        if item["delta"] < 0 and not item["blocked"]
+        if item["delta"] < 0 and not item["blocked"] and not item.get("approved_rebase")
     ]
+    lines.append(f"已审核收窄放行：{len(approved_rebases)} 项")
     lines.append(f"普通收缩预警：{len(warnings)} 项")
     return "\n".join(lines)

@@ -2,6 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from geodata.constants import MIN_VIDEO_GEOSITE_ENTRIES
+
 from geodata.quality import (
     compare_category_inventories,
     format_category_diff_report,
@@ -88,6 +90,52 @@ class CategoryDiffTests(unittest.TestCase):
                 (item["dataset"], item["category"], item["blocked"])
                 for item in changes
             ],
+        )
+
+    def test_allows_reviewed_video_rebase_above_minimum_floor(self):
+        current = {
+            "geosite": {"cn": 113369, "video": 610},
+            "geoip": {"cn": 19380},
+        }
+        baseline = {
+            "geosite": {"cn": 113031, "video": 1062},
+            "geoip": {"cn": 19380},
+        }
+
+        changes, blocked = compare_category_inventories(current, baseline)
+        self.assertEqual(blocked, [])
+        video_change = next(
+            item for item in changes
+            if item["dataset"] == "geosite" and item["category"] == "video"
+        )
+        self.assertAlmostEqual(video_change["drop_percent"], 42.5612, places=3)
+        self.assertTrue(video_change["approved_rebase"])
+        self.assertEqual(video_change["rebase_floor"], MIN_VIDEO_GEOSITE_ENTRIES)
+
+        report = format_category_diff_report(changes)
+        self.assertIn("geosite:video 【已审核收窄】", report)
+        self.assertIn("已审核收窄放行：1 项", report)
+
+    def test_blocks_video_rebase_below_minimum_floor(self):
+        current = {
+            "geosite": {"cn": 113369, "video": MIN_VIDEO_GEOSITE_ENTRIES - 1},
+            "geoip": {"cn": 19380},
+        }
+        baseline = {
+            "geosite": {"cn": 113031, "video": 1062},
+            "geoip": {"cn": 19380},
+        }
+
+        changes, blocked = compare_category_inventories(current, baseline)
+        self.assertEqual(
+            [(item["dataset"], item["category"]) for item in blocked],
+            [("geosite", "video")],
+        )
+        self.assertFalse(
+            next(
+                item for item in changes
+                if item["dataset"] == "geosite" and item["category"] == "video"
+            )["approved_rebase"]
         )
 
     def test_reports_added_removed_and_ordinary_shrinkage(self):
