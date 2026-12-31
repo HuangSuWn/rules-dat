@@ -76,7 +76,7 @@ from geodata.codec import (
     write_geosite,
 )
 from geodata.domains import clean_regex, dedup_domains
-from geodata.network import is_public_net, subtract_networks
+from geodata.network import collapse_cidrs, is_public_net, subtract_networks
 
 from geodata.sources import (
     collect_bucket,
