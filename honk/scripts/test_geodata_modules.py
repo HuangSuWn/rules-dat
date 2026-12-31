@@ -39,8 +39,9 @@ class GeodataFacadeTests(unittest.TestCase):
         from unittest.mock import patch
         from geodata import ip_buckets
 
+        self.assertIs(geo.build_ip_bucket, ip_buckets.build_ip_bucket)
         state = ip_buckets.IpBucketState({}, [], {})
-        packed = [(b"\\xc0\\x00\\x02\\x00", 24)]
+        packed = [(bytes.fromhex("c0000200"), 24)]
         ipv4 = [ipaddress.ip_network("192.0.2.0/24")]
         ipv6 = [ipaddress.ip_network("2001:db8::/32")]
         stats = {
@@ -85,7 +86,7 @@ class GeodataFacadeTests(unittest.TestCase):
             "IPv4 7→3→2, IPv6 5→4→3 "
             "(无效/非公网=1, 特殊网段命中=2, 海外冲突命中=4)"
         )
-        self.assertEqual(output.getvalue(), expected_line + "\\n")
+        self.assertEqual(output.getvalue(), expected_line + "\n")
         self.assertEqual(state.ip_report, [expected_line.strip()])
 
 
