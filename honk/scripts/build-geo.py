@@ -39,6 +39,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
 import pbmini as pb  # noqa: E402
 from shared.rule_engine import (  # noqa: E402
+    SuffixTrie,
     collapse_networks,
     deduplicate_domain_entries,
     normalize_domain,
@@ -663,35 +664,6 @@ def load_mcx_ip(mcx_ips: dict[str, list[tuple[bytes, int]]], code: str) -> list[
 # ── 域名深度去重（精确去重 + 反转标签 Trie 后缀覆盖消除）────────────────
 
 
-class SuffixTrie:
-    __slots__ = ("root",)
-
-    def __init__(self) -> None:
-        self.root: dict = {}
-
-    def insert(self, domain: str) -> None:
-        node = self.root
-        for label in reversed(domain.split(".")):
-            nxt = node.get(label)
-            if nxt is None:
-                nxt = {}
-                node[label] = nxt
-            node = nxt
-        node[""] = True
-
-    def covered_by(self, domain: str, strict_parent: bool = False) -> bool:
-        """判断 domain 是否被已有后缀覆盖。strict_parent=True 时仅检查严格父域。"""
-        labels = domain.split(".")
-        node = self.root
-        n = len(labels)
-        for idx, label in enumerate(reversed(labels)):
-            node = node.get(label)
-            if node is None:
-                return False
-            if "" in node:
-                if not strict_parent or idx < n - 1:
-                    return True
-        return False
 
 
 def build_trie_from_entries(entries: list[tuple[int, str]]) -> SuffixTrie:
