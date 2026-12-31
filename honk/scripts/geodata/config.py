@@ -220,6 +220,16 @@ def validate_cn_geoip_count(
 _CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9_.!-]+$")
 _VALID_SOURCE_MODES = {"native", "sing-box", "hybrid"}
 _REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "cn")
+_ALLOWED_TOP_LEVEL_KEYS = frozenset({
+    "source_mode", "exclude", "priority", "native", *CONFIG_KEY_PATHS,
+})
+
+
+def _reject_unknown_keys(mapping: dict, allowed: set[str] | frozenset[str], label: str) -> None:
+    """Reject misspelled or unsupported configuration keys instead of ignoring them."""
+    unknown = sorted(set(mapping) - set(allowed))
+    if unknown:
+        raise ValueError(f"{label} has unsupported keys: {', '.join(unknown)}")
 
 
 def _validated_category(value, label: str) -> str:
@@ -262,6 +272,7 @@ def _validate_native_config(config: dict) -> None:
         raise ValueError("honk config native must be an object")
 
     if isinstance(native, dict):
+        _reject_unknown_keys(native, {"geosite", "geoip", "rename"}, "honk config native")
         for area in ("geosite", "geoip"):
             if area not in native:
                 continue
@@ -293,6 +304,9 @@ def _validate_native_config(config: dict) -> None:
         if rename is not None:
             if not isinstance(rename, dict):
                 raise ValueError("honk config native.rename must be an object")
+            _reject_unknown_keys(
+                rename, {"geosite", "geoip"}, "honk config native.rename"
+            )
             for area in ("geosite", "geoip"):
                 if area in rename:
                     _validate_rename_map(rename[area], f"honk config native.rename.{area}")
@@ -333,6 +347,8 @@ def validate_honk_config(config_source: Path | dict | None = None) -> dict:
     if not isinstance(config, dict):
         raise ValueError("honk config top-level value must be an object")
 
+    _reject_unknown_keys(config, _ALLOWED_TOP_LEVEL_KEYS, "honk config")
+
     source_mode = config.get("source_mode", "native")
     if not isinstance(source_mode, str) or source_mode not in _VALID_SOURCE_MODES:
         raise ValueError("honk config source_mode must be one of: native, sing-box, hybrid")
@@ -341,6 +357,10 @@ def validate_honk_config(config_source: Path | dict | None = None) -> dict:
     if exclude is not None:
         if not isinstance(exclude, dict):
             raise ValueError("honk config exclude must be an object")
+        _reject_unknown_keys(
+            exclude, {"all", "categories", "geosite", "geosite_only"},
+            "honk config exclude",
+        )
         for key in ("all", "categories", "geosite", "geosite_only"):
             if key in exclude:
                 _validate_category_list(exclude[key], f"honk config exclude.{key}")
@@ -359,6 +379,8 @@ def validate_honk_config(config_source: Path | dict | None = None) -> dict:
     priority_section = config.get("priority")
     if priority_section is not None and not isinstance(priority_section, dict):
         raise ValueError("honk config priority must be an object")
+    if priority_section is not None:
+        _reject_unknown_keys(priority_section, {"geosite"}, "honk config priority")
     priority = load_geosite_category_priority(config)
     normalized_priority = _validate_category_list(list(priority), "honk config priority.geosite")
     missing_priority = [

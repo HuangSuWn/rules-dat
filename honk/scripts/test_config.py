@@ -37,6 +37,59 @@ class HonkConfigValidationTests(unittest.TestCase):
         self.assertEqual(result["source_mode"], "hybrid")
         self.assertEqual(result["geosite_aliases"], {"chinamedia": "video"})
 
+    def test_each_supported_source_mode_passes_preflight(self):
+        for mode in ("native", "sing-box", "hybrid"):
+            with self.subTest(mode=mode):
+                config = json.loads(json.dumps(VALID_CONFIG))
+                config["source_mode"] = mode
+                self.assertEqual(validate_honk_config(config)["source_mode"], mode)
+
+    def test_rejects_unknown_top_level_keys(self):
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["geosiet"] = ["private", "lan", "video", "cn"]
+        with self.assertRaisesRegex(ValueError, "honk config has unsupported keys: geosiet"):
+            validate_honk_config(config)
+
+    def test_rejects_unknown_exclude_priority_and_native_keys(self):
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["exclude"]["geosiet"] = []
+        with self.assertRaisesRegex(ValueError, "exclude has unsupported keys: geosiet"):
+            validate_honk_config(config)
+
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["priority"]["geosiet"] = ["private", "lan", "video", "cn"]
+        with self.assertRaisesRegex(ValueError, "priority has unsupported keys: geosiet"):
+            validate_honk_config(config)
+
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["native"]["geosiet"] = {"include": ["cn"]}
+        with self.assertRaisesRegex(ValueError, "native has unsupported keys: geosiet"):
+            validate_honk_config(config)
+
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["native"]["geosite"]["renmae"] = {}
+        with self.assertRaisesRegex(ValueError, "native.geosite has unsupported keys: renmae"):
+            validate_honk_config(config)
+
+    def test_rejects_unknown_native_rename_area(self):
+        config = json.loads(json.dumps(VALID_CONFIG))
+        config["native"]["rename"] = {"geosiet": {}}
+        with self.assertRaisesRegex(ValueError, "native.rename has unsupported keys: geosiet"):
+            validate_honk_config(config)
+
+    def test_legacy_flat_config_keys_remain_supported(self):
+        config = {
+            "source_mode": "native",
+            "exclude_categories": [],
+            "exclude_geosite_categories": [],
+            "geosite_category_priority": ["private", "lan", "video", "cn"],
+            "native_geosite_categories": [],
+            "native_geoip_categories": [],
+            "native_geosite_rename": {},
+            "native_geoip_rename": {},
+        }
+        self.assertEqual(validate_honk_config(config)["source_mode"], "native")
+
     def test_allows_negated_geolocation_category_alias(self):
         config = json.loads(json.dumps(VALID_CONFIG))
         config["native"]["geosite"]["rename"]["overseas"] = "geolocation-!cn"

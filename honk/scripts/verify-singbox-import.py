@@ -2,6 +2,7 @@
 """Validate Honk geodata generated from sing-box, including CN protection."""
 
 import argparse
+import ipaddress
 from pathlib import Path
 import importlib.util
 
@@ -16,6 +17,52 @@ spec = importlib.util.spec_from_file_location("honk_build_geo", here / "build-ge
 require(spec and spec.loader, "unable to load the Honk GeoData builder")
 geo = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(geo)
+
+
+CN_IP_PROBES = (
+    "223.5.5.5",
+    "114.114.114.114",
+    "119.29.29.29",
+    "180.101.50.242",
+    "240e::1",
+    "2409:8000::1",
+)
+OVERSEAS_IP_PROBES = (
+    "8.8.8.8",
+    "1.1.1.1",
+    "149.154.167.50",
+    "140.82.112.4",
+    "104.21.89.181",
+)
+
+
+def validate_cn_ip_samples(entries: list[tuple[bytes, int]]) -> None:
+    """Check representative mainland IPv4/IPv6 and overseas IPs against CN."""
+    networks = {4: [], 6: []}
+    for raw, prefix in entries:
+        network = ipaddress.ip_network(
+            (ipaddress.ip_address(raw), prefix), strict=False
+        )
+        networks[network.version].append(network)
+
+    def is_cn(value: str) -> bool:
+        address = ipaddress.ip_address(value)
+        return any(address in network for network in networks[address.version])
+
+    for value in CN_IP_PROBES:
+        require(is_cn(value), f"expected CN IP missing from geoip:cn: {value}")
+    for value in OVERSEAS_IP_PROBES:
+        require(
+            not is_cn(value),
+            f"overseas IP wrongly included in geoip:cn: {value}",
+        )
+
+
+def validate_cn_geoip(ips: dict[str, list[tuple[bytes, int]]]) -> None:
+    """Apply the same CN CIDR floor and sample checks in every import mode."""
+    require(ips.get("cn"), "missing geoip:cn")
+    geo.validate_cn_geoip_count(ips)
+    validate_cn_ip_samples(ips["cn"])
 
 
 def main() -> None:
@@ -36,7 +83,7 @@ def main() -> None:
         require(code == code.lower(), f"geoip category is not lowercase: {code}")
         require(not code.startswith("merged-"), f"unstripped geoip category: {code}")
         require(not code.endswith("-ip"), f"unstripped geoip suffix: {code}")
-    require(ips.get("cn"), "missing geoip:cn")
+    validate_cn_geoip(ips)
 
     excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
     excluded_geoip_categories = geo.load_excluded_categories()
@@ -50,8 +97,6 @@ def main() -> None:
     )
     if "cn" not in excluded_geosite_categories:
         geo.validate_cn_geosite_count(sites)
-    if args.native_dist:
-        geo.validate_cn_geoip_count(ips)
     if args.native_dist and "video" not in excluded_geosite_categories:
         geo.validate_video_geosite_count(sites)
 

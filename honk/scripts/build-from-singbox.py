@@ -138,7 +138,13 @@ def convert_geosite(
     return stats
 
 
-def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | None = None) -> dict:
+def convert_geoip(
+    directory: Path,
+    output: Path,
+    exclude_categories: set[str] | None = None,
+    *,
+    enforce_cn_minimum: bool = False,
+) -> dict:
     raw_by_code: dict[str, list[ipaddress.IPv4Network | ipaddress.IPv6Network]] = defaultdict(list)
     merged: dict[str, list[tuple[bytes, int]]] = {}
     stats = {"files": 0, "entries": 0, "excluded_files": 0}
@@ -198,6 +204,8 @@ def convert_geoip(directory: Path, output: Path, exclude_categories: set[str] | 
             merged.pop(code, None)
     if not merged:
         raise ValueError("No GeoIP categories remain after configured exclusions")
+    if enforce_cn_minimum:
+        geo.validate_cn_geoip_count(merged)
     stats["entries"] = sum(len(entries) for entries in merged.values())
     output.parent.mkdir(parents=True, exist_ok=True)
     geo.write_geoip(output, dict(sorted(merged.items())))
@@ -211,6 +219,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=HERE.parent / "config.json")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8"))
+    source_mode = config.get("source_mode", "native")
     excluded_categories = geo.load_excluded_categories(config)
     if "cn" in excluded_categories:
         raise ValueError("exclude.all must not remove the required geoip:cn category")
@@ -222,7 +231,12 @@ def main() -> None:
     site_stats = convert_geosite(
         args.singbox_dist, geosite, excluded_site_categories, priority_categories,
     )
-    ip_stats = convert_geoip(args.singbox_dist, geoip, excluded_categories)
+    ip_stats = convert_geoip(
+        args.singbox_dist,
+        geoip,
+        excluded_categories,
+        enforce_cn_minimum=source_mode == "sing-box",
+    )
     summary = [
         "构建模式：sing-box 规则转换",
         "规则来源：sing-box 已构建规则集",

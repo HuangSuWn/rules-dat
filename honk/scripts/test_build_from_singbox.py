@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import ipaddress
 import json
 import tempfile
 import unittest
@@ -17,6 +18,14 @@ verify_spec = importlib.util.spec_from_file_location("verify_honk", VERIFY_SCRIP
 verifier = importlib.util.module_from_spec(verify_spec)
 assert verify_spec and verify_spec.loader
 verify_spec.loader.exec_module(verifier)
+
+IMPORT_VERIFY_SCRIPT = Path(__file__).with_name("verify-singbox-import.py")
+import_verify_spec = importlib.util.spec_from_file_location(
+    "verify_singbox_import", IMPORT_VERIFY_SCRIPT
+)
+import_verifier = importlib.util.module_from_spec(import_verify_spec)
+assert import_verify_spec and import_verify_spec.loader
+import_verify_spec.loader.exec_module(import_verifier)
 
 
 class SingBoxImportTests(unittest.TestCase):
@@ -301,6 +310,45 @@ class SingBoxImportTests(unittest.TestCase):
                     (builder.geo.T_FULL, "outside.example"),
                 },
             )
+
+    def test_pure_singbox_geoip_conversion_enforces_minimum_cn_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geoip-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"ip_cidr": ["192.0.2.0/24", "2001:db8::/32"]}],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "geoip:cn unexpectedly small"):
+                builder.convert_geoip(
+                    root, root / "geoip.dat", enforce_cn_minimum=True
+                )
+
+    def test_singbox_import_verifier_enforces_cn_minimum_and_samples(self):
+        with self.assertRaisesRegex(ValueError, "geoip:cn unexpectedly small"):
+            import_verifier.validate_cn_geoip({
+                "cn": [(ipaddress.ip_address("192.0.2.0").packed, 24)],
+            })
+
+        entries = [
+            (ipaddress.ip_address(value).packed, ipaddress.ip_address(value).max_prefixlen)
+            for value in import_verifier.CN_IP_PROBES
+        ]
+        filler_start = int(ipaddress.IPv4Address("198.18.0.0"))
+        filler_count = builder.geo.MIN_CN_GEOIP_ENTRIES + 10 - len(entries)
+        entries.extend(
+            (ipaddress.IPv4Address(filler_start + offset).packed, 32)
+            for offset in range(filler_count)
+        )
+        import_verifier.validate_cn_geoip({"cn": entries})
+
+        overseas_entry = (ipaddress.ip_address("8.8.8.8").packed, 32)
+        with self.assertRaisesRegex(RuntimeError, "overseas IP wrongly included"):
+            import_verifier.validate_cn_geoip({"cn": entries + [overseas_entry]})
+
+        missing_ipv6 = ipaddress.ip_address("240e::1").packed
+        without_ipv6 = [entry for entry in entries if entry[0] != missing_ipv6]
+        with self.assertRaisesRegex(RuntimeError, "expected CN IP missing"):
+            import_verifier.validate_cn_geoip({"cn": without_ipv6})
 
     def test_geoip_cn_remains_required(self):
         with tempfile.TemporaryDirectory() as tmp:
