@@ -890,7 +890,11 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
                 "excl_domains": set(excl_domains or []),
                 "excl_trie": excl_trie,
             })
-            entries = [(constants.T_DOMAIN, f"{code}.example")]
+            entries = (
+                list(extra_domains or [])
+                if code == "surfing-direct"
+                else [(constants.T_DOMAIN, f"{code}.example")]
+            )
             state.merged_sites[code] = entries
             state.domain_bucket_stats[code] = {
                 "raw": 1, "exact": 1, "excluded": 0, "subsumed": 0, "final": 1,
