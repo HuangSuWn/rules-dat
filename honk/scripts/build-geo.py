@@ -2213,8 +2213,7 @@ def main() -> None:
     priority_aliases = load_geosite_category_aliases()
     excluded_present = sorted(
         code for code in out_sites
-        if code in excluded_geosite_categories
-        or priority_aliases.get(code, code) in excluded_geosite_categories
+        if priority_aliases.get(code, code) in excluded_geosite_categories
     )
     excluded_entry_count = sum(
         len(out_sites.pop(code)) for code in excluded_present
