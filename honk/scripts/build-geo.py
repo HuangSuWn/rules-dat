@@ -857,10 +857,10 @@ def preserve_custom_cn_entries(
 
 GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 
-# Guard against silently publishing an incomplete mainland China GeoSite set.
+# Guard against silently publishing incomplete mainland China rule categories.
 MIN_CN_GEOSITE_ENTRIES = 100_000
-# The current video bucket has 896 rules; 500 catches major upstream loss
-# without treating ordinary source churn as a build failure.
+MIN_CN_GEOIP_ENTRIES = 8_001
+# The current logical video group has 896 rules; 500 catches major upstream loss.
 MIN_VIDEO_GEOSITE_ENTRIES = 500
 # IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
 MIN_IPINFO_LITE_CN_CIDRS = 10_000
@@ -1421,10 +1421,10 @@ def load_excluded_geosite_categories(config_source: Path | dict | None = None) -
         )
     return {output_category_code(value.strip()) for value in values}
 
-def load_effective_excluded_geosite_categories(
+def load_excluded_categories(
     config_source: Path | dict | None = None,
 ) -> set[str]:
-    """Return categories excluded from GeoSite by either global or GeoSite-only rules."""
+    """Load global categories excluded from both GeoSite and GeoIP."""
     if isinstance(config_source, dict):
         config = config_source
     else:
@@ -1433,17 +1433,23 @@ def load_effective_excluded_geosite_categories(
             return set()
         config = json.loads(config_path.read_text(encoding="utf-8"))
 
-    global_values = get_config_value(config, "exclude_categories", [])
-    if not isinstance(global_values, list) or any(
-        not isinstance(value, str) or not value.strip() for value in global_values
+    values = get_config_value(config, "exclude_categories", [])
+    if not isinstance(values, list) or any(
+        not isinstance(value, str) or not value.strip() for value in values
     ):
         raise ValueError(
             "honk config exclude.all must be an array of non-empty category names"
         )
-    global_excluded = {
-        output_category_code(value.strip()) for value in global_values
-    }
-    return global_excluded | load_excluded_geosite_categories(config)
+    return {output_category_code(value.strip()) for value in values}
+
+
+def load_effective_excluded_geosite_categories(
+    config_source: Path | dict | None = None,
+) -> set[str]:
+    """Return categories excluded from GeoSite by global or GeoSite-only rules."""
+    return load_excluded_categories(config_source) | load_excluded_geosite_categories(
+        config_source
+    )
 
 
 def validate_cn_geosite_count(
@@ -1461,13 +1467,35 @@ def validate_cn_geosite_count(
 
 def validate_video_geosite_count(
     mapping: dict[str, list[tuple]],
+    category_aliases: dict[str, str] | None = None,
 ) -> int:
-    """Reject silent loss of the core China video/streaming domain bucket."""
-    count = len(mapping.get("video") or [])
+    """Validate the logical video category, including native rename sources."""
+    aliases = {
+        output_category_code(source): output_category_code(target)
+        for source, target in (category_aliases or {}).items()
+    }
+    count = sum(
+        len(entries)
+        for code, entries in mapping.items()
+        if aliases.get(output_category_code(code), output_category_code(code)) == "video"
+    )
     if count < MIN_VIDEO_GEOSITE_ENTRIES:
         raise ValueError(
-            f"geosite:video unexpectedly small: {count:,} entries "
+            f"geosite:video category group unexpectedly small: {count:,} entries "
             f"(minimum: {MIN_VIDEO_GEOSITE_ENTRIES:,})"
+        )
+    return count
+
+
+def validate_cn_geoip_count(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Reject silently truncated final mainland-China GeoIP CIDR data."""
+    count = len(mapping.get("cn") or [])
+    if count < MIN_CN_GEOIP_ENTRIES:
+        raise ValueError(
+            f"geoip:cn unexpectedly small: {count:,} CIDRs "
+            f"(minimum: {MIN_CN_GEOIP_ENTRIES:,})"
         )
     return count
 
@@ -2181,8 +2209,12 @@ def main() -> None:
     # Remove disabled categories before CN protection and priority filtering.
     # This lets the next enabled category inherit priority without losing rules
     # to a category that will not be written to the final GeoSite database.
-    excluded_geosite_categories = load_excluded_geosite_categories()
-    excluded_present = sorted(set(out_sites) & excluded_geosite_categories)
+    excluded_geosite_categories = load_effective_excluded_geosite_categories()
+    priority_aliases = load_geosite_category_aliases()
+    excluded_present = sorted(
+        code for code in out_sites
+        if priority_aliases.get(code, code) in excluded_geosite_categories
+    )
     excluded_entry_count = sum(
         len(out_sites.pop(code)) for code in excluded_present
     )
@@ -2225,7 +2257,6 @@ def main() -> None:
         )
 
     priority_categories = load_geosite_category_priority()
-    priority_aliases = load_geosite_category_aliases()
     priority_overlap_removed = apply_geosite_category_priority(
         out_sites, priority_categories, priority_aliases
     )
@@ -2262,6 +2293,20 @@ def main() -> None:
 
     phase_started = time.perf_counter()
     final_geoip_protection_stats = protect_core_overseas_geoip(out_ips)
+    excluded_geoip_categories = load_excluded_categories()
+    if "cn" in excluded_geoip_categories:
+        raise ValueError("exclude.all must not remove the required geoip:cn category")
+    excluded_ip_present = sorted(set(out_ips) & excluded_geoip_categories)
+    excluded_ip_entry_count = sum(len(out_ips[code]) for code in excluded_ip_present)
+    for code in excluded_ip_present:
+        out_ips.pop(code, None)
+    if excluded_ip_present:
+        print(
+            "  GeoIP disabled categories: "
+            + ", ".join(excluded_ip_present)
+            + f" ({excluded_ip_entry_count:,} entries removed)",
+            flush=True,
+        )
     print(
         f"  GeoIP 海外冲突保护耗时：{time.perf_counter() - phase_started:.2f} 秒",
         flush=True,
@@ -2355,6 +2400,7 @@ def main() -> None:
             "【分类优先级与 IP 保护】",
             f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
             f"GeoSite 排除分类：{', '.join(sorted(excluded_geosite_categories)) if excluded_geosite_categories else '无'}",
+            f"GeoIP 排除分类：{', '.join(sorted(excluded_geoip_categories)) if excluded_geoip_categories else '无'}",
             (
                 "GeoIP 大陆网段保护调整："
                 f"{sum(data['adjusted'] for data in final_geoip_protection_stats.values()):,} 个网段"
