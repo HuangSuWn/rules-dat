@@ -4,6 +4,7 @@ import csv
 import gzip
 import ipaddress
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from geodata.codec import parse_attr_keys
@@ -439,3 +440,78 @@ def load_supplemental_rules(
         awavenue_domains,
         awavenue_cidrs,
     )
+
+@dataclass(slots=True)
+class ChinaIpSources:
+    """Ordered China IP source inputs used by the GeoIP merge pipeline."""
+
+    ipinfo_cn_cidrs: list[str]
+    hackl0us_cn_cidrs: list[str]
+    shelby_cn_v4_cidrs: list[str]
+    shelby_cn_v6_cidrs: list[str]
+    clang_cn_v6_cidrs: list[str]
+    source_entries: dict[str, list[str]]
+    raw_cidrs: list[str]
+
+
+def load_cn_ip_sources(
+    ipinfo_lite_csv: Path | None,
+    bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]],
+    bm7_clash_dir: Path,
+    mcx_ips: dict[str, list[tuple[bytes, int]]],
+    bm7_bucket_ips: dict[str, list[str]],
+    bm7_source_domain_entries: list[tuple[int, str]],
+    hackl0us_cn: Path,
+    shelby_cn_v4: Path,
+    shelby_cn_v6: Path,
+    clang_cn_v6: Path,
+) -> ChinaIpSources:
+    """Collect the seven China IP sources, preserving the original read and merge order."""
+    ipinfo_cn_cidrs = read_ipinfo_lite_cn(ipinfo_lite_csv)
+    _, bm7_chinaips_cidrs = load_bm7_category_cached(
+        bm7_cache,
+        bm7_clash_dir,
+        "ChinaIPs",
+        bm7_source_domain_entries,
+    )
+    mcx_cn_cidrs = load_mcx_ip(mcx_ips, "CN")
+    hackl0us_cn_cidrs = read_cidr_file(hackl0us_cn)
+    shelby_cn_v4_cidrs = read_cidr_file(shelby_cn_v4)
+    shelby_cn_v6_cidrs = read_cidr_file(shelby_cn_v6)
+    clang_cn_v6_cidrs = read_cidr_file(clang_cn_v6)
+
+    bm7_cn_cidrs = (
+        bm7_chinaips_cidrs
+        + bm7_bucket_ips.get("merged-cn", [])
+        + bm7_bucket_ips.get("merged-chinamedia", [])
+        + bm7_bucket_ips.get("merged-bilibili", [])
+        + bm7_bucket_ips.get("merged-cn-mirror", [])
+    )
+    source_entries = {
+        "MetaCubeX": mcx_cn_cidrs,
+        "Blackmatrix7": bm7_cn_cidrs,
+        "Hackl0us/GeoIP2-CN": hackl0us_cn_cidrs,
+        "ispip.clang.cn": clang_cn_v6_cidrs,
+        "X-Shelby IPv4": shelby_cn_v4_cidrs,
+        "X-Shelby IPv6": shelby_cn_v6_cidrs,
+        "IPinfo Lite": ipinfo_cn_cidrs,
+    }
+    raw_cidrs = (
+        mcx_cn_cidrs
+        + hackl0us_cn_cidrs
+        + shelby_cn_v4_cidrs
+        + shelby_cn_v6_cidrs
+        + clang_cn_v6_cidrs
+        + ipinfo_cn_cidrs
+        + bm7_cn_cidrs
+    )
+    return ChinaIpSources(
+        ipinfo_cn_cidrs=ipinfo_cn_cidrs,
+        hackl0us_cn_cidrs=hackl0us_cn_cidrs,
+        shelby_cn_v4_cidrs=shelby_cn_v4_cidrs,
+        shelby_cn_v6_cidrs=shelby_cn_v6_cidrs,
+        clang_cn_v6_cidrs=clang_cn_v6_cidrs,
+        source_entries=source_entries,
+        raw_cidrs=raw_cidrs,
+    )
+

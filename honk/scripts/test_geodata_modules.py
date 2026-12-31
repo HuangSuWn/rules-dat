@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, build_reports, codec, constants, custom, domains, ip_buckets, network, reporting
+from geodata import buckets, build_reports, codec, constants, custom, domains, ip_buckets, network, reporting, sources
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -213,6 +213,91 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.load_bm7_category_cached, sources.load_bm7_category_cached)
         self.assertIs(geo.read_cidr_file, sources.read_cidr_file)
         self.assertIs(geo.load_supplemental_rules, sources.load_supplemental_rules)
+
+    def test_cn_ip_source_loader_preserves_seven_source_order_and_merge_inputs(self):
+        from unittest.mock import call, patch
+
+        self.assertIs(geo.load_cn_ip_sources, sources.load_cn_ip_sources)
+
+        bm7_cache = {}
+        mcx_ips = {"CN": []}
+        bm7_bucket_ips = {
+            "merged-cn": ["bucket-cn"],
+            "merged-chinamedia": ["bucket-media"],
+            "merged-bilibili": ["bucket-bilibili"],
+            "merged-cn-mirror": ["bucket-mirror"],
+        }
+        source_domains = []
+        cidr_files = {
+            Path("hackl0us.txt"): ["hackl0us"],
+            Path("shelby-v4.txt"): ["shelby-v4"],
+            Path("shelby-v6.txt"): ["shelby-v6"],
+            Path("clang-v6.txt"): ["clang-v6"],
+        }
+
+        with patch.object(sources, "read_ipinfo_lite_cn", return_value=["ipinfo"]) as ipinfo, patch.object(
+            sources,
+            "load_bm7_category_cached",
+            return_value=([], ["bm7-chinaips"]),
+        ) as bm7_loader, patch.object(
+            sources, "load_mcx_ip", return_value=["mcx-cn"]
+        ) as mcx_loader, patch.object(
+            sources, "read_cidr_file", side_effect=cidr_files.__getitem__
+        ) as cidr_reader:
+            result = sources.load_cn_ip_sources(
+                None,
+                bm7_cache,
+                Path("bm7"),
+                mcx_ips,
+                bm7_bucket_ips,
+                source_domains,
+                Path("hackl0us.txt"),
+                Path("shelby-v4.txt"),
+                Path("shelby-v6.txt"),
+                Path("clang-v6.txt"),
+            )
+
+        ipinfo.assert_called_once_with(None)
+        bm7_loader.assert_called_once_with(
+            bm7_cache, Path("bm7"), "ChinaIPs", source_domains
+        )
+        mcx_loader.assert_called_once_with(mcx_ips, "CN")
+        cidr_reader.assert_has_calls([
+            call(Path("hackl0us.txt")),
+            call(Path("shelby-v4.txt")),
+            call(Path("shelby-v6.txt")),
+            call(Path("clang-v6.txt")),
+        ])
+        self.assertEqual(result.source_entries, {
+            "MetaCubeX": ["mcx-cn"],
+            "Blackmatrix7": [
+                "bm7-chinaips", "bucket-cn", "bucket-media",
+                "bucket-bilibili", "bucket-mirror",
+            ],
+            "Hackl0us/GeoIP2-CN": ["hackl0us"],
+            "ispip.clang.cn": ["clang-v6"],
+            "X-Shelby IPv4": ["shelby-v4"],
+            "X-Shelby IPv6": ["shelby-v6"],
+            "IPinfo Lite": ["ipinfo"],
+        })
+        self.assertEqual(result.raw_cidrs, [
+            "mcx-cn",
+            "hackl0us",
+            "shelby-v4",
+            "shelby-v6",
+            "clang-v6",
+            "ipinfo",
+            "bm7-chinaips",
+            "bucket-cn",
+            "bucket-media",
+            "bucket-bilibili",
+            "bucket-mirror",
+        ])
+        self.assertEqual(result.ipinfo_cn_cidrs, ["ipinfo"])
+        self.assertEqual(result.hackl0us_cn_cidrs, ["hackl0us"])
+        self.assertEqual(result.shelby_cn_v4_cidrs, ["shelby-v4"])
+        self.assertEqual(result.shelby_cn_v6_cidrs, ["shelby-v6"])
+        self.assertEqual(result.clang_cn_v6_cidrs, ["clang-v6"])
 
     def test_load_supplemental_rules_preserves_order_and_custom_domain(self):
         import tempfile

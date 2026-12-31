@@ -91,6 +91,7 @@ from geodata.sources import (
     load_bm7_category_cached,
     read_ipinfo_lite_cn,
     read_cidr_file,
+    load_cn_ip_sources,
     load_supplemental_rules,
 )
 from geodata.config import (
@@ -606,43 +607,28 @@ def main() -> None:
     build_ip_bucket("merged-ads-ip", bm7_bucket_ips.get("merged-ads", []), public_only=True)
 
     # 4.2 大陆全量 IPv4 + IPv6（7 源融合 + 超网聚合 + 强海外服务 IP 防冲突扣减）
-    ipinfo_cn_cidrs = read_ipinfo_lite_cn(args.ipinfo_lite_csv)
+    cn_ip_sources = load_cn_ip_sources(
+        args.ipinfo_lite_csv,
+        bm7_cache,
+        args.bm7_clash_dir,
+        mcx_ips,
+        bm7_bucket_ips,
+        domain_source_entries["Blackmatrix7"],
+        args.hackl0us_cn,
+        args.shelby_cn_v4,
+        args.shelby_cn_v6,
+        args.clang_cn_v6,
+    )
+    ipinfo_cn_cidrs = cn_ip_sources.ipinfo_cn_cidrs
     if args.ipinfo_lite_csv is not None:
         print(f"  IPinfo Lite CN 提取: {len(ipinfo_cn_cidrs):,} 条 CIDR（仅按国家码 CN 筛选）")
 
-    _, bm7_chinaips_cidrs = load_bm7_category_cached(
-        bm7_cache, args.bm7_clash_dir, "ChinaIPs", domain_source_entries["Blackmatrix7"]
-    )
-    mcx_cn_cidrs = load_mcx_ip(mcx_ips, "CN")
-    hackl0us_cn_cidrs = read_cidr_file(args.hackl0us_cn)
-    shelby_cn_v4_cidrs = read_cidr_file(args.shelby_cn_v4)
-    shelby_cn_v6_cidrs = read_cidr_file(args.shelby_cn_v6)
-    clang_cn_v6_cidrs = read_cidr_file(args.clang_cn_v6)
-    bm7_cn_cidrs = (
-        bm7_chinaips_cidrs
-        + bm7_bucket_ips.get("merged-cn", [])
-        + bm7_bucket_ips.get("merged-chinamedia", [])
-        + bm7_bucket_ips.get("merged-bilibili", [])
-        + bm7_bucket_ips.get("merged-cn-mirror", [])
-    )
-    cn_ip_source_entries = {
-        "MetaCubeX": mcx_cn_cidrs,
-        "Blackmatrix7": bm7_cn_cidrs,
-        "Hackl0us/GeoIP2-CN": hackl0us_cn_cidrs,
-        "ispip.clang.cn": clang_cn_v6_cidrs,
-        "X-Shelby IPv4": shelby_cn_v4_cidrs,
-        "X-Shelby IPv6": shelby_cn_v6_cidrs,
-        "IPinfo Lite": ipinfo_cn_cidrs,
-    }
-    cn_raw_cidrs = (
-        mcx_cn_cidrs
-        + hackl0us_cn_cidrs
-        + shelby_cn_v4_cidrs
-        + shelby_cn_v6_cidrs
-        + clang_cn_v6_cidrs
-        + ipinfo_cn_cidrs
-        + bm7_cn_cidrs
-    )
+    hackl0us_cn_cidrs = cn_ip_sources.hackl0us_cn_cidrs
+    shelby_cn_v4_cidrs = cn_ip_sources.shelby_cn_v4_cidrs
+    shelby_cn_v6_cidrs = cn_ip_sources.shelby_cn_v6_cidrs
+    clang_cn_v6_cidrs = cn_ip_sources.clang_cn_v6_cidrs
+    cn_ip_source_entries = cn_ip_sources.source_entries
+    cn_raw_cidrs = cn_ip_sources.raw_cidrs
 
     protect_ov_v4 = list(ipaddress.collapse_addresses(
         tg_v4 + tw_v4 + oai_v4 + ai_v4 + yt_v4 + fcm_v4 + gg_v4 + nf_v4 + sp_v4 + fb_v4 + apple_v4
