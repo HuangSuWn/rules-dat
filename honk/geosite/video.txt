@@ -110,6 +110,13 @@ suffix:6rooms.com
 suffix:faceroom.cn
 suffix:huanpeng.com
 
+# 映客直播（官网及直播服务域名）
+suffix:inke.com
+suffix:inke.cn
+
+# 花椒直播（直播与短视频平台）
+suffix:huajiao.com
+
 # 一直播当前站点
 suffix:yizhibo.net
 

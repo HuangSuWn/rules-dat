@@ -209,6 +209,24 @@ class GeodataFacadeTests(unittest.TestCase):
             "akamaized.net",
         }.isdisjoint(video_domains))
 
+    def test_video_custom_domains_include_inke_and_huajiao_live_platforms(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "inke.com",
+            "inke.cn",
+            "huajiao.com",
+        }.issubset(video_domains))
+
+        # Keep the additions scoped to the live platforms; do not widen to unrelated parents.
+        self.assertTrue({
+            "com",
+            "cn",
+            "tv",
+        }.isdisjoint(video_domains))
+
     def test_video_custom_domains_include_additional_anime_streaming_sites(self):
         video_file = Path(__file__).resolve().parents[1] / "geosite"
         video_entries = sources.load_custom_geosite(video_file)["video"]
