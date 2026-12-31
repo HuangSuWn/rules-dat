@@ -711,7 +711,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      CAN_PUBLISH: ${{ needs.test-shared-engine.result == 'success' && needs.prepare-honk-mode.result == 'success' && needs.build-singbox.result == 'success' && ((needs.prepare-honk-mode.outputs.mode == 'native' && needs.build-honk-geodata.result == 'success' && needs.verify-honk-dat.result == 'success') || (needs.prepare-honk-mode.outputs.mode == 'sing-box' && needs.build-honk-from-singbox.result == 'success') || (needs.prepare-honk-mode.outputs.mode == 'hybrid' && needs.build-honk-geodata.result == 'success' && needs.build-honk-from-singbox.result == 'success')) }}
+      CAN_PUBLISH: ${{ needs.test-shared-engine.result == 'success' && needs.prepare-honk-mode.result == 'success' && needs.build-singbox.result == 'success' && ((needs.prepare-honk-mode.outputs.mode == 'native' && needs.build-honk-geodata.result == 'success' && needs.verify-honk-dat.result == 'success') || (needs.prepare-honk-mode.outputs.mode == 'sing-box' && needs.build-honk-from-singbox.result == 'success')) }}
     steps:
       - name: Checkout main
         if: env.CAN_PUBLISH == 'true'
