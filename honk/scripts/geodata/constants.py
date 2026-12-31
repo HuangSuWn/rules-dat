@@ -34,9 +34,12 @@ CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
 # Additional mainland video, film and live-streaming sources beyond ChinaMedia.
-# BiliBili, DouYin and CCTV are already covered by their existing buckets/sources.
+# BiliBili and CCTV are already included in ChinaMedia; DouYin has its own bucket.
+# Kuaishou uses a small first-party domain allowlist in honk/geosite/video.txt:
+# the upstream KuaiShou list currently contains hundreds of unrelated suffixes.
 CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "BesTV",
+    "CETV",
     "HuaShuTV",
     "LeTV",
     "PPTV",
@@ -48,6 +51,7 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "AcFun",
     "Douyu",
     "HuYa",
+    "zhanqi",
 )
 
 

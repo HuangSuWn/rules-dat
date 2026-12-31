@@ -30,6 +30,9 @@ suffix:kuaishouapp.com
 suffix:kuaishouapp.net
 suffix:kwaicdn.com
 suffix:kwaicdnx.com
+suffix:kwimgs.com
+suffix:yximgs.com
+suffix:ksapisrv.com
 suffix:ssrcdn.com
 suffix:ssscdn.com
 # 西瓜视频

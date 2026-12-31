@@ -137,10 +137,12 @@ def build_domain_pipeline(
         extra_domain_source="GitMetaio/Surfing",
     )
     
-    # 3.4 大陆三大内容平台 + 大陆影音
+    # 3.4 大陆短视频、影视、短剧与直播
     build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"])
     build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"])
     build_domain_bucket("merged-xiaohongshu", ["xiaohongshu"], ["XiaoHongShu"])
+    # ChinaMedia already contains BiliBili/CCTV rules. Kuaishou is handled by
+    # the vetted first-party suffixes in geosite/video.txt, not the broad BM7 set.
     build_domain_bucket(
         "merged-chinamedia",
         ["category-media-cn"],
