@@ -277,6 +277,31 @@ class SingBoxImportTests(unittest.TestCase):
                 (builder.geo.T_FULL, "google.com", []),
             ])
 
+    def test_geosite_cn_exclusion_preserves_geolocation_fallback_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "geosite-cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain_suffix": ["shared.example"]}],
+            }), encoding="utf-8")
+            (root / "geosite-geolocation-!cn.json").write_text(json.dumps({
+                "version": 4,
+                "rules": [{"domain": ["api.shared.example", "outside.example"]}],
+            }), encoding="utf-8")
+            output = root / "geosite.dat"
+
+            builder.convert_geosite(root, output, {"cn"})
+            parsed = builder.geo.read_geosite(output)
+
+            self.assertNotIn("cn", parsed)
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in parsed["geolocation-!cn"]},
+                {
+                    (builder.geo.T_FULL, "api.shared.example"),
+                    (builder.geo.T_FULL, "outside.example"),
+                },
+            )
+
     def test_geoip_cn_remains_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
