@@ -40,6 +40,7 @@ PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "BesTV",
     "CETV",
+    "Funshion",
     "HuaShuTV",
     "LeTV",
     "PPTV",
@@ -51,6 +52,7 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "AcFun",
     "Douyu",
     "HuYa",
+    "YiZhiBo",
     "zhanqi",
 )
 

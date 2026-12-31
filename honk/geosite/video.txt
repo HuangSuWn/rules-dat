@@ -52,6 +52,26 @@ suffix:yy.com
 suffix:yy.com.cn
 suffix:yyclouds.com
 suffix:yystatic.com
+
+# 六间房直播：保留平台主站及已确认的关联域名
+suffix:6.cn
+suffix:6rooms.com
+suffix:faceroom.cn
+suffix:huanpeng.com
+
+# 一直播当前站点
+suffix:yizhibo.net
+
+# CIBN 互联网电视专用域名（不导入其广播、资讯等非视频业务）
+suffix:cibnlive.cn
+suffix:cibnlive.com
+suffix:cibnott.net
+
+# 上海广播电视台媒体服务
+suffix:cptn.tv
+suffix:smg.cn
+suffix:smg.sh.cn
+
 # 央视频、1905电影网与搜狐视频
 suffix:yangshipin.cn
 suffix:1905.com

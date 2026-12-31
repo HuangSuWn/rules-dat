@@ -31,6 +31,25 @@ class GeodataFacadeTests(unittest.TestCase):
         # Do not import the unfiltered BM7 KuaiShou list's random domains.
         self.assertNotIn("00y9334535.com", video_domains)
 
+    def test_video_custom_domains_include_live_and_ott_first_party_hosts(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "6.cn",
+            "6rooms.com",
+            "faceroom.cn",
+            "huanpeng.com",
+            "yizhibo.net",
+            "cibnlive.cn",
+            "cibnlive.com",
+            "cibnott.net",
+            "cptn.tv",
+            "smg.cn",
+            "smg.sh.cn",
+        }.issubset(video_domains))
+
     def test_format_helpers_are_reexported(self):
         self.assertIs(geo.output_category_code, codec.output_category_code)
         self.assertIs(geo.read_geosite, codec.read_geosite)
@@ -957,8 +976,12 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         video_call = next(item for item in calls if item["code"] == "merged-chinamedia")
         self.assertEqual(video_call["mcx_codes"], ["category-media-cn"])
         self.assertIn("CETV", video_call["bm7_cats"])
+        self.assertIn("Funshion", video_call["bm7_cats"])
+        self.assertIn("YiZhiBo", video_call["bm7_cats"])
         self.assertIn("zhanqi", video_call["bm7_cats"])
         self.assertNotIn("KuaiShou", video_call["bm7_cats"])
+        self.assertNotIn("Tencent", video_call["bm7_cats"])
+        self.assertNotIn("Sohu", video_call["bm7_cats"])
         self.assertNotIn("IPTVMainland", video_call["bm7_cats"])
         self.assertEqual(list(result.merged_sites), expected_order)
         self.assertEqual(result.domain_report, expected_order)
