@@ -42,7 +42,8 @@ priority_aliases = bg.load_geosite_category_aliases()
 required_sites = sorted({
     bg.output_category_code(code)
     for code in required_site_sources
-    if priority_aliases.get(
+    if bg.output_category_code(code) not in excluded_geosite_categories
+    and priority_aliases.get(
         bg.output_category_code(code), bg.output_category_code(code)
     ) not in excluded_geosite_categories
 })
@@ -67,6 +68,16 @@ required_ips = sorted({
 for code in required_ips:
     cnt = len(ips.get(code) or [])
     assert cnt > 0, f"missing or empty geoip code: {code}"
+
+for code in sites:
+    logical_code = priority_aliases.get(code, code)
+    assert code not in excluded_geosite_categories and logical_code not in excluded_geosite_categories, (
+        f"excluded GeoSite category remains in output: {code}"
+    )
+for code in ips:
+    assert code not in excluded_geoip_categories, (
+        f"excluded GeoIP category remains in output: {code}"
+    )
 
 # Enforce the requested final naming contract across every category, not only
 # the handful of required categories. This catches future upstream name variants.
