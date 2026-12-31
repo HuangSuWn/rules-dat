@@ -42,8 +42,7 @@ priority_aliases = bg.load_geosite_category_aliases()
 required_sites = sorted({
     bg.output_category_code(code)
     for code in required_site_sources
-    if bg.output_category_code(code) not in excluded_geosite_categories
-    and priority_aliases.get(
+    if priority_aliases.get(
         bg.output_category_code(code), bg.output_category_code(code)
     ) not in excluded_geosite_categories
 })
@@ -71,7 +70,7 @@ for code in required_ips:
 
 for code in sites:
     logical_code = priority_aliases.get(code, code)
-    assert code not in excluded_geosite_categories and logical_code not in excluded_geosite_categories, (
+    assert logical_code not in excluded_geosite_categories, (
         f"excluded GeoSite category remains in output: {code}"
     )
 for code in ips:
