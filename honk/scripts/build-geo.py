@@ -1452,6 +1452,33 @@ def load_effective_excluded_geosite_categories(
     )
 
 
+def remove_excluded_geosite_categories(
+    mapping: dict[str, list[tuple]],
+    excluded_categories: set[str],
+    category_aliases: dict[str, str] | None = None,
+) -> tuple[list[str], int]:
+    """Remove GeoSite categories by their configured logical output name."""
+    aliases = category_aliases or {}
+    removed = sorted(
+        code for code in mapping
+        if aliases.get(code, code) in excluded_categories
+    )
+    count = sum(len(mapping.pop(code)) for code in removed)
+    return removed, count
+
+
+def remove_excluded_geoip_categories(
+    mapping: dict[str, list[tuple]],
+    excluded_categories: set[str],
+) -> tuple[list[str], int]:
+    """Remove globally excluded GeoIP categories while preserving required CN."""
+    if "cn" in excluded_categories:
+        raise ValueError("exclude.all must not remove the required geoip:cn category")
+    removed = sorted(set(mapping) & excluded_categories)
+    count = sum(len(mapping.pop(code)) for code in removed)
+    return removed, count
+
+
 def validate_cn_geosite_count(
     mapping: dict[str, list[tuple]],
 ) -> int:
@@ -2211,12 +2238,8 @@ def main() -> None:
     # to a category that will not be written to the final GeoSite database.
     excluded_geosite_categories = load_effective_excluded_geosite_categories()
     priority_aliases = load_geosite_category_aliases()
-    excluded_present = sorted(
-        code for code in out_sites
-        if priority_aliases.get(code, code) in excluded_geosite_categories
-    )
-    excluded_entry_count = sum(
-        len(out_sites.pop(code)) for code in excluded_present
+    excluded_present, excluded_entry_count = remove_excluded_geosite_categories(
+        out_sites, excluded_geosite_categories, priority_aliases
     )
     if excluded_present:
         final_geosite_totals["final"] -= excluded_entry_count
@@ -2294,12 +2317,9 @@ def main() -> None:
     phase_started = time.perf_counter()
     final_geoip_protection_stats = protect_core_overseas_geoip(out_ips)
     excluded_geoip_categories = load_excluded_categories()
-    if "cn" in excluded_geoip_categories:
-        raise ValueError("exclude.all must not remove the required geoip:cn category")
-    excluded_ip_present = sorted(set(out_ips) & excluded_geoip_categories)
-    excluded_ip_entry_count = sum(len(out_ips[code]) for code in excluded_ip_present)
-    for code in excluded_ip_present:
-        out_ips.pop(code, None)
+    excluded_ip_present, excluded_ip_entry_count = remove_excluded_geoip_categories(
+        out_ips, excluded_geoip_categories
+    )
     if excluded_ip_present:
         print(
             "  GeoIP disabled categories: "
