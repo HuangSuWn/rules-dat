@@ -341,34 +341,28 @@ def main() -> None:
         f"本次合并移除：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个分类",
     ]
     build_file = args.out_dir / "BUILD.txt"
-    native_build_file = args.native_dist / "BUILD.txt"
-    native_build_lines = (
-        native_build_file.read_text(encoding="utf-8").splitlines()
-        if native_build_file.is_file() else []
-    )
-    native_source_entry_counts: dict[str, int] = {}
-    if "【来源贡献统计】" in native_build_lines:
-        start = native_build_lines.index("【来源贡献统计】") + 1
-        end = next(
-            (i for i in range(start, len(native_build_lines)) if native_build_lines[i].startswith(("【", "["))),
-            len(native_build_lines),
+    native_build_json = args.native_dist / "BUILD.json"
+    if not native_build_json.is_file():
+        raise FileNotFoundError(
+            f"Native source contribution metadata is missing: {native_build_json}"
         )
-        for line in native_build_lines[start:end]:
-            if not line.startswith("  ") or "：" not in line:
-                continue
-            source_name, details = line.strip().split("：", 1)
-            if source_name in {"域名规则", "中国 IP 网段"}:
-                continue
-            match = re.search(r"原始\s+([\d,]+)\s*条", details)
-            if match:
-                original_count = int(match.group(1).replace(",", ""))
-            elif re.fullmatch(r"[\d,]+", details.strip()):
-                original_count = int(details.strip().replace(",", ""))
-            else:
-                continue
-            native_source_entry_counts[source_name] = (
-                native_source_entry_counts.get(source_name, 0) + original_count
+    native_report = json.loads(native_build_json.read_text(encoding="utf-8"))
+    if not isinstance(native_report, dict) or native_report.get("schema_version") != 1:
+        raise ValueError(f"Unsupported Native BUILD.json schema: {native_build_json}")
+    native_sources = native_report.get("sources")
+    if not isinstance(native_sources, dict):
+        raise ValueError(f"Invalid Native BUILD.json sources: {native_build_json}")
+
+    native_source_entry_counts: dict[str, int] = {}
+    for source_name, details in native_sources.items():
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(details, dict):
+            raise ValueError(f"Invalid Native BUILD.json source entry: {source_name!r}")
+        count = details.get("total_entries")
+        if type(count) is not int or count < 0:
+            raise ValueError(
+                f"Invalid total_entries for Native source {source_name!r}: {count!r}"
             )
+        native_source_entry_counts[source_name] = count
     native_source_contribution_section = [
         f"- {name}：{count:,}"
         for name, count in sorted(native_source_entry_counts.items())

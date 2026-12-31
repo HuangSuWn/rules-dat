@@ -788,6 +788,28 @@ class BM7SourceValidationTests(unittest.TestCase):
         self.assertNotIn("跨源共享", joined)
         self.assertNotIn("来源独有", joined)
 
+    def test_source_contribution_data_is_machine_readable_and_sums_source_counts(self):
+        domain_sources = {
+            "MetaCubeX": [(geo.T_DOMAIN, "one.example"), (geo.T_FULL, "two.example")],
+            "Blackmatrix7": [(geo.T_DOMAIN, "shared.example")],
+        }
+        cidr_sources = {
+            "MetaCubeX": ["1.1.1.0/24", "8.8.8.0/24"],
+            "Blackmatrix7": ["203.0.113.0/24"],
+            "IPinfo Lite": ["192.0.2.0/24"],
+        }
+
+        report = geo.build_source_contribution_data(domain_sources, cidr_sources)
+
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["sources"]["MetaCubeX"], {
+            "domain_entries": 2,
+            "cn_geoip_cidrs": 2,
+            "total_entries": 4,
+        })
+        self.assertEqual(report["sources"]["Blackmatrix7"]["total_entries"], 2)
+        self.assertEqual(report["sources"]["IPinfo Lite"]["total_entries"], 1)
+
     def test_geosite_only_exclusion_config_is_normalized(self):
         with tempfile.TemporaryDirectory() as tmp:
             config_path = Path(tmp) / "config.json"

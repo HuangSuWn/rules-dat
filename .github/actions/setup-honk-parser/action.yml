@@ -1,0 +1,111 @@
+name: Set up Honk parser
+description: Resolve the latest stable Honk release and prepare its matching geodata parser.
+outputs:
+  version:
+    description: Resolved Honk release tag.
+    value: ${{ steps.resolve.outputs.version }}
+  commit:
+    description: Resolved Honk source commit.
+    value: ${{ steps.resolve.outputs.commit }}
+  tool-path:
+    description: Path to the validated honk-tool binary.
+    value: ${{ steps.resolve.outputs.tool-path }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve latest stable Honk Android release
+      id: resolve
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        latest_release_url="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors \
+          --max-time 60 -o /dev/null -w '%{url_effective}' \
+          https://github.com/Wcoom/honk-android/releases/latest)"
+        case "$latest_release_url" in
+          https://github.com/Wcoom/honk-android/releases/tag/*) ;;
+          *)
+            echo "::error::Unexpected latest Honk release URL: $latest_release_url"
+            exit 1
+            ;;
+        esac
+        honk_version="${latest_release_url##*/}"
+        if [[ ! "$honk_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::Invalid Honk release tag: $honk_version"
+          exit 1
+        fi
+
+        git init /tmp/honk-android
+        git -C /tmp/honk-android remote add origin https://github.com/Wcoom/honk-android.git
+        git -C /tmp/honk-android fetch --depth=1 origin \
+          "refs/tags/$honk_version:refs/tags/$honk_version"
+        tag_commit="$(git -C /tmp/honk-android rev-parse "refs/tags/$honk_version^{commit}")"
+        git -C /tmp/honk-android checkout --detach "$tag_commit"
+
+        {
+          echo "version=$honk_version"
+          echo "commit=$tag_commit"
+          echo "tool-path=/tmp/honk-android/src/target/debug/honk-tool"
+        } >> "$GITHUB_OUTPUT"
+        echo "Resolved Honk release: $honk_version ($tag_commit)"
+
+    - name: Restore exact Honk parser cache
+      id: binary-cache
+      uses: actions/cache/restore@v5
+      with:
+        path: /tmp/honk-android/src/target/debug/honk-tool
+        key: honk-tool-${{ runner.os }}-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.commit }}
+
+    - name: Restore Cargo build cache on parser cache miss
+      if: steps.binary-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          /tmp/honk-android/src/target
+        key: honk-rust-${{ runner.os }}-${{ steps.resolve.outputs.version }}
+
+    - name: Check exact Honk parser cache
+      id: check
+      shell: bash
+      env:
+        EXACT_CACHE_HIT: ${{ steps.binary-cache.outputs.cache-hit }}
+      run: |
+        if [ "$EXACT_CACHE_HIT" = "true" ] && [ -x /tmp/honk-android/src/target/debug/honk-tool ]; then
+          echo "needs-build=false" >> "$GITHUB_OUTPUT"
+          echo "Exact Honk parser cache hit; reusing validated binary."
+        else
+          echo "needs-build=true" >> "$GITHUB_OUTPUT"
+          echo "Parser cache miss; building against the selected Honk source commit."
+        fi
+
+    - name: Install Rust toolchain on parser cache miss
+      if: steps.check.outputs.needs-build == 'true'
+      uses: dtolnay/rust-toolchain@1.100.0
+
+    - name: Build Honk parser only when needed
+      if: steps.check.outputs.needs-build == 'true'
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
+          -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
+
+    - name: Validate Honk parser binary
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+        honk_tool=/tmp/honk-android/src/target/debug/honk-tool
+        if [ ! -x "$honk_tool" ]; then
+          echo "::error::Honk parser binary is missing."
+          exit 1
+        fi
+        strip --strip-debug "$honk_tool"
+        "$honk_tool" --help >/dev/null
+
+    - name: Save exact Honk parser cache
+      if: steps.binary-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: /tmp/honk-android/src/target/debug/honk-tool
+        key: honk-tool-${{ runner.os }}-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.commit }}

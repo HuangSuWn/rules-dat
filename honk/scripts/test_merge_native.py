@@ -751,10 +751,21 @@ class NativeMergeTests(unittest.TestCase):
             (geosite_dir / "blocked.txt").write_text(
                 "suffix:custom.blocked.example\n", encoding="utf-8"
             )
-            (native_dir / "BUILD.txt").write_text(
-                "【来源贡献统计】\n域名规则：\n  来源A：10\n中国 IP 网段：\n  来源A：5\n  来源B：3\n",
-                encoding="utf-8",
-            )
+            (native_dir / "BUILD.json").write_text(json.dumps({
+                "schema_version": 1,
+                "sources": {
+                    "来源A": {
+                        "domain_entries": 10,
+                        "cn_geoip_cidrs": 5,
+                        "total_entries": 15,
+                    },
+                    "来源B": {
+                        "domain_entries": 0,
+                        "cn_geoip_cidrs": 3,
+                        "total_entries": 3,
+                    },
+                },
+            }), encoding="utf-8")
             config_path = root / "config.json"
             config_path.write_text(json.dumps({
                 "native_geosite_categories": ["test-native", "blocked"],

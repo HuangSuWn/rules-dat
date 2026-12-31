@@ -7,8 +7,7 @@ on:
     - cron: "0 16 * * *"
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: rules-dat-combined-build
@@ -239,6 +238,9 @@ jobs:
 
 
   merge-hybrid-honk:
+    permissions:
+      contents: write
+      actions: write
     needs:
       - test-shared-engine
       - prepare-honk-mode
@@ -291,157 +293,32 @@ jobs:
             ls -lh
           )
 
-      - name: Resolve latest stable Honk Android release for hybrid validation
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        id: hybrid-honk-version
-        run: |
-          set -Eeuo pipefail
-          LATEST_RELEASE_URL="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors --max-time 60 -o /dev/null -w '%{url_effective}' https://github.com/Wcoom/honk-android/releases/latest)"
-          case "$LATEST_RELEASE_URL" in
-            https://github.com/Wcoom/honk-android/releases/tag/*) ;;
-            *)
-              echo "::error::Unexpected latest Honk release URL: $LATEST_RELEASE_URL"
-              exit 1
-              ;;
-          esac
-          HONK_VERSION="${LATEST_RELEASE_URL##*/}"
-          if [[ ! "$HONK_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid Honk release tag: $HONK_VERSION"
-            exit 1
-          fi
+      - name: Prepare Honk parser
+        id: honk-parser
+        uses: ./.github/actions/setup-honk-parser
 
-          git init /tmp/honk-android
-          git -C /tmp/honk-android remote add origin https://github.com/Wcoom/honk-android.git
-          git -C /tmp/honk-android fetch --depth=1 origin \
-            "refs/tags/$HONK_VERSION:refs/tags/$HONK_VERSION"
-          TAG_COMMIT="$(git -C /tmp/honk-android rev-parse "refs/tags/$HONK_VERSION^{commit}")"
-          git -C /tmp/honk-android checkout --detach "$TAG_COMMIT"
-
-          echo "version=$HONK_VERSION" >> "$GITHUB_OUTPUT"
-          echo "commit=$TAG_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "Resolved Honk release: $HONK_VERSION ($TAG_COMMIT)"
-
-      - name: Restore cached Honk parser for hybrid validation
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        id: hybrid-honk-tool-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: /tmp/honk-android/src/target/debug/honk-tool
-          key: honk-tool-${{ runner.os }}-${{ steps.hybrid-honk-version.outputs.version }}-${{ steps.hybrid-honk-version.outputs.commit }}
-
-      - name: Restore legacy Cargo cache for hybrid parser on cache miss
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid' && steps.hybrid-honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            /tmp/honk-android/src/target
-          key: honk-rust-${{ runner.os }}-${{ steps.hybrid-honk-version.outputs.version }}
-
-      - name: Check hybrid Honk parser cache
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        id: hybrid-honk-tool-check
-        run: |
-          if [ "${{ steps.hybrid-honk-tool-cache.outputs.cache-hit }}" = "true" ] \
-            && [ -x /tmp/honk-android/src/target/debug/honk-tool ]; then
-            echo "needs-build=false" >> "$GITHUB_OUTPUT"
-            echo "Exact Honk parser cache hit; reusing validated binary."
-          else
-            echo "needs-build=true" >> "$GITHUB_OUTPUT"
-            echo "Parser cache miss; building against the selected Honk source commit."
-          fi
-
-      - name: Install Rust toolchain for hybrid parser cache miss
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid' && steps.hybrid-honk-tool-check.outputs.needs-build == 'true'
-        uses: dtolnay/rust-toolchain@1.100.0
-
-      - name: Build Honk parser only on hybrid cache miss
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid' && steps.hybrid-honk-tool-check.outputs.needs-build == 'true'
-        run: |
-          set -Eeuo pipefail
-          cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
-            -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
-
-      - name: Verify hybrid Honk data with upstream parser
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
+      - name: Verify generated Honk GeoData with Honk parser
         env:
-          HONK_VERSION: ${{ steps.hybrid-honk-version.outputs.version }}
+          HONK_VERSION: ${{ steps.honk-parser.outputs.version }}
         run: |
           set -Eeuo pipefail
-          HONK_TOOL=/tmp/honk-android/src/target/debug/honk-tool
-          if [ ! -x "$HONK_TOOL" ]; then
-            echo "::error::Honk parser binary is missing."
-            exit 1
-          fi
-          strip --strip-debug "$HONK_TOOL"
-          "$HONK_TOOL" --help >/dev/null
           echo "Verifying with Honk $HONK_VERSION"
-          python3 honk/scripts/verify-honk.py --tool "$HONK_TOOL" --dat-dir honk/dist
-
-      - name: Save hybrid Honk parser cache
-        if: needs.prepare-honk-mode.outputs.mode == 'hybrid' && steps.hybrid-honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: /tmp/honk-android/src/target/debug/honk-tool
-          key: honk-tool-${{ runner.os }}-${{ steps.hybrid-honk-version.outputs.version }}-${{ steps.hybrid-honk-version.outputs.commit }}
+          python3 honk/scripts/verify-honk.py \
+            --tool "${{ steps.honk-parser.outputs.tool-path }}" \
+            --dat-dir honk/dist
 
       - name: Publish hybrid outputs without starting another runner
         if: needs.prepare-honk-mode.outputs.mode == 'hybrid'
-        run: |
-          set -Eeuo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        env:
+          PUBLISH_HONK: "true"
+        run: bash .github/scripts/publish-rules.sh
 
-          if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
-            git fetch --depth=1 origin release
-            git worktree add /tmp/release-worktree origin/release
-          else
-            git worktree add --detach /tmp/release-worktree HEAD
-            git -C /tmp/release-worktree switch --orphan release
-            git -C /tmp/release-worktree clean -fdx
-          fi
-
-          mkdir -p /tmp/release-worktree/sing-box
-          find /tmp/release-worktree/sing-box -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          cp -a singbox/dist/. /tmp/release-worktree/sing-box/
-
-          mkdir -p /tmp/release-worktree/honk
-          find /tmp/release-worktree/honk -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          cp honk/dist/geosite.dat honk/dist/geosite.dat.sha256sum \
-             honk/dist/geoip.dat honk/dist/geoip.dat.sha256sum \
-             honk/dist/BUILD.txt /tmp/release-worktree/honk/
-
-          BUILD_FILE=/tmp/release-worktree/honk/BUILD.txt
-          BUILD_TIME="$(TZ=Asia/Shanghai date --iso-8601=seconds)"
-          sed -i -e '/^built_at:/d' -e '/^built:/d' "$BUILD_FILE"
-          sed -i "1i built_at: $BUILD_TIME" "$BUILD_FILE"
-          echo "Honk build metadata: built_at=$BUILD_TIME"
-
-          git -C /tmp/release-worktree add -A sing-box honk
-          if git -C /tmp/release-worktree diff --cached --quiet; then
-            echo "Published rule sets are already up to date."
-            exit 0
-          fi
-
-          BUILD_TIME="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S CST')"
-          git -C /tmp/release-worktree commit -m "chore(rules): publish sing-box and Honk ($BUILD_TIME)"
-          git -C /tmp/release-worktree push origin HEAD:release
-
-      - name: Keep only the latest Actions run after hybrid publish
+      - name: Keep only the latest Rules Build & Publish run
         if: success() && needs.prepare-honk-mode.outputs.mode == 'hybrid'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RUN_ID: ${{ github.run_id }}
-        run: |
-          set -Eeuo pipefail
-          old_run_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
-            --jq '.workflow_runs[] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | .id')"
-          while IFS= read -r run_id; do
-            [ -n "$run_id" ] || continue
-            echo "Deleting previous completed Actions run: $run_id"
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
-          done <<< "$old_run_ids"
+        run: bash .github/scripts/cleanup-workflow-runs.sh
 
   build-honk-from-singbox:
     needs:
@@ -483,100 +360,19 @@ jobs:
             sha256sum geoip.dat > geoip.dat.sha256sum
             ls -lh
           )
-      - name: Resolve latest stable Honk Android release and fetch source
-        id: honk-version
-        run: |
-          set -Eeuo pipefail
-          LATEST_RELEASE_URL="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors \
-            --max-time 60 -o /dev/null -w '%{url_effective}' \
-            https://github.com/Wcoom/honk-android/releases/latest)"
-          case "$LATEST_RELEASE_URL" in
-            https://github.com/Wcoom/honk-android/releases/tag/*) ;;
-            *)
-              echo "::error::Unexpected latest Honk release URL: $LATEST_RELEASE_URL"
-              exit 1
-              ;;
-          esac
-          HONK_VERSION="${LATEST_RELEASE_URL##*/}"
-          if [[ ! "$HONK_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid Honk release tag: $HONK_VERSION"
-            exit 1
-          fi
-
-          git init /tmp/honk-android
-          git -C /tmp/honk-android remote add origin https://github.com/Wcoom/honk-android.git
-          git -C /tmp/honk-android fetch --depth=1 origin \
-            "refs/tags/$HONK_VERSION:refs/tags/$HONK_VERSION"
-          TAG_COMMIT="$(git -C /tmp/honk-android rev-parse "refs/tags/$HONK_VERSION^{commit}")"
-          git -C /tmp/honk-android checkout --detach "$TAG_COMMIT"
-
-          echo "version=$HONK_VERSION" >> "$GITHUB_OUTPUT"
-          echo "commit=$TAG_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "Resolved Honk release: $HONK_VERSION ($TAG_COMMIT)"
-
-      - name: Restore cached Honk parser binary
-        id: honk-tool-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: /tmp/honk-android/src/target/debug/honk-tool
-          key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
-
-      - name: Restore legacy Cargo cache on parser cache miss
-        if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            /tmp/honk-android/src/target
-          key: honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}
-
-      - name: Check exact Honk parser cache
-        id: honk-tool-check
-        run: |
-          if [ "${{ steps.honk-tool-cache.outputs.cache-hit }}" = "true" ] \
-            && [ -x /tmp/honk-android/src/target/debug/honk-tool ]; then
-            echo "needs-build=false" >> "$GITHUB_OUTPUT"
-            echo "Exact Honk parser cache hit; reusing validated binary."
-          else
-            echo "needs-build=true" >> "$GITHUB_OUTPUT"
-            echo "Parser cache miss; building against the selected Honk source commit."
-          fi
-
-      - name: Install Rust toolchain
-        if: steps.honk-tool-check.outputs.needs-build == 'true'
-        uses: dtolnay/rust-toolchain@1.100.0
-
-      - name: Build Honk GeoData parser only when needed
-        if: steps.honk-tool-check.outputs.needs-build == 'true'
-        run: |
-          set -Eeuo pipefail
-          cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
-            -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
+      - name: Prepare Honk parser
+        id: honk-parser
+        uses: ./.github/actions/setup-honk-parser
 
       - name: Verify generated Honk GeoData with Honk parser
         env:
-          HONK_VERSION: ${{ steps.honk-version.outputs.version }}
+          HONK_VERSION: ${{ steps.honk-parser.outputs.version }}
         run: |
           set -Eeuo pipefail
-          HONK_TOOL=/tmp/honk-android/src/target/debug/honk-tool
-          if [ ! -x "$HONK_TOOL" ]; then
-            echo "::error::Honk parser binary is missing."
-            exit 1
-          fi
-          strip --strip-debug "$HONK_TOOL"
-          "$HONK_TOOL" --help >/dev/null
           echo "Verifying with Honk $HONK_VERSION"
           python3 honk/scripts/verify-honk.py \
-            --tool "$HONK_TOOL" \
+            --tool "${{ steps.honk-parser.outputs.tool-path }}" \
             --dat-dir honk/dist
-
-      - name: Save Honk parser binary cache
-        if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: /tmp/honk-android/src/target/debug/honk-tool
-          key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
 
       - name: Upload Honk geodata build
         uses: actions/upload-artifact@v6
@@ -605,101 +401,24 @@ jobs:
           name: honk-dist
           path: honk/dist/
 
-      - name: Resolve latest stable Honk Android release and fetch source
-        id: honk-version
-        run: |
-          set -Eeuo pipefail
-          LATEST_RELEASE_URL="$(curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors \
-            --max-time 60 -o /dev/null -w '%{url_effective}' \
-            https://github.com/Wcoom/honk-android/releases/latest)"
-          case "$LATEST_RELEASE_URL" in
-            https://github.com/Wcoom/honk-android/releases/tag/*) ;;
-            *)
-              echo "::error::Unexpected latest Honk release URL: $LATEST_RELEASE_URL"
-              exit 1
-              ;;
-          esac
-          HONK_VERSION="${LATEST_RELEASE_URL##*/}"
-          if [[ ! "$HONK_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid Honk release tag: $HONK_VERSION"
-            exit 1
-          fi
-
-          git init /tmp/honk-android
-          git -C /tmp/honk-android remote add origin https://github.com/Wcoom/honk-android.git
-          git -C /tmp/honk-android fetch --depth=1 origin \
-            "refs/tags/$HONK_VERSION:refs/tags/$HONK_VERSION"
-          TAG_COMMIT="$(git -C /tmp/honk-android rev-parse "refs/tags/$HONK_VERSION^{commit}")"
-          git -C /tmp/honk-android checkout --detach "$TAG_COMMIT"
-
-          echo "version=$HONK_VERSION" >> "$GITHUB_OUTPUT"
-          echo "commit=$TAG_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "Resolved Honk release: $HONK_VERSION ($TAG_COMMIT)"
-
-      - name: Restore cached Honk parser binary
-        id: honk-tool-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: /tmp/honk-android/src/target/debug/honk-tool
-          key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
-
-      - name: Restore legacy Cargo cache on parser cache miss
-        if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            /tmp/honk-android/src/target
-          key: honk-rust-${{ runner.os }}-${{ steps.honk-version.outputs.version }}
-
-      - name: Check cached Honk parser
-        id: honk-tool-check
-        run: |
-          if [ -x /tmp/honk-android/src/target/debug/honk-tool ]; then
-            echo "needs-build=false" >> "$GITHUB_OUTPUT"
-            echo "Honk parser binary is available."
-          else
-            echo "needs-build=true" >> "$GITHUB_OUTPUT"
-            echo "Honk parser binary must be compiled."
-          fi
-
-      - name: Install Rust toolchain
-        if: steps.honk-tool-check.outputs.needs-build == 'true'
-        uses: dtolnay/rust-toolchain@1.100.0
-
-      - name: Build Honk GeoData parser only when needed
-        if: steps.honk-tool-check.outputs.needs-build == 'true'
-        run: |
-          set -Eeuo pipefail
-          cargo build --locked --manifest-path /tmp/honk-android/src/Cargo.toml \
-            -p honk-tool --no-default-features --features honk-core/native-api --jobs 2
+      - name: Prepare Honk parser
+        id: honk-parser
+        uses: ./.github/actions/setup-honk-parser
 
       - name: Verify generated Honk GeoData with Honk parser
         env:
-          HONK_VERSION: ${{ steps.honk-version.outputs.version }}
+          HONK_VERSION: ${{ steps.honk-parser.outputs.version }}
         run: |
           set -Eeuo pipefail
-          HONK_TOOL=/tmp/honk-android/src/target/debug/honk-tool
-          if [ ! -x "$HONK_TOOL" ]; then
-            echo "::error::Honk parser binary is missing."
-            exit 1
-          fi
-          strip --strip-debug "$HONK_TOOL"
-          "$HONK_TOOL" --help >/dev/null
           echo "Verifying with Honk $HONK_VERSION"
           python3 honk/scripts/verify-honk.py \
-            --tool "$HONK_TOOL" \
+            --tool "${{ steps.honk-parser.outputs.tool-path }}" \
             --dat-dir honk/dist
 
-      - name: Save Honk parser binary cache
-        if: steps.honk-tool-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: /tmp/honk-android/src/target/debug/honk-tool
-          key: honk-tool-${{ runner.os }}-${{ steps.honk-version.outputs.version }}-${{ steps.honk-version.outputs.commit }}
-
   publish-combined:
+    permissions:
+      contents: write
+      actions: write
     needs:
       - test-shared-engine
       - prepare-honk-mode
@@ -737,74 +456,15 @@ jobs:
       - name: Publish both rule sets in one release-branch update
         if: env.CAN_PUBLISH == 'true'
         env:
-          HAS_HONK: ${{ needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success' }}
-        run: |
-          set -Eeuo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PUBLISH_HONK: ${{ needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success' }}
+        run: bash .github/scripts/publish-rules.sh
 
-          if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
-            git fetch --depth=1 origin release
-            git worktree add /tmp/release-worktree origin/release
-          else
-            git worktree add --detach /tmp/release-worktree HEAD
-            git -C /tmp/release-worktree switch --orphan release
-            git -C /tmp/release-worktree clean -fdx
-          fi
-
-          mkdir -p /tmp/release-worktree/sing-box
-          find /tmp/release-worktree/sing-box -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          cp -a singbox/dist/. /tmp/release-worktree/sing-box/
-
-          if [ "$HAS_HONK" = "true" ]; then
-            mkdir -p /tmp/release-worktree/honk
-            find /tmp/release-worktree/honk -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-            cp honk/dist/geosite.dat honk/dist/geosite.dat.sha256sum \
-               honk/dist/geoip.dat honk/dist/geoip.dat.sha256sum \
-               honk/dist/BUILD.txt /tmp/release-worktree/honk/
-
-            # Record the latest successfully validated Honk build independently
-            # from the last content change time of the .dat files.
-            BUILD_FILE=/tmp/release-worktree/honk/BUILD.txt
-            BUILD_TIME="$(TZ=Asia/Shanghai date --iso-8601=seconds)"
-            sed -i -e '/^built_at:/d' -e '/^built:/d' "$BUILD_FILE"
-            sed -i "1i built_at: $BUILD_TIME" "$BUILD_FILE"
-            echo "Honk build metadata: built_at=$BUILD_TIME"
-          fi
-
-          git -C /tmp/release-worktree add -A sing-box
-          if [ "$HAS_HONK" = "true" ]; then
-            git -C /tmp/release-worktree add -A honk
-          fi
-          if git -C /tmp/release-worktree diff --cached --quiet; then
-            echo "Published rule sets are already up to date."
-            exit 0
-          fi
-
-          if [ "$HAS_HONK" = "true" ]; then
-            BUILD_TIME=$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S CST')
-            COMMIT_MESSAGE="chore(rules): publish sing-box and Honk (${BUILD_TIME})"
-          else
-            COMMIT_MESSAGE="chore(sing-box): publish rule sets"
-          fi
-          git -C /tmp/release-worktree commit -m "$COMMIT_MESSAGE"
-          git -C /tmp/release-worktree push origin HEAD:release
-
-      - name: Keep only the latest Actions run
+      - name: Keep only the latest Rules Build & Publish run
         if: success() && env.CAN_PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RUN_ID: ${{ github.run_id }}
-        run: |
-          set -Eeuo pipefail
-          # Keep this run and delete every other completed run across workflows.
-          old_run_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
-            --jq '.workflow_runs[] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | .id')"
-          while IFS= read -r run_id; do
-            [ -n "$run_id" ] || continue
-            echo "Deleting previous completed Actions run: $run_id"
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
-          done <<< "$old_run_ids"
+        run: bash .github/scripts/cleanup-workflow-runs.sh
 
       - name: Fail if required tests or build verification did not pass
         if: always()

@@ -1239,6 +1239,24 @@ def build_source_contribution_report(
     return lines
 
 
+def build_source_contribution_data(
+    domain_sources: dict[str, list[tuple[int, str]]],
+    cidr_sources: dict[str, list[str]],
+) -> dict:
+    """Build a stable machine-readable source contribution report for Hybrid."""
+    names = sorted(set(domain_sources) | set(cidr_sources))
+    sources = {}
+    for name in names:
+        domain_entries = len(domain_sources.get(name, []))
+        cn_geoip_cidrs = len(cidr_sources.get(name, []))
+        sources[name] = {
+            "domain_entries": domain_entries,
+            "cn_geoip_cidrs": cn_geoip_cidrs,
+            "total_entries": domain_entries + cn_geoip_cidrs,
+        }
+    return {"schema_version": 1, "sources": sources}
+
+
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
     """Load one custom geosite category from each honk/geosite/<category>.txt file."""
     categories: dict[str, list[tuple[int, str]]] = {}
@@ -2375,6 +2393,14 @@ def main() -> None:
         report_started = time.perf_counter()
         source_contribution_report = build_source_contribution_report(
             domain_source_entries, cn_ip_source_entries
+        )
+        source_contribution_data = build_source_contribution_data(
+            domain_source_entries, cn_ip_source_entries
+        )
+        build_json = args.build_txt.with_name("BUILD.json")
+        build_json.write_text(
+            json.dumps(source_contribution_data, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
         )
         source_report_seconds = time.perf_counter() - report_started
         print(
