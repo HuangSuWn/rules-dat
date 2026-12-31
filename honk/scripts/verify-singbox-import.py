@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Honk geodata generated from sing-box, including hybrid CN protection."""
+"""Validate Honk geodata generated from sing-box, including CN protection."""
 
 import argparse
 from pathlib import Path
@@ -17,10 +17,12 @@ def main() -> None:
     parser.add_argument("dist", type=Path)
     parser.add_argument("--native-dist", type=Path)
     args = parser.parse_args()
+
     sites = geo.read_geosite(args.dist / "geosite.dat")
     ips = geo.read_geoip(args.dist / "geoip.dat")
     assert sites and all(entries for entries in sites.values()), "empty geosite category"
     assert ips and all(entries for entries in ips.values()), "empty geoip category"
+
     for code in sites:
         assert code == code.lower(), f"geosite category is not lowercase: {code}"
         assert not code.startswith("merged-"), f"unstripped geosite category: {code}"
@@ -33,45 +35,71 @@ def main() -> None:
     excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
     if "cn" not in excluded_geosite_categories:
         geo.validate_cn_geosite_count(sites)
+    geo.validate_cn_geoip_count(ips)
     if args.native_dist and "video" not in excluded_geosite_categories:
         geo.validate_video_geosite_count(sites)
 
+    native_sites = {}
+    native_ips = {}
+    custom_cn_keys = set()
     if args.native_dist:
         native_sites = geo.read_geosite(args.native_dist / "geosite.dat")
         native_ips = geo.read_geoip(args.native_dist / "geoip.dat")
-        if "cn" in sites:
-            custom_cn = geo.load_custom_geosite(geo.HERE.parent / "geosite").get("cn", [])
-            custom_cn_keys = {(kind, value) for kind, value, *_ in custom_cn}
-            core_categories = {
-                code: list(sites.get(code, [])) + list(native_sites.get(code, []))
-                for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
-            }
-            protected_core = geo.build_core_overseas_protection(
-                core_categories,
-                list(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
-            )
-            cn_probe = {
-                "cn": [
-                    entry for entry in sites["cn"]
-                    if (entry[0], entry[1]) not in custom_cn_keys
-                ]
-            }
-            assert geo.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
-                "hybrid geosite:cn still overlaps protected core overseas selectors"
-            )
-        site_priority_probe = {
-            code: list(entries) for code, entries in sites.items()
+        custom_cn = geo.load_custom_geosite(geo.HERE.parent / "geosite").get("cn", [])
+        custom_cn_keys = {(kind, value) for kind, value, *_ in custom_cn}
+
+    if "cn" in sites:
+        # Include selected native core categories even when they are not part
+        # of the final output, matching the builder's protection source.
+        core_categories = {
+            code: list(sites.get(code, [])) + list(native_sites.get(code, []))
+            for code in geo.CORE_OVERSEAS_PROTECT_CATEGORIES
         }
-        assert geo.apply_geosite_category_priority(site_priority_probe) == 0, (
-            "hybrid geosite still contains entries fully covered by a higher-priority category"
+        protected_core = geo.build_core_overseas_protection(
+            core_categories,
+            list(geo.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
         )
-        ip_probe = {"cn": list(ips["cn"])}
+        cn_probe = {
+            "cn": [
+                entry for entry in sites["cn"]
+                if (not args.native_dist or (entry[0], entry[1]) not in custom_cn_keys)
+            ]
+        }
+        assert geo.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
+            "geosite:cn still overlaps protected core overseas selectors"
+        )
+
+        geolocation_probe = {
+            "cn": list(sites.get("cn", [])),
+            "geolocation-!cn": list(sites.get("geolocation-!cn", [])),
+        }
+        assert geo.protect_geolocation_not_cn(geolocation_probe) == 0, (
+            "geosite:geolocation-!cn still overlaps geosite:cn"
+        )
+
+    site_priority_probe = {
+        code: list(entries) for code, entries in sites.items()
+    }
+    assert geo.apply_geosite_category_priority(
+        site_priority_probe,
+        geo.load_geosite_category_priority(),
+        geo.load_geosite_category_aliases(),
+    ) == 0, (
+        "geosite still contains entries fully covered by a higher-priority category"
+    )
+
+    # For Hybrid, add unmerged native protection sources to the probe. For
+    # pure sing-box, the converter has already protected CN using its own
+    # imported categories before applying output exclusions.
+    ip_probe = {code: list(entries) for code, entries in ips.items()}
+    if args.native_dist:
         for code in geo.CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES:
-            ip_probe[code] = list(native_ips.get(code, []))
-        conflicts = geo.protect_core_overseas_geoip(ip_probe)
-        assert not conflicts.get("cn", {}).get("adjusted", 0), (
-            "hybrid geoip:cn overlaps protected overseas networks"
-        )
+            ip_probe[code] = list(ip_probe.get(code, [])) + list(native_ips.get(code, []))
+    conflicts = geo.protect_core_overseas_geoip(ip_probe)
+    assert not conflicts.get("cn", {}).get("adjusted", 0), (
+        "geoip:cn overlaps protected overseas service networks"
+    )
+
     print(f"VERIFY PASSED: geosite={len(sites)} categories; geoip={len(ips)} categories")
 
 
