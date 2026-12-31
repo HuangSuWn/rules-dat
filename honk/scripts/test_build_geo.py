@@ -777,6 +777,26 @@ class BM7SourceValidationTests(unittest.TestCase):
                 {"cn", "video"},
             )
 
+    def test_global_and_geosite_only_exclusions_are_normalized_separately(self):
+        config = {
+            "exclude": {
+                "all": ["AI", "merged-youtube"],
+                "geosite": ["Video", "CN"],
+            }
+        }
+        self.assertEqual(
+            geo.load_excluded_categories(config),
+            {"ai", "youtube"},
+        )
+        self.assertEqual(
+            geo.load_excluded_geosite_categories(config),
+            {"video", "cn"},
+        )
+        self.assertEqual(
+            geo.load_effective_excluded_geosite_categories(config),
+            {"ai", "youtube", "video", "cn"},
+        )
+
     def test_grouped_config_reads_priority_and_geosite_exclusions(self):
         config = {
             "exclude": {"categories": ["fakeip-filter"], "geosite": ["CN"]},
@@ -1002,6 +1022,29 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, r"geosite:video unexpectedly small"):
             geo.validate_video_geosite_count({})
+
+    def test_video_count_guard_includes_native_rename_sources(self):
+        mapping = {
+            "video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(200)],
+            "bilibili": [(geo.T_DOMAIN, f"bili-{i}.example", []) for i in range(100)],
+            "douyin": [(geo.T_DOMAIN, f"douyin-{i}.example", []) for i in range(100)],
+            "chinamedia": [(geo.T_DOMAIN, f"media-{i}.example", []) for i in range(100)],
+        }
+        aliases = {
+            "bilibili": "video",
+            "douyin": "video",
+            "chinamedia": "video",
+        }
+        self.assertEqual(geo.validate_video_geosite_count(mapping, aliases), 500)
+        mapping["chinamedia"] = mapping["chinamedia"][:-1]
+        with self.assertRaisesRegex(ValueError, "category group unexpectedly small"):
+            geo.validate_video_geosite_count(mapping, aliases)
+
+    def test_final_cn_geoip_count_guard(self):
+        accepted = {"cn": [(b"\\x01\\x01\\x01\\x00", 32)] * 8001}
+        self.assertEqual(geo.validate_cn_geoip_count(accepted), 8001)
+        with self.assertRaisesRegex(ValueError, "geoip:cn unexpectedly small"):
+            geo.validate_cn_geoip_count({"cn": accepted["cn"][:-1]})
 
     def test_ipinfo_lite_uses_named_columns_and_requires_cn_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
