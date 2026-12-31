@@ -147,6 +147,39 @@ class GeodataFacadeTests(unittest.TestCase):
             "szbdyd.com",
         }.isdisjoint(video_domains))
 
+    def test_video_custom_domains_include_polyv_and_xiaohongshu_video_hosts(self):
+        import re
+
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "live.polyv.cn",
+            "hls.videocc.net",
+            "prtas.videocc.net",
+            "rtas.videocc.net",
+            "player.polyv.net",
+        }.issubset(video_domains))
+
+        regex_rules = [
+            domain for kind, domain in video_entries
+            if kind == constants.T_REGEX
+        ]
+        xiaohongshu_video_rule = r"^sns-video-[a-z0-9-]+\.xhscdn\.com$"
+        self.assertIn(xiaohongshu_video_rule, regex_rules)
+        self.assertTrue(re.fullmatch(xiaohongshu_video_rule, "sns-video-qc.xhscdn.com"))
+        self.assertTrue(re.fullmatch(xiaohongshu_video_rule, "sns-video-v27.xhscdn.com"))
+        self.assertFalse(re.fullmatch(xiaohongshu_video_rule, "img.xhscdn.com"))
+        self.assertFalse(re.fullmatch(xiaohongshu_video_rule, "sns-video-qc.othercdn.com"))
+
+        # Do not classify shared service domains wholesale.
+        self.assertTrue({
+            "polyv.net",
+            "videocc.net",
+            "xhscdn.com",
+        }.isdisjoint(video_domains))
+
     def test_format_helpers_are_reexported(self):
         self.assertIs(geo.output_category_code, codec.output_category_code)
         self.assertIs(geo.read_geosite, codec.read_geosite)

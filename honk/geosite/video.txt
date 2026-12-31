@@ -227,3 +227,14 @@ suffix:catuscdn.xyz
 
 # PCDN 精确视频节点：只加入明确的视频节点，不接管整个共享 PCDN 域
 full:v1d.szbdyd.com
+
+
+# POLYV 视频点播 / 直播专用播放域名（依据官方播放器与小程序 SDK 文档）
+suffix:live.polyv.cn
+suffix:hls.videocc.net
+suffix:prtas.videocc.net
+suffix:rtas.videocc.net
+suffix:player.polyv.net
+
+# 小红书视频 CDN：只匹配视频节点，避免将图片 CDN 整体归入 video
+regex:^sns-video-[a-z0-9-]+\.xhscdn\.com$
