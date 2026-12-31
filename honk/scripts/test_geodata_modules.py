@@ -69,9 +69,9 @@ class GeodataFacadeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rules.txt"
             path.write_text(
-                "DOMAIN-SUFFIX,example.com\\n"
-                "IP-CIDR,192.0.2.0/24,no-resolve\\n"
-                "IP-CIDR6,2001:db8::/32,no-resolve\\n",
+                "DOMAIN-SUFFIX,example.com\n"
+                "IP-CIDR,192.0.2.0/24,no-resolve\n"
+                "IP-CIDR6,2001:db8::/32,no-resolve\n",
                 encoding="utf-8",
             )
             self.assertEqual(
