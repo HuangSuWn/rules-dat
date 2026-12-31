@@ -1041,7 +1041,7 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
             geo.validate_video_geosite_count(mapping, aliases)
 
     def test_final_cn_geoip_count_guard(self):
-        accepted = {"cn": [(b"\\x01\\x01\\x01\\x00", 32)] * 8001}
+        accepted = {"cn": [(bytes([1, 1, 1, 0]), 32)] * 8001}
         self.assertEqual(geo.validate_cn_geoip_count(accepted), 8001)
         with self.assertRaisesRegex(ValueError, "geoip:cn unexpectedly small"):
             geo.validate_cn_geoip_count({"cn": accepted["cn"][:-1]})
