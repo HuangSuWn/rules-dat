@@ -34,7 +34,7 @@ jobs:
         run: python -m pip install -r singbox/requirements.txt
 
       - name: Run shared engine and sing-box regression tests
-        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate singbox.scripts.test_build singbox.scripts.test_verify honk.scripts.test_build_geo honk.scripts.test_build_from_singbox honk.scripts.test_merge_native honk.scripts.test_verify_honk honk.scripts.test_geodata_modules -v
+        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate singbox.scripts.test_build singbox.scripts.test_verify honk.scripts.test_build_geo honk.scripts.test_build_from_singbox honk.scripts.test_merge_native honk.scripts.test_verify_honk honk.scripts.test_geodata_modules honk.scripts.test_build_diff -v
 
   prepare-honk-mode:
     runs-on: ubuntu-latest
@@ -438,6 +438,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
+
+      - name: Set up Python for final category diff check
+        if: env.CAN_PUBLISH == 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
 
       - name: Download sing-box build
         if: env.CAN_PUBLISH == 'true'

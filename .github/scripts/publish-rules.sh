@@ -27,6 +27,12 @@ find "$release_worktree/sing-box" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -a "$workspace/singbox/dist/." "$release_worktree/sing-box/"
 
 if [ "$publish_honk" = "true" ]; then
+  # Compare the final output (native, sing-box, or hybrid) before replacing
+  # the last successfully published inventory on the release branch.
+  python3 "$workspace/honk/scripts/check-build-diff.py" \
+    --current "$workspace/honk/dist/BUILD.txt" \
+    --baseline "$release_worktree/honk/BUILD.txt"
+
   mkdir -p "$release_worktree/honk"
   find "$release_worktree/honk" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
   cp "$workspace/honk/dist/geosite.dat" \
