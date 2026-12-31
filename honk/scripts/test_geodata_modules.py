@@ -174,6 +174,31 @@ class GeodataFacadeTests(unittest.TestCase):
             video_entries,
         )
 
+    def test_video_custom_domains_include_acfun_anime_video_domains(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "ac.fun",
+            "acfun.cn",
+            "acfun.net",
+            "acfunchina.cn",
+            "acfunchina.com",
+            "acfunchina.net",
+            "aixifan.com",
+        }.issubset(video_domains))
+
+        # Anime reading/catalog domains are not video-streaming hosts.
+        self.assertTrue({
+            "1kkk.com",
+            "dm5.cn",
+            "dm5.com",
+            "gmanhua.com",
+            "manhuaren.com",
+            "bangumi.tv",
+        }.isdisjoint(video_domains))
+
     def test_video_custom_domains_include_polyv_and_xiaohongshu_video_hosts(self):
         import re
 

@@ -246,3 +246,13 @@ suffix:tv.ifeng.com
 suffix:v.jstv.com
 suffix:weishi.qq.com
 full:youku.cdn2-youku.com
+
+
+# 动漫视频平台：AcFun（A站）相关域名
+suffix:ac.fun
+suffix:acfun.cn
+suffix:acfun.net
+suffix:acfunchina.cn
+suffix:acfunchina.com
+suffix:acfunchina.net
+suffix:aixifan.com
