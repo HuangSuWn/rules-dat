@@ -177,6 +177,28 @@ def load_bm7_category(clash_dir: Path, rel_path: str) -> tuple[list[tuple[int, s
     )
 
 
+def load_bm7_category_cached(
+    cache: dict[str, tuple[list[tuple[int, str]], list[str]]],
+    clash_dir: Path,
+    rel_path: str,
+    source_domain_entries: list[tuple[int, str]],
+) -> tuple[list[tuple[int, str]], list[str]]:
+    """Load each BM7 category once and count its raw domain entries once."""
+    if rel_path not in cache:
+        cache[rel_path] = load_bm7_category(clash_dir, rel_path)
+        source_domain_entries.extend(cache[rel_path][0])
+    return cache[rel_path]
+
+
+def read_cidr_file(path: Path) -> list[str]:
+    """Read CIDRs from a rule file using the shared automatic parser."""
+    _, cidrs = parse_rule_text(
+        path.read_text(encoding="utf-8", errors="replace"),
+        "auto",
+    )
+    return cidrs
+
+
 def load_mcx_site(
     mcx_sites: dict[str, list[tuple[int, str, list[bytes]]]],
     spec: str,
