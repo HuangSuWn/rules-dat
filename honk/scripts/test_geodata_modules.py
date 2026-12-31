@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, build_reports, codec, constants, custom, domains, ip_buckets, network, reporting, sources
+from geodata import buckets, build_reports, codec, constants, custom, domains, finalize, ip_buckets, network, reporting, sources
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -199,6 +199,116 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), expected_line + "\n")
         self.assertEqual(state.ip_report, [expected_line.strip()])
 
+
+    def test_geosite_finalizer_preserves_protection_order_and_totals(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import call, patch
+
+        out_sites = {"cn": [], "geolocation-!cn": []}
+        totals = {"final": 100}
+        report = []
+        protected = {"openai": [(constants.T_DOMAIN, "openai.com")]}
+        custom_sites = {"cn": [(constants.T_DOMAIN, "custom.example")]}
+        events = []
+
+        def load_excluded():
+            events.append("load_excluded")
+            return {"disabled"}
+
+        def load_aliases():
+            events.append("load_aliases")
+            return {"cn-mirror": "cn"}
+
+        def remove_excluded(sites, excluded, aliases):
+            events.append("remove_excluded")
+            self.assertIs(sites, out_sites)
+            self.assertEqual(excluded, {"disabled"})
+            self.assertEqual(aliases, {"cn-mirror": "cn"})
+            return ["disabled"], 2
+
+        def protect_core(sites, protected_entries):
+            events.append("protect_core")
+            self.assertIs(protected_entries, protected)
+            return 3
+
+        def restore_custom(sites, entries):
+            events.append("restore_custom")
+            self.assertEqual(entries, custom_sites["cn"])
+            return 4
+
+        def protect_not_cn(sites):
+            events.append("protect_not_cn")
+            return 5
+
+        def load_priority():
+            events.append("load_priority")
+            return ["private", "lan", "video", "cn"]
+
+        def apply_priority(sites, priority, aliases):
+            events.append("apply_priority")
+            self.assertEqual(priority, ["private", "lan", "video", "cn"])
+            self.assertEqual(aliases, {"cn-mirror": "cn"})
+            return 6
+
+        output = io.StringIO()
+        with patch.object(finalize, "load_effective_excluded_geosite_categories", side_effect=load_excluded), patch.object(
+            finalize, "load_geosite_category_aliases", side_effect=load_aliases
+        ), patch.object(finalize, "remove_excluded_geosite_categories", side_effect=remove_excluded), patch.object(
+            finalize, "protect_core_overseas_geosite", side_effect=protect_core
+        ), patch.object(finalize, "preserve_custom_cn_entries", side_effect=restore_custom), patch.object(
+            finalize, "protect_geolocation_not_cn", side_effect=protect_not_cn
+        ), patch.object(finalize, "load_geosite_category_priority", side_effect=load_priority), patch.object(
+            finalize, "apply_geosite_category_priority", side_effect=apply_priority
+        ), redirect_stdout(output):
+            excluded, priority, removed = finalize.finalize_geosite_categories(
+                out_sites, totals, report, protected, custom_sites
+            )
+
+        self.assertEqual(events, [
+            "load_excluded", "load_aliases", "remove_excluded",
+            "protect_core", "restore_custom", "protect_not_cn",
+            "load_priority", "apply_priority",
+        ])
+        self.assertEqual(excluded, {"disabled"})
+        self.assertEqual(priority, ["private", "lan", "video", "cn"])
+        self.assertEqual(removed, 6)
+        self.assertEqual(totals, {"final": 88})
+        self.assertEqual(report, [
+            "geosite/cn: core overseas protection removed 3 overlapping entries",
+            "geosite/cn: custom priority preserved 4 entries",
+            "geosite/geolocation-!cn: CN-first overlap removed 5 entries",
+            "geosite priority (private > lan > video > cn): lower categories removed 6 overlapping entries",
+        ])
+        self.assertEqual(
+            output.getvalue(),
+            "  GeoSite disabled categories: disabled (2 entries removed)\\n",
+        )
+
+    def test_geosite_finalizer_skips_custom_cn_when_cn_is_excluded(self):
+        from unittest.mock import patch
+
+        with patch.object(finalize, "load_effective_excluded_geosite_categories", return_value={"cn"}), patch.object(
+            finalize, "load_geosite_category_aliases", return_value={}
+        ), patch.object(
+            finalize, "remove_excluded_geosite_categories", return_value=([], 0)
+        ), patch.object(
+            finalize, "protect_core_overseas_geosite", return_value=0
+        ), patch.object(
+            finalize, "preserve_custom_cn_entries"
+        ) as restore_custom, patch.object(
+            finalize, "protect_geolocation_not_cn", return_value=0
+        ), patch.object(
+            finalize, "load_geosite_category_priority", return_value=["cn"]
+        ), patch.object(
+            finalize, "apply_geosite_category_priority", return_value=0
+        ):
+            result = finalize.finalize_geosite_categories(
+                {}, {"final": 0}, [], {}, {"cn": [(constants.T_DOMAIN, "custom.example")]}
+            )
+
+        restore_custom.assert_not_called()
+        self.assertEqual(result, ({"cn"}, ["cn"], 0))
 
     def test_source_helpers_are_reexported(self):
         from geodata import sources
