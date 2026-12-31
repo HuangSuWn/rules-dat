@@ -84,7 +84,9 @@ from geodata.sources import (
     load_mcx_ip,
     load_mcx_site,
     parse_rule_text,
+    read_bm7_category_cached,
     read_ipinfo_lite_cn,
+    read_cidr_file,
 )
 from geodata.config import (
     get_config_value,
@@ -162,14 +164,8 @@ def main() -> None:
         "TG-Twilight/AWAvenue": [], "Repository supplements": [],
     }
 
-    # 缓存 bm7 解析结果，避免同一分类重复解析
+    # 缓存 BM7 解析结果，避免同一分类重复解析；缓存由来源加载模块维护。
     bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]] = {}
-
-    def get_bm7(rel: str) -> tuple[list[tuple[int, str]], list[str]]:
-        if rel not in bm7_cache:
-            bm7_cache[rel] = load_bm7_category(args.bm7_clash_dir, rel)
-            domain_source_entries["Blackmatrix7"].extend(bm7_cache[rel][0])
-        return bm7_cache[rel]
 
     def collect_bucket(
         mcx_codes: list[str],
@@ -183,7 +179,9 @@ def main() -> None:
         for c in mcx_codes:
             doms.extend(load_mcx_site(mcx_sites, c))
         for cat in bm7_cats:
-            d, ip_list = get_bm7(cat)
+            d, ip_list = load_bm7_category_cached(
+                bm7_cache, args.bm7_clash_dir, cat, domain_source_entries["Blackmatrix7"]
+            )
             doms.extend(d)
             cidrs.extend(ip_list)
         if extra_domains:
@@ -652,15 +650,13 @@ def main() -> None:
     build_ip_bucket("merged-ads-ip", bm7_bucket_ips.get("merged-ads", []), public_only=True)
 
     # 4.2 大陆全量 IPv4 + IPv6（7 源融合 + 超网聚合 + 强海外服务 IP 防冲突扣减）
-    def read_cidr_file(p: Path) -> list[str]:
-        _, cidrs = parse_rule_text(p.read_text(encoding="utf-8", errors="replace"), "auto")
-        return cidrs
-
     ipinfo_cn_cidrs = read_ipinfo_lite_cn(args.ipinfo_lite_csv)
     if args.ipinfo_lite_csv is not None:
         print(f"  IPinfo Lite CN 提取: {len(ipinfo_cn_cidrs):,} 条 CIDR（仅按国家码 CN 筛选）")
 
-    _, bm7_chinaips_cidrs = get_bm7("ChinaIPs")
+    _, bm7_chinaips_cidrs = load_bm7_category_cached(
+        bm7_cache, args.bm7_clash_dir, "ChinaIPs", domain_source_entries["Blackmatrix7"]
+    )
     mcx_cn_cidrs = load_mcx_ip(mcx_ips, "CN")
     hackl0us_cn_cidrs = read_cidr_file(args.hackl0us_cn)
     shelby_cn_v4_cidrs = read_cidr_file(args.shelby_cn_v4)
