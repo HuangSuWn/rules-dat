@@ -42,6 +42,42 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.load_custom_geosite, sources.load_custom_geosite)
         self.assertIs(geo.load_custom_geoip, sources.load_custom_geoip)
         self.assertIs(geo.read_ipinfo_lite_cn, sources.read_ipinfo_lite_cn)
+        self.assertIs(geo.load_bm7_category_cached, sources.load_bm7_category_cached)
+        self.assertIs(geo.read_cidr_file, sources.read_cidr_file)
+
+    def test_bm7_cache_loads_category_once_and_counts_domains_once(self):
+        from unittest.mock import patch
+        from geodata import sources
+
+        cache = {}
+        source_entries = []
+        expected = ([(1, "example.com")], ["192.0.2.0/24"])
+        root = Path("bm7")
+
+        with patch.object(sources, "load_bm7_category", return_value=expected) as loader:
+            first = geo.load_bm7_category_cached(cache, root, "ChinaIPs", source_entries)
+            second = geo.load_bm7_category_cached(cache, root, "ChinaIPs", source_entries)
+
+        loader.assert_called_once_with(root, "ChinaIPs")
+        self.assertIs(first, expected)
+        self.assertIs(second, expected)
+        self.assertEqual(source_entries, expected[0])
+
+    def test_read_cidr_file_uses_shared_rule_parser(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rules.txt"
+            path.write_text(
+                "DOMAIN-SUFFIX,example.com\\n"
+                "IP-CIDR,192.0.2.0/24,no-resolve\\n"
+                "IP-CIDR6,2001:db8::/32,no-resolve\\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                geo.read_cidr_file(path),
+                ["192.0.2.0/24", "2001:db8::/32"],
+            )
 
     def test_config_helpers_are_reexported(self):
         from geodata import config
