@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, codec, constants, custom, domains, ip_buckets, network, reporting
+from geodata import buckets, build_reports, codec, constants, custom, domains, ip_buckets, network, reporting
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -550,6 +550,128 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertEqual(geo.GEOSITE_CATEGORY_PRIORITY, constants.GEOSITE_CATEGORY_PRIORITY)
         self.assertEqual(geo.MIN_CN_GEOSITE_ENTRIES, constants.MIN_CN_GEOSITE_ENTRIES)
         self.assertEqual(geo.MIN_CN_GEOIP_ENTRIES, constants.MIN_CN_GEOIP_ENTRIES)
+
+
+    def test_native_build_report_writer_preserves_build_files_and_inventory(self):
+        import io
+        import json
+        import tempfile
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        self.assertIs(geo.write_native_build_reports, build_reports.write_native_build_reports)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_txt = root / "BUILD.txt"
+            out_geosite = root / "geosite.dat"
+            out_geoip = root / "geoip.dat"
+            out_geosite.write_bytes(b"geo")
+            out_geoip.write_bytes(b"ip")
+
+            domain_sources = {
+                "B": [(constants.T_DOMAIN, "b.example")],
+                "A": [
+                    (constants.T_DOMAIN, "a.example"),
+                    (constants.T_DOMAIN, "a2.example"),
+                ],
+            }
+            cidr_sources = {
+                "C": ["2001:db8::/32", "2001:db8:1::/48"],
+                "A": ["192.0.2.0/24"],
+            }
+            output = io.StringIO()
+
+            with patch.object(build_reports, "append_category_inventory") as inventory, redirect_stdout(output):
+                build_reports.write_native_build_reports(
+                    build_txt=build_txt,
+                    out_geosite=out_geosite,
+                    out_geoip=out_geoip,
+                    out_sites={"cn": ["a", "b"], "video": ["c"]},
+                    out_ips={"cn": [("packed", 24)], "private": [("packed", 16)]},
+                    source_report=["MetaCubeX：geosite 1 条，geoip 1 条"],
+                    domain_source_entries=domain_sources,
+                    cn_ip_source_entries=cidr_sources,
+                    domain_bucket_stats={
+                        "cn": {
+                            "raw": 10, "exact": 8, "excluded": 1,
+                            "subsumed": 2, "final": 5,
+                        },
+                    },
+                    final_geosite_totals={
+                        "raw": 6, "exact": 4, "invalid": 1,
+                        "duplicate": 1, "subsumed": 1, "final": 3,
+                    },
+                    ip_bucket_stats={
+                        "CN": {
+                            "raw_v4": 5, "aggregated_v4": 4, "col_v4": 3,
+                            "raw_v6": 6, "aggregated_v6": 5, "col_v6": 4,
+                        },
+                    },
+                    priority_categories=["private", "lan", "video", "cn"],
+                    excluded_geosite_categories={"test", "ads"},
+                    excluded_geoip_categories={"test-ip"},
+                    priority_overlap_removed=3,
+                    final_geoip_protection_stats={
+                        "first": {"adjusted": 2},
+                        "second": {"adjusted": 1},
+                    },
+                )
+
+            data = json.loads((root / "BUILD.json").read_text(encoding="utf-8"))
+            self.assertEqual(data, {
+                "schema_version": 1,
+                "sources": {
+                    "A": {"domain_entries": 2, "cn_geoip_cidrs": 1, "total_entries": 3},
+                    "B": {"domain_entries": 1, "cn_geoip_cidrs": 0, "total_entries": 1},
+                    "C": {"domain_entries": 0, "cn_geoip_cidrs": 2, "total_entries": 2},
+                },
+            })
+
+            lines = build_txt.read_text(encoding="utf-8").splitlines()
+            self.assertTrue(lines[0].startswith("构建时间："))
+            self.assertEqual(lines[1:6], [
+                "构建模式：原生规则融合",
+                "",
+                "【数据文件】",
+                "geosite.dat：2 个分类，3 条规则，3 字节",
+                "geoip.dat：2 个分类，2 条网段，2 字节",
+            ])
+            self.assertIn("域名：输入 10 条，精确去重后 8 条，排除 1 条，后缀覆盖 2 条，最终 5 条", lines)
+            self.assertIn("GeoSite 最终清理：无效 1 条，重复 1 条，后缀覆盖 1 条", lines)
+            self.assertIn("GeoIP：最终保留 2 条网段", lines)
+            self.assertIn(
+                "中国 GeoIP 融合：IPv4 有效输入 5 → 聚合后 4 → 最终 3；IPv6 有效输入 6 → 聚合后 5 → 最终 4",
+                lines,
+            )
+            self.assertIn(
+                "GeoSite 优先级：private > lan > video > cn > 其他，移除 3 条低优先级重叠规则",
+                lines,
+            )
+            self.assertIn("GeoSite 排除分类：ads, test", lines)
+            self.assertIn("GeoIP 排除分类：test-ip", lines)
+            self.assertIn("GeoIP 大陆网段保护调整：3 个网段", lines)
+            self.assertIn("  A：2", lines)
+            self.assertIn("  C：2", lines)
+            self.assertEqual(output.getvalue().count("来源贡献统计耗时："), 1)
+
+            inventory.assert_called_once_with(
+                build_txt,
+                out_geosite,
+                out_geoip,
+                geosite_counts={"cn": 2, "video": 1},
+                geoip_counts={"cn": 1, "private": 1},
+            )
+
+    def test_native_build_report_writer_skips_disabled_text_report(self):
+        from unittest.mock import patch
+
+        with patch.object(build_reports.time, "perf_counter") as timer:
+            build_reports.write_native_build_reports(
+                None, Path("geosite.dat"), Path("geoip.dat"), {}, {}, [],
+                {}, {}, {}, {}, {}, [], set(), set(), 0, {},
+            )
+        timer.assert_not_called()
 
 
 if __name__ == "__main__":

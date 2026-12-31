@@ -121,6 +121,7 @@ from geodata.reporting import (
     build_source_contribution_data,
     build_source_contribution_report,
 )
+from geodata.build_reports import write_native_build_reports
 from geodata.buckets import (
     DomainBucketContext,
     DomainBucketState,
@@ -836,80 +837,24 @@ def main() -> None:
     print(f"  geosite.dat：{len(out_sites):,} 个分类，{gs_sz:,} 字节")
     print(f"  geoip.dat：{len(out_ips):,} 个分类，{gi_sz:,} 字节")
 
-    if args.build_txt:
-        report_started = time.perf_counter()
-        source_contribution_report = build_source_contribution_report(
-            domain_source_entries, cn_ip_source_entries
-        )
-        source_contribution_data = build_source_contribution_data(
-            domain_source_entries, cn_ip_source_entries
-        )
-        build_json = args.build_txt.with_name("BUILD.json")
-        build_json.write_text(
-            json.dumps(source_contribution_data, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-        source_report_seconds = time.perf_counter() - report_started
-        print(
-            f"  来源贡献统计耗时：{source_report_seconds:.2f} 秒",
-            flush=True,
-        )
-
-        domain_totals = {
-            key: sum(stats[key] for stats in domain_bucket_stats.values())
-            for key in ("raw", "exact", "excluded", "subsumed", "final")
-        }
-        summary = [
-            f"构建时间：{datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')}",
-            "构建模式：原生规则融合",
-            "",
-            "【数据文件】",
-            f"geosite.dat：{len(out_sites):,} 个分类，{sum(len(items) for items in out_sites.values()):,} 条规则，{gs_sz:,} 字节",
-            f"geoip.dat：{len(out_ips):,} 个分类，{sum(len(items) for items in out_ips.values()):,} 条网段，{gi_sz:,} 字节",
-            "",
-            "【数据来源】",
-            *source_report,
-            "",
-            "【规则处理汇总】",
-            (
-                f"域名：输入 {domain_totals['raw']:,} 条，精确去重后 {domain_totals['exact']:,} 条，"
-                f"排除 {domain_totals['excluded']:,} 条，后缀覆盖 {domain_totals['subsumed']:,} 条，"
-                f"最终 {domain_totals['final']:,} 条"
-            ),
-            (
-                f"GeoSite 最终清理：无效 {final_geosite_totals['invalid']:,} 条，"
-                f"重复 {final_geosite_totals['duplicate']:,} 条，"
-                f"后缀覆盖 {final_geosite_totals['subsumed']:,} 条"
-            ),
-            f"GeoIP：最终保留 {sum(len(items) for items in out_ips.values()):,} 条网段",
-            (
-                "中国 GeoIP 融合："
-                f"IPv4 有效输入 {ip_bucket_stats['CN']['raw_v4']:,} → 聚合后 {ip_bucket_stats['CN']['aggregated_v4']:,} "
-                f"→ 最终 {ip_bucket_stats['CN']['col_v4']:,}；"
-                f"IPv6 有效输入 {ip_bucket_stats['CN']['raw_v6']:,} → 聚合后 {ip_bucket_stats['CN']['aggregated_v6']:,} "
-                f"→ 最终 {ip_bucket_stats['CN']['col_v6']:,}"
-            ),
-            "",
-            "【分类优先级与 IP 保护】",
-            f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {priority_overlap_removed:,} 条低优先级重叠规则",
-            f"GeoSite 排除分类：{', '.join(sorted(excluded_geosite_categories)) if excluded_geosite_categories else '无'}",
-            f"GeoIP 排除分类：{', '.join(sorted(excluded_geoip_categories)) if excluded_geoip_categories else '无'}",
-            (
-                "GeoIP 大陆网段保护调整："
-                f"{sum(data['adjusted'] for data in final_geoip_protection_stats.values()):,} 个网段"
-            ),
-            "",
-            *source_contribution_report,
-            "",
-        ]
-        args.build_txt.write_text("\n".join(summary) + "\n", encoding="utf-8")
-        append_category_inventory(
-            args.build_txt,
-            args.out_geosite,
-            args.out_geoip,
-            geosite_counts={code: len(entries) for code, entries in out_sites.items()},
-            geoip_counts={code: len(entries) for code, entries in out_ips.items()},
-        )
+    write_native_build_reports(
+        args.build_txt,
+        args.out_geosite,
+        args.out_geoip,
+        out_sites,
+        out_ips,
+        source_report,
+        domain_source_entries,
+        cn_ip_source_entries,
+        domain_bucket_stats,
+        final_geosite_totals,
+        ip_bucket_stats,
+        priority_categories,
+        excluded_geosite_categories,
+        excluded_geoip_categories,
+        priority_overlap_removed,
+        final_geoip_protection_stats,
+    )
 
     finish_stage("阶段 5/5")
     print(f"  构建总耗时：{time.perf_counter() - build_started:.2f} 秒", flush=True)
