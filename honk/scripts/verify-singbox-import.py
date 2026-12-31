@@ -34,9 +34,11 @@ def main() -> None:
 
     excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
     excluded_geoip_categories = geo.load_excluded_categories()
-    assert not (set(sites) & excluded_geosite_categories), (
-        "excluded GeoSite categories remain in output"
-    )
+    category_aliases = geo.load_geosite_category_aliases()
+    assert not any(
+        category_aliases.get(code, code) in excluded_geosite_categories
+        for code in sites
+    ), "excluded GeoSite categories remain in output"
     assert not (set(ips) & excluded_geoip_categories), (
         "excluded GeoIP categories remain in output"
     )
