@@ -202,9 +202,7 @@ def main() -> None:
 
     finish_stage("阶段 2/5")
     print("[3/5] 融合并深度去重各语义域名桶...", flush=True)
-    merged_sites: dict[str, list[tuple[int, str]]] = {}
-    bm7_bucket_ips: dict[str, list[str]] = {}
-    domain_r    domain_pipeline = build_domain_pipeline(
+    domain_pipeline = build_domain_pipeline(
         mcx_sites=mcx_sites,
         bm7_clash_dir=args.bm7_clash_dir,
         domain_source_entries=domain_source_entries,
@@ -222,7 +220,9 @@ def main() -> None:
     domain_bucket_stats = domain_pipeline.domain_bucket_stats
     protected_core_overseas_entries = domain_pipeline.protected_core_overseas_entries
 
-网聚合去重 GeoIP（含 7 源大陆 IPv4+IPv6）...", flush=True)
+    # ── 4. 融合并超网聚合去重 GeoIP ─────────────────────────────────────
+    finish_stage("阶段 3/5")
+    print("[4/5] 融合并超网聚合去重 GeoIP（含 7 源大陆 IPv4+IPv6）...", flush=True)
     ip_pipeline = build_ip_pipeline(
         mcx_ips=mcx_ips,
         bm7_bucket_ips=bm7_bucket_ips,

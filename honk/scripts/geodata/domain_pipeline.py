@@ -49,11 +49,11 @@ def build_domain_pipeline(
     bm7_bucket_ips: dict[str, list[str]] = {}
     domain_report: list[str] = []
     domain_bucket_stats: dict[str, dict[str, int]] = {}
-
+    
     bucket_context = DomainBucketContext(
         mcx_sites=mcx_sites,
         bm7_cache=bm7_cache,
-        bm7_clash_dir=args.bm7_clash_dir,
+        bm7_clash_dir=bm7_clash_dir,
         domain_source_entries=domain_source_entries,
     )
     bucket_state = DomainBucketState(
@@ -68,7 +68,7 @@ def build_domain_pipeline(
         context=bucket_context,
         state=bucket_state,
     )
-
+    
     # 3.1 基础直连与白名单
     build_domain_bucket("merged-lan", ["private"], ["Lan", "NTPService"])
     surfing_direct = build_domain_bucket(
@@ -98,7 +98,7 @@ def build_domain_pipeline(
     )
     cn_mirror_set = set(cn_mirror)
     cn_mirror_trie = build_trie_from_entries(cn_mirror)
-
+    
     # 3.2 广告拦截（AWAvenue + MetaCubeX ads-all + bm7 AdvertisingLite + Hijacking + BlockHttpDNS）
     # 明确扣减 Surfing 放行白名单 + 用户自建/测速/Play CDN 关键域名，避免误杀
     ads_allow_extra = [
@@ -126,7 +126,7 @@ def build_domain_pipeline(
         excl_domains=ads_allow_set,
         excl_trie=ads_allow_trie,
     )
-
+    
     # 3.3 WebRTC / STUN
     build_domain_bucket(
         "merged-webrtc",
@@ -136,7 +136,7 @@ def build_domain_pipeline(
         extra_cidrs=surfing_webrtc_ips,
         extra_domain_source="GitMetaio/Surfing",
     )
-
+    
     # 3.4 大陆三大内容平台 + 大陆影音
     build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"])
     build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"])
@@ -146,7 +146,7 @@ def build_domain_pipeline(
         ["category-media-cn"],
         ["ChinaMedia", *CHINA_VIDEO_EXTRA_BM7_CATEGORIES],
     )
-
+    
     # 3.5 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
     ov_openai = build_domain_bucket("merged-openai", ["openai"], ["OpenAI"])
     ov_ai = build_domain_bucket(
@@ -333,7 +333,7 @@ def build_domain_pipeline(
         excl_domains=cn_mirror_set,
         excl_trie=cn_mirror_trie,
     )
-
+    
     core_overseas_category_entries = {
         "openai": ov_openai,
         "ai": ov_ai,
@@ -360,7 +360,7 @@ def build_domain_pipeline(
         core_overseas_category_entries,
         list(CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
     )
-
+    
     # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
     # CN 是核心大陆直连分类。先完整收集大陆来源，再按
     # honk/config.json 中的 geosite_category_priority 统一扣减低优先级分类。
@@ -369,7 +369,7 @@ def build_domain_pipeline(
         ["cn", "geolocation-cn", "category-media-cn"],
         ["ChinaMax", "Direct", "Cloud/CloudCN", "ChinaMedia"],
     )
-
+    
     # 3.7 海外全量兜底域名（MetaCubeX geolocation-!cn + bm7 Global + Proxy）
     # 扣减所有已在前序规则出现的专属海外桶 + 大陆镜像 + 大陆全量，消除跨桶重复
     all_already_classified = (
@@ -405,7 +405,7 @@ def build_domain_pipeline(
     )
     already_set = set(all_already_classified)
     already_trie = build_trie_from_entries(all_already_classified)
-
+    
     build_domain_bucket(
         "merged-overseas",
         ["geolocation-!cn"],
