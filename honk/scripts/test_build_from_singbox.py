@@ -133,7 +133,7 @@ class SingBoxImportTests(unittest.TestCase):
             }), encoding="utf-8")
             (root / "geoip-merged-telegram-ip.json").write_text(json.dumps({
                 "version": 4,
-                "rules": [{"ip_cidr": ["192.0.2.0/24"]}]
+                "rules": [{"ip_cidr": ["8.8.8.0/24"]}]
             }), encoding="utf-8")
             output = root / "geoip.dat"
             stats = builder.convert_geoip(root, output)
