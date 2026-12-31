@@ -301,7 +301,11 @@ def main() -> None:
         source for source in site_candidates
         if site_rename.get(source, source) not in excluded_geosite
     }
-    ip_categories = normalize_list(config, "native_geoip_categories", geoip=True) | set(ip_rename)
+    ip_candidates = normalize_list(config, "native_geoip_categories", geoip=True) | set(ip_rename)
+    ip_categories = {
+        source for source in ip_candidates
+        if ip_rename.get(source, source) not in excluded_geoip
+    }
     if not site_categories and not ip_categories:
         raise ValueError("Hybrid mode requires at least one native category or rename mapping")
 
@@ -333,8 +337,8 @@ def main() -> None:
         f"CN 优先去重：geolocation-!cn 移除 {site_stats['geolocation_not_cn_entries_removed']} 条",
         f"核心海外保护：从 CN 移除 {site_stats['core_overseas_entries_removed']} 条重叠规则",
         f"GeoSite 优先级：{' > '.join(priority_categories) if priority_categories else '无'} > 其他，移除 {site_stats['priority_overlaps_removed']} 条",
-        f"GeoSite 单独排除：{', '.join(sorted(normalize_list(config, 'exclude_geosite_categories'))) if normalize_list(config, 'exclude_geosite_categories') else '无'}",
-        f"排除分类：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个",
+        f"配置排除：GeoSite {', '.join(sorted(excluded_geosite)) if excluded_geosite else '无'}；GeoIP {', '.join(sorted(excluded_geoip)) if excluded_geoip else '无'}",
+        f"本次合并移除：GeoSite {exclusion_stats['geosite_categories_removed']} 个，GeoIP {exclusion_stats['geoip_categories_removed']} 个分类",
     ]
     build_file = args.out_dir / "BUILD.txt"
     native_build_file = args.native_dist / "BUILD.txt"

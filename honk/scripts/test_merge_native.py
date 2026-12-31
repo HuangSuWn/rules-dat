@@ -661,6 +661,56 @@ class NativeMergeTests(unittest.TestCase):
                 },
             )
 
+    def test_hybrid_skips_geoip_source_when_renamed_target_is_excluded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts_dir = root / "honk" / "scripts"
+            (root / "honk" / "geosite").mkdir(parents=True)
+            (root / "honk" / "geoip").mkdir(parents=True)
+            out_dir = root / "out"
+            native_dir = root / "native"
+            for path in (scripts_dir, out_dir, native_dir):
+                path.mkdir(parents=True, exist_ok=True)
+
+            def packed(cidr):
+                network = ipaddress.ip_network(cidr)
+                return network.network_address.packed, network.prefixlen
+
+            builder.geo.write_geosite(out_dir / "geosite.dat", {
+                "cn": [(builder.geo.T_DOMAIN, "safe.example.cn", [])],
+                "google": [(builder.geo.T_DOMAIN, "google.com", [])],
+            })
+            builder.geo.write_geoip(out_dir / "geoip.dat", {
+                "cn": [packed("192.0.2.0/24")],
+            })
+            builder.geo.write_geosite(native_dir / "geosite.dat", {
+                "google": [(builder.geo.T_DOMAIN, "google.test", [])],
+            })
+            # The excluded renamed source is intentionally absent.
+            builder.geo.write_geoip(native_dir / "geoip.dat", {})
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps({
+                "native_geosite_categories": ["google"],
+                "native_geoip_categories": [],
+                "native_geosite_rename": {},
+                "native_geoip_rename": {"lan": "private"},
+                "exclude_categories": ["private"],
+            }), encoding="utf-8")
+
+            argv = [
+                "merge-native.py",
+                "--native-dist", str(native_dir),
+                "--out-dir", str(out_dir),
+                "--config", str(config_path),
+            ]
+            with patch.object(builder, "HERE", scripts_dir):
+                with patch.object(builder.geo, "load_custom_geoip", return_value={}):
+                    with patch.object(sys, "argv", argv):
+                        builder.main()
+
+            self.assertNotIn("private", builder.geo.read_geoip(out_dir / "geoip.dat"))
+            self.assertIn("google", builder.geo.read_geosite(out_dir / "geosite.dat"))
+
     def test_hybrid_main_applies_exclusions_after_all_sources_are_merged(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -741,7 +791,11 @@ class NativeMergeTests(unittest.TestCase):
             self.assertNotIn("有效 8 条", summary)
             self.assertNotIn("跨分类重叠检查", summary)
             self.assertIn(
-                "排除分类：GeoSite 1 个，GeoIP 1 个",
+                "配置排除：GeoSite blocked；GeoIP blocked",
+                summary,
+            )
+            self.assertIn(
+                "本次合并移除：GeoSite 1 个，GeoIP 1 个分类",
                 summary,
             )
             self.assertIn("geosite.dat：2 个分类", summary)

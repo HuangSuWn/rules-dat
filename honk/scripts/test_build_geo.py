@@ -297,6 +297,28 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_FULL, "safe.example.cn", []),
         ])
 
+    def test_core_overseas_protection_respects_attribute_groups(self):
+        mapping = {
+            "cn": [
+                (geo.T_FULL, "api.google.com", [b"region=cn"]),
+                (geo.T_FULL, "api.google.com", [b"region=global"]),
+                (geo.T_FULL, "untagged.google.com", []),
+                (geo.T_FULL, "safe.example.cn", [b"region=cn"]),
+            ]
+        }
+        protected = [
+            (geo.T_DOMAIN, "google.com", [b"region=global"]),
+        ]
+
+        removed = geo.protect_core_overseas_geosite(mapping, protected)
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(mapping["cn"], [
+            (geo.T_FULL, "api.google.com", [b"region=cn"]),
+            (geo.T_FULL, "untagged.google.com", []),
+            (geo.T_FULL, "safe.example.cn", [b"region=cn"]),
+        ])
+
     def test_final_geosite_protection_keeps_cn_parent_for_overseas_full_host(self):
         mapping = {
             "cn": [

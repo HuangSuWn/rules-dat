@@ -703,9 +703,9 @@ def build_trie_from_entries(entries: list[tuple[int, str]]) -> SuffixTrie:
 
 
 def build_core_overseas_protection(
-    category_entries: dict[str, list[tuple[int, str]]],
-    extra_domains: list[tuple[int, str]] | None = None,
-) -> list[tuple[int, str]]:
+    category_entries: dict[str, list[tuple]] ,
+    extra_domains: list[tuple] | None = None,
+) -> list[tuple]:
     """Collect explicitly allowlisted core overseas categories and custom suffixes."""
     missing = [
         category for category in CORE_OVERSEAS_PROTECT_CATEGORIES
@@ -743,90 +743,118 @@ def _unescape_regex_literals(value: str) -> str:
 
 def protect_core_overseas_geosite(
     mapping: dict[str, list[tuple]],
-    protected_entries: list[tuple[int, str]],
+    protected_entries: list[tuple],
 ) -> int:
-    """Remove CN selectors that overlap protected overseas domain selectors."""
+    """Remove CN selectors overlapping protected overseas selectors.
+
+    GeoSite attributes are part of selector semantics. An untagged protected
+    selector applies to every CN attribute group; a tagged selector applies
+    only to CN entries carrying the same complete attribute set.
+    """
     if "cn" not in mapping:
         return 0
 
-    # GeoSite entries carry a third attributes field (often a list), so only
-    # selector type/value may be used as hash keys or matcher inputs.
-    selectors = [(entry[0], entry[1]) for entry in protected_entries]
-    exact_entries = set(selectors)
-    domain_rules = [
-        (kind, value) for kind, value in selectors
-        if kind in (T_DOMAIN, T_FULL)
-    ]
-    domain_values = [value for _, value in domain_rules]
-    suffix_trie = build_trie_from_entries(selectors)
-    protected_ancestors = set()
-    # Only DOMAIN suffix selectors cover their parent suffix space. FULL
-    # selectors protect one exact host and must not erase broader CN domains.
-    for kind, value in domain_rules:
-        if kind != T_DOMAIN:
-            continue
-        labels = value.split(".")
-        for index in range(len(labels)):
-            protected_ancestors.add(".".join(labels[index:]))
+    def attribute_key(entry: tuple) -> tuple[bytes, ...]:
+        if len(entry) == 2:
+            return ()
+        if len(entry) == 3:
+            return tuple(sorted(entry[2] or ()))
+        raise ValueError("Invalid GeoSite entry: expected 2 or 3 fields")
 
-    protected_keywords = [
-        value for kind, value in selectors if kind == T_KEYWORD
-    ]
-    protected_regexes = [
-        pattern for kind, value in selectors
-        if kind == T_REGEX
-        for pattern in [_compile_geosite_regex(value)]
-        if pattern is not None
-    ]
-    protected_regex_literals = [
-        _unescape_regex_literals(value)
-        for kind, value in selectors if kind == T_REGEX
-    ]
+    protected_by_attributes: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
+    for entry in protected_entries:
+        if len(entry) not in (2, 3):
+            raise ValueError("Invalid protected GeoSite entry: expected 2 or 3 fields")
+        protected_by_attributes.setdefault(attribute_key(entry), []).append(
+            (entry[0], entry[1])
+        )
 
-    def overlaps(kind: int, value: str) -> bool:
-        if (kind, value) in exact_entries:
-            return True
+    def build_overlap_matcher(selectors: list[tuple[int, str]]):
+        exact_entries = set(selectors)
+        domain_rules = [
+            (kind, value) for kind, value in selectors
+            if kind in (T_DOMAIN, T_FULL)
+        ]
+        domain_values = [value for _, value in domain_rules]
+        suffix_trie = build_trie_from_entries(selectors)
+        protected_ancestors = set()
+        # Only DOMAIN suffix selectors cover their parent suffix space. FULL
+        # selectors protect one exact host and must not erase broader CN domains.
+        for kind, value in domain_rules:
+            if kind != T_DOMAIN:
+                continue
+            labels = value.split(".")
+            for index in range(len(labels)):
+                protected_ancestors.add(".".join(labels[index:]))
 
-        if kind in (T_DOMAIN, T_FULL):
-            if suffix_trie.covered_by(value):
-                return True
-            if kind == T_DOMAIN and value in protected_ancestors:
-                return True
-            if any(keyword in value for keyword in protected_keywords):
-                return True
-            if kind == T_FULL and any(pattern.search(value) for pattern in protected_regexes):
-                return True
+        protected_keywords = [
+            value for kind, value in selectors if kind == T_KEYWORD
+        ]
+        protected_regexes = [
+            pattern for kind, value in selectors
+            if kind == T_REGEX
+            for pattern in [_compile_geosite_regex(value)]
+            if pattern is not None
+        ]
+        protected_regex_literals = [
+            _unescape_regex_literals(value)
+            for kind, value in selectors if kind == T_REGEX
+        ]
 
-        elif kind == T_KEYWORD:
-            if any(value in domain for domain in domain_values):
-                return True
-            if any(value in keyword or keyword in value for keyword in protected_keywords):
-                return True
-            if any(value in literal for literal in protected_regex_literals):
+        def overlaps(kind: int, value: str) -> bool:
+            if (kind, value) in exact_entries:
                 return True
 
-        elif kind == T_REGEX:
-            candidate = _compile_geosite_regex(value)
-            if candidate is not None:
-                for protected_kind, domain in domain_rules:
-                    candidates = [domain]
-                    if protected_kind == T_DOMAIN:
-                        candidates.extend(
-                            f"{label}.{domain}" for label in ("api", "www", "cdn")
-                        )
-                    if any(candidate.search(host) for host in candidates):
-                        return True
-            literal = _unescape_regex_literals(value)
-            if any(keyword in literal for keyword in protected_keywords):
-                return True
+            if kind in (T_DOMAIN, T_FULL):
+                if suffix_trie.covered_by(value):
+                    return True
+                if kind == T_DOMAIN and value in protected_ancestors:
+                    return True
+                if any(keyword in value for keyword in protected_keywords):
+                    return True
+                if kind == T_FULL and any(pattern.search(value) for pattern in protected_regexes):
+                    return True
 
-        return False
+            elif kind == T_KEYWORD:
+                if any(value in domain for domain in domain_values):
+                    return True
+                if any(value in keyword or keyword in value for keyword in protected_keywords):
+                    return True
+                if any(value in literal for literal in protected_regex_literals):
+                    return True
 
+            elif kind == T_REGEX:
+                candidate = _compile_geosite_regex(value)
+                if candidate is not None:
+                    for protected_kind, domain in domain_rules:
+                        candidates = [domain]
+                        if protected_kind == T_DOMAIN:
+                            candidates.extend(
+                                f"{label}.{domain}" for label in ("api", "www", "cdn")
+                            )
+                        if any(candidate.search(host) for host in candidates):
+                            return True
+                literal = _unescape_regex_literals(value)
+                if any(keyword in literal for keyword in protected_keywords):
+                    return True
+
+            return False
+
+        return overlaps
+
+    matcher_cache = {}
     kept = []
     removed = 0
     for entry in mapping.get("cn", []):
         kind, value, *_ = entry
-        if overlaps(kind, value):
+        attrs = attribute_key(entry)
+        if attrs not in matcher_cache:
+            # Match untagged protection universally, plus the exact CN tag group.
+            selectors = list(protected_by_attributes.get((), []))
+            if attrs:
+                selectors.extend(protected_by_attributes.get(attrs, []))
+            matcher_cache[attrs] = build_overlap_matcher(selectors)
+        if matcher_cache[attrs](kind, value):
             removed += 1
         else:
             kept.append(entry)

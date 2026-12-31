@@ -35,7 +35,7 @@ jobs:
         run: python -m pip install -r singbox/requirements.txt
 
       - name: Run shared engine and sing-box regression tests
-        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate singbox.scripts.test_build singbox.scripts.test_verify honk.scripts.test_build_geo honk.scripts.test_build_from_singbox honk.scripts.test_merge_native -v
+        run: python -m unittest shared.test_rule_engine singbox.scripts.test_deduplicate singbox.scripts.test_build singbox.scripts.test_verify honk.scripts.test_build_geo honk.scripts.test_build_from_singbox honk.scripts.test_merge_native honk.scripts.test_verify_honk -v
 
   prepare-honk-mode:
     runs-on: ubuntu-latest
@@ -791,7 +791,7 @@ jobs:
           git -C /tmp/release-worktree push origin HEAD:release
 
       - name: Keep only the latest Actions run
-        if: always()
+        if: success() && env.CAN_PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RUN_ID: ${{ github.run_id }}

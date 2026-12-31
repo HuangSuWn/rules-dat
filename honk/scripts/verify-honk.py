@@ -49,11 +49,15 @@ def verify_geosite(tool: Path, path: Path) -> None:
     if len(names) != len(set(names)):
         raise RuntimeError("geosite.dat contains duplicate category blocks")
     for name, count in rows:
-        if count <= 0:
-            raise RuntimeError(f"geosite.dat: {name} category is empty")
+        if count < 0:
+            raise RuntimeError(f"geosite.dat: {name} has an invalid negative entry count")
+        # Empty categories are valid GeoData records and remain addressable by
+        # Honk. They need no show-content check; non-empty categories do.
+        if count == 0:
+            continue
         entries = run(tool, "geosite", "--file", str(path), "show", name)
         if not entries.strip():
-            raise RuntimeError(f"geosite.dat: {name} parsed but contains no entries")
+            raise RuntimeError(f"geosite.dat: {name} reports entries but show returned none")
 
     if any(name.startswith("GEOSITE-") for name in names):
         raise RuntimeError("geosite.dat contains a duplicated geosite- type prefix")
@@ -70,11 +74,14 @@ def verify_geoip(tool: Path, path: Path) -> None:
         raise RuntimeError("geoip.dat contains a duplicated geoip- type prefix")
 
     for name, count in rows:
-        if count <= 0:
-            raise RuntimeError(f"geoip.dat: {name} category is empty")
+        if count < 0:
+            raise RuntimeError(f"geoip.dat: {name} has an invalid negative CIDR count")
+        # Empty non-required categories are legal; CN is checked separately.
+        if count == 0:
+            continue
         entries = run(tool, "geoip", "--file", str(path), "show", name)
         if not entries.strip():
-            raise RuntimeError(f"geoip.dat: {name} parsed but contains no entries")
+            raise RuntimeError(f"geoip.dat: {name} reports CIDRs but show returned none")
 
     lines = run(tool, "geoip", "--file", str(path), "show", "CN").splitlines()
     networks = []
