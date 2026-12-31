@@ -1,5 +1,5 @@
-built_at: 2026-12-31T16:01:31+08:00
-构建时间：2026-12-31T16:01:15+08:00
+built_at: 2026-12-31T16:12:47+08:00
+构建时间：2026-12-31T16:12:31+08:00
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
@@ -16,7 +16,7 @@ GeoSite 优先级：private > lan > video > cn > 其他，移除 534 条
 - Blackmatrix7：233,807
 - GitMetaio/Surfing：38
 - Hackl0us/GeoIP2-CN：7,066
-- IPinfo Lite：92,386
+- IPinfo Lite：92,414
 - MetaCubeX：231,339
 - Repository supplements：75
 - TG-Twilight/AWAvenue：1,025
@@ -36,7 +36,7 @@ geosite.dat：9 个分类
   - telegram：28
   - video：896
 geoip.dat：5 个分类
-  - cn：24,391
+  - cn：24,405
   - google：6,733
   - openai：2
   - private：28
