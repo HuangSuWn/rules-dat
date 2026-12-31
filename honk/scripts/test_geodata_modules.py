@@ -206,7 +206,7 @@ class GeodataFacadeTests(unittest.TestCase):
             f"  {display_code:22s}: raw={10:6d} -> exact={8:6d} "
             f"(allow=2, subsumed={3:5d}) -> final={5:6d}"
         )
-        self.assertEqual(output.getvalue(), expected_line + "\\n")
+        self.assertEqual(output.getvalue(), expected_line + "\n")
         self.assertEqual(state.domain_report, [expected_line.strip()])
 
     def test_build_domain_bucket_skips_unused_extra_source_lookup(self):
