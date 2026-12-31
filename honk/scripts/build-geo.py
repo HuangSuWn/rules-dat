@@ -96,8 +96,12 @@ from geodata.sources import (
 )
 from geodata.config import (
     get_config_value,
+    load_geosite_category_priority,
+    load_geosite_category_aliases,
+    load_effective_excluded_geosite_categories,
     load_excluded_categories,
     load_excluded_geosite_categories,
+    remove_excluded_geosite_categories,
     remove_excluded_geoip_categories,
     validate_cn_geoip_count,
     validate_cn_geosite_count,
@@ -106,9 +110,13 @@ from geodata.config import (
 from geodata.protection import (
     _compile_geosite_regex,
     _unescape_regex_literals,
+    apply_geosite_category_priority,
     build_core_overseas_protection,
     build_trie_from_entries,
+    preserve_custom_cn_entries,
+    protect_core_overseas_geosite,
     protect_core_overseas_geoip,
+    protect_geolocation_not_cn,
 )
 from geodata.finalize import finalize_geosite_categories
 from geodata.reporting import (
