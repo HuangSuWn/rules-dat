@@ -37,7 +37,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
-import pbmini as pb  # noqa: E402
 from shared.rule_engine import (  # noqa: E402
     SuffixTrie,
     collapse_networks,
@@ -45,417 +44,44 @@ from shared.rule_engine import (  # noqa: E402
     normalize_domain,
 )
 
-# honk crates/honk-core/src/routing/geo.rs 编码：
-#   0 = Keyword, 1 = Regex, 2 = Domain(后缀), 3 = Full(完整域名)
-T_KEYWORD, T_REGEX, T_DOMAIN, T_FULL = 0, 1, 2, 3
-
-# 这些分类的规则在 merged-cn 构建前已完成中国镜像扣减（如适用）。
-# 新增核心海外服务时，应先在这里登记，再提供对应的分类条目。
-CORE_OVERSEAS_PROTECT_CATEGORIES = (
-    "openai", "ai", "github", "ehentai", "pixiv", "discord", "tiktok",
-    "twitter", "telegram", "youtube", "google", "googlefcm", "instagram",
-    "netflix", "spotify", "facebook", "pikpak", "steam", "apple", "microsoft",
+from geodata.constants import (
+    CHINA_VIDEO_EXTRA_BM7_CATEGORIES,
+    CONFIG_KEY_PATHS,
+    CORE_OVERSEAS_PROTECT_CATEGORIES,
+    CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
+    CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES,
+    EXTRA_NON_PUBLIC_V4,
+    GEOSITE_CATEGORY_PRIORITY,
+    MIN_CN_GEOIP_ENTRIES,
+    MIN_CN_GEOSITE_ENTRIES,
+    MIN_IPINFO_LITE_CN_CIDRS,
+    MIN_VIDEO_GEOSITE_ENTRIES,
+    PCRE_UNSUPPORTED_RE,
+    T_DOMAIN,
+    T_FULL,
+    T_KEYWORD,
+    T_REGEX,
 )
-
-CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES = (
-    "telegram", "twitter", "openai", "ai", "youtube", "googlefcm",
-    "google", "netflix", "spotify", "facebook", "apple",
+from geodata.codec import (
+    append_category_inventory,
+    deduplicate_geosite_entries,
+    merge_geoip_categories,
+    merge_geosite_categories,
+    output_category_code,
+    parse_attr_keys,
+    read_geoip,
+    read_geosite,
+    write_geoip,
+    write_geosite,
 )
-
-CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
-    (T_DOMAIN, "sehuatang.org"),
-    (T_DOMAIN, "dmn12.vip"),
-    (T_DOMAIN, "ttou.j03og.app"),
-    (T_DOMAIN, "tu.ymawv.la"),
-    (T_DOMAIN, "djhdhs.us"),
-    (T_DOMAIN, "etboo.cc"),
-    (T_DOMAIN, "ghfast.top"),
-)
-
-# Rust regex crate 不支持环视和反向引用
-PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
-
-# Additional mainland video, film and live-streaming sources beyond ChinaMedia.
-# BiliBili, DouYin and CCTV are already covered by their existing buckets/sources.
-CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
-    "BesTV",
-    "HuaShuTV",
-    "LeTV",
-    "PPTV",
-    "TencentVideo",
-    "iQIYI",
-    "Youku",
-    "Migu",
-    "HunanTV",
-    "AcFun",
-    "Douyu",
-    "HuYa",
-)
-
-
-# 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
-EXTRA_NON_PUBLIC_V4 = [
-    ipaddress.IPv4Network("100.64.0.0/10"),
-    ipaddress.IPv4Network("198.18.0.0/15"),
-]
-
+from geodata.domains import clean_regex, dedup_domains
+from geodata.network import collapse_cidrs, is_public_net, subtract_networks
 
 # ── Protobuf 读写 ────────────────────────────────────────────────────────
 
 
-def output_category_code(code: str, *, geoip: bool = False) -> str:
-    """Remove internal merge labels from final Honk category codes."""
-    if code.lower().startswith("merged-"):
-        code = code[len("merged-"):]
-    if geoip and code.lower().endswith("-ip"):
-        code = code[:-3]
-    return code.lower()
-
-
-def merge_geosite_categories(
-    categories: list[tuple[str, list[tuple]]],
-) -> dict[str, list[tuple[int, str, list[bytes]]]]:
-    """Normalize final category names and merge two- or three-field entries."""
-    merged: dict[str, dict[tuple[int, str], set[bytes]]] = {}
-    for code, entries in categories:
-        target = output_category_code(code)
-        bucket = merged.setdefault(target, {})
-        for entry in entries:
-            if len(entry) == 2:
-                kind, value = entry
-                attrs = ()
-            elif len(entry) == 3:
-                kind, value, attrs = entry
-            else:
-                raise ValueError(
-                    f"Invalid GeoSite entry in category {code!r}: expected 2 or 3 fields"
-                )
-            bucket.setdefault((kind, value), set()).update(attrs or ())
-    return {
-        code: [
-            (kind, value, sorted(attrs))
-            for (kind, value), attrs in sorted(entries.items())
-        ]
-        for code, entries in sorted(merged.items())
-    }
-
-
-def deduplicate_geosite_entries(
-    entries: list[tuple[int, str, list[bytes]]],
-) -> tuple[list[tuple[int, str, list[bytes]]], dict[str, int]]:
-    """Deduplicate final GeoSite entries without merging different attribute sets.
-
-    Attributes are part of a GeoSite entry's meaning. Only entries carrying the
-    same attribute set may subsume one another through suffix matching.
-    """
-    attrs_by_entry: dict[tuple[int, str], set[bytes]] = {}
-    invalid = 0
-
-    for entry in entries:
-        if len(entry) == 2:
-            kind, raw_value = entry
-            attrs = ()
-        elif len(entry) == 3:
-            kind, raw_value, attrs = entry
-        else:
-            raise ValueError("Invalid GeoSite entry: expected 2 or 3 fields")
-
-        if not isinstance(raw_value, str):
-            invalid += 1
-            continue
-        value = raw_value.strip()
-        if kind in (T_DOMAIN, T_FULL):
-            value = normalize_domain(value)
-            if value is None:
-                invalid += 1
-                continue
-        elif kind == T_REGEX:
-            value = clean_regex(value)
-            if value is None:
-                invalid += 1
-                continue
-        elif kind == T_KEYWORD:
-            value = value.lower()
-            if not value:
-                invalid += 1
-                continue
-        elif not value:
-            invalid += 1
-            continue
-
-        attrs_by_entry.setdefault((kind, value), set()).update(attrs or ())
-
-    # A parent suffix may only remove a child when both carry the same
-    # attributes; otherwise attribute-filtered GeoSite lookups could lose data.
-    groups: dict[tuple[bytes, ...], list[tuple[int, str]]] = {}
-    for key, attrs in attrs_by_entry.items():
-        groups.setdefault(tuple(sorted(attrs)), []).append(key)
-
-    kept: dict[tuple[int, str], set[bytes]] = {}
-    subsumed = 0
-    for attrs, raw_items in groups.items():
-        cleaned, stats = dedup_domains(raw_items)
-        subsumed += stats["subsumed"]
-        for key in cleaned:
-            kept.setdefault(key, set()).update(attrs)
-
-    result = [
-        (kind, value, sorted(attrs))
-        for (kind, value), attrs in sorted(kept.items())
-    ]
-    stats = {
-        "raw": len(entries),
-        "exact": len(attrs_by_entry),
-        "invalid": invalid,
-        "duplicate": len(entries) - invalid - len(attrs_by_entry),
-        "subsumed": subsumed,
-        "final": len(result),
-    }
-    return result, stats
-
-
-def read_geosite(
-    path: Path,
-    categories: set[str] | None = None,
-) -> dict[str, list[tuple[int, str, list[bytes]]]]:
-    """Read GeoSite data, optionally decoding only the requested categories."""
-    selected = (
-        {output_category_code(code) for code in categories}
-        if categories is not None else None
-    )
-    data = path.read_bytes()
-    out: dict[str, list[tuple[int, str, list[bytes]]]] = {}
-    for f, w, v in pb.iter_fields(data):
-        if f != 1 or w != 2:
-            continue
-        fields = list(pb.iter_fields(v))
-        code = next(
-            (pb.decode_utf8(value) for field, _, value in fields if field == 1),
-            None,
-        )
-        if not code or (selected is not None and output_category_code(code) not in selected):
-            continue
-        entries = []
-        for f2, w2, v2 in fields:
-            if f2 != 2 or w2 != 2:
-                continue
-            t, val = T_DOMAIN, None
-            attrs = []
-            for f3, w3, v3 in pb.iter_fields(v2):
-                if f3 == 1:
-                    t = v3
-                elif f3 == 2:
-                    val = pb.decode_utf8(v3)
-                elif f3 == 3:
-                    attrs.append(v3)
-            if val is not None:
-                entries.append((t, val, attrs))
-        out.setdefault(code, []).extend(entries)
-    return out
-
-
-def write_geosite(path: Path, mapping: dict[str, list[tuple[int, str, list[bytes]]]]) -> None:
-    parts = []
-    for code, entries in mapping.items():
-        dom_parts = []
-        for t, val, attrs in entries:
-            inner = pb.field_varint(1, t) + pb.field_bytes(2, val)
-            for a in attrs:
-                inner += pb.field_bytes(3, a)
-            dom_parts.append(pb.field_bytes(2, inner))
-        site = pb.field_bytes(1, code) + b"".join(dom_parts)
-        parts.append(pb.field_bytes(1, site))
-    path.write_bytes(b"".join(parts))
-
-
-def read_geoip(
-    path: Path,
-    categories: set[str] | None = None,
-) -> dict[str, list[tuple[bytes, int]]]:
-    """Read GeoIP data, optionally decoding only the requested categories."""
-    selected = (
-        {output_category_code(code, geoip=True) for code in categories}
-        if categories is not None else None
-    )
-    data = path.read_bytes()
-    out: dict[str, list[tuple[bytes, int]]] = {}
-    for f, w, v in pb.iter_fields(data):
-        if f != 1 or w != 2:
-            continue
-        fields = list(pb.iter_fields(v))
-        code = next(
-            (pb.decode_utf8(value) for field, _, value in fields if field == 1),
-            None,
-        )
-        if not code or (selected is not None and output_category_code(code, geoip=True) not in selected):
-            continue
-        cidrs = []
-        for f2, w2, v2 in fields:
-            if f2 != 2 or w2 != 2:
-                continue
-            ip = pref = None
-            for f3, w3, v3 in pb.iter_fields(v2):
-                if f3 == 1:
-                    ip = v3
-                elif f3 == 2:
-                    pref = v3
-            if ip is not None and pref is not None:
-                cidrs.append((ip, pref))
-        out.setdefault(code, []).extend(cidrs)
-    return out
-
-
-def _is_preaggregated_geoip(entries: list[tuple[bytes, int]]) -> bool:
-    """Check in linear time whether packed CIDRs are already canonical/collapsed."""
-    previous_key = None
-    previous_network = None
-    max_end_by_family: dict[int, int] = {}
-
-    for raw_ip, prefix in entries:
-        bits = len(raw_ip) * 8
-        if bits not in (32, 128) or not isinstance(prefix, int) or not 0 <= prefix <= bits:
-            raise ValueError(f"Invalid packed GeoIP network: {raw_ip!r}/{prefix}")
-
-        start = int.from_bytes(raw_ip, "big")
-        host_bits = bits - prefix
-        if host_bits:
-            host_mask = (1 << host_bits) - 1
-            if start & host_mask:
-                return False
-
-        family = len(raw_ip)
-        key = (family, start, prefix)
-        if previous_key is not None and key < previous_key:
-            return False
-
-        size = 1 << host_bits
-        end = start + size - 1
-        previous_end = max_end_by_family.get(family)
-        if previous_end is not None and start <= previous_end:
-            return False
-
-        if previous_network is not None:
-            prev_family, prev_start, prev_prefix = previous_network
-            if prev_family == family and prev_prefix == prefix:
-                prev_size = 1 << (bits - prev_prefix)
-                if prev_start + prev_size == start and prev_start % (2 * prev_size) == 0:
-                    return False
-
-        max_end_by_family[family] = end
-        previous_key = key
-        previous_network = (family, start, prefix)
-
-    return True
-
-
-def merge_geoip_categories(
-    categories: list[tuple[str, list[tuple[bytes, int]]]],
-) -> tuple[dict[str, list[tuple[bytes, int]]], int, int]:
-    """Merge normalized GeoIP categories and collapse only buckets that need it.
-
-    MetaCubeX GeoIP .dat categories are already compiled upstream. Locally
-    generated/custom buckets are also pre-aggregated before reaching this
-    function. A linear packed-CIDR check identifies those that can be reused;
-    only multi-source, unsorted, overlapping, non-canonical or sibling buckets
-    are passed through ipaddress.collapse_addresses again.
-    """
-    grouped: dict[str, list[tuple[bytes, int]]] = {}
-    needs_collapse: set[str] = set()
-
-    for source_code, entries in categories:
-        target = output_category_code(source_code, geoip=True)
-        current = grouped.setdefault(target, [])
-        if current and entries:
-            needs_collapse.add(target)
-        current.extend(entries)
-
-    output: dict[str, list[tuple[bytes, int]]] = {}
-    collapsed_count = 0
-    reused_count = 0
-    for code, entries in grouped.items():
-        if code not in needs_collapse and _is_preaggregated_geoip(entries):
-            output[code] = entries
-            reused_count += 1
-            continue
-
-        networks = (
-            ipaddress.ip_network(
-                (ipaddress.ip_address(raw_ip), prefix),
-                strict=False,
-            )
-            for raw_ip, prefix in entries
-        )
-        collapsed = collapse_networks(networks)
-        output[code] = [
-            (network.network_address.packed, network.prefixlen)
-            for network in collapsed
-        ]
-        collapsed_count += 1
-
-    return output, collapsed_count, reused_count
-
-def write_geoip(path: Path, mapping: dict[str, list[tuple[bytes, int]]]) -> None:
-    parts = []
-    for code, cidrs in mapping.items():
-        cidr_parts = []
-        for ip, pref in cidrs:
-            cidr_parts.append(pb.field_bytes(2, pb.field_bytes(1, ip) + pb.field_varint(2, pref)))
-        entry = pb.field_bytes(1, code) + b"".join(cidr_parts)
-        parts.append(pb.field_bytes(1, entry))
-    path.write_bytes(b"".join(parts))
-
-
-def append_category_inventory(
-    build_file: Path,
-    geosite_path: Path,
-    geoip_path: Path,
-    *,
-    geosite_counts: dict[str, int] | None = None,
-    geoip_counts: dict[str, int] | None = None,
-) -> None:
-    """Append final category counts, reusing in-memory data when available."""
-    if geosite_counts is None:
-        geosite = read_geosite(geosite_path)
-        geosite_counts = {code: len(entries) for code, entries in geosite.items()}
-    if geoip_counts is None:
-        geoip = read_geoip(geoip_path)
-        geoip_counts = {code: len(entries) for code, entries in geoip.items()}
-
-    lines = [
-        "",
-        "【最终分类统计】",
-        f"geosite.dat：{len(geosite_counts):,} 个分类",
-    ]
-    for code, count in sorted(geosite_counts.items(), key=lambda item: item[0].casefold()):
-        lines.append(f"  - {code}：{count:,}")
-    lines.append(f"geoip.dat：{len(geoip_counts):,} 个分类")
-    for code, count in sorted(geoip_counts.items(), key=lambda item: item[0].casefold()):
-        lines.append(f"  - {code}：{count:,}")
-    with build_file.open("a", encoding="utf-8") as stream:
-        stream.write("\n".join(lines) + "\n")
-
-
-def parse_attr_keys(attrs: list[bytes]) -> set[str]:
-    keys = set()
-    for a in attrs:
-        for f, w, v in pb.iter_fields(a):
-            if f == 1 and w == 2:
-                keys.add(pb.decode_utf8(v).lower())
-    return keys
-
-
 # ── 文本规则解析（支持 Clash Classical / Clash Domain / .list / 纯 CIDR）──
 
-
-def clean_regex(pattern: str) -> str | None:
-    s = pattern.strip()
-    if not s or PCRE_UNSUPPORTED_RE.search(s):
-        return None
-    try:
-        re.compile(s)
-    except re.error:
-        return None
-    return s
 
 
 def parse_rule_text(text: str, default_behavior: str = "auto") -> tuple[list[tuple[int, str]], list[str]]:
@@ -855,16 +481,6 @@ def preserve_custom_cn_entries(
     return max(0, len(cleaned) - before)
 
 
-GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
-
-# Guard against silently publishing incomplete mainland China rule categories.
-MIN_CN_GEOSITE_ENTRIES = 100_000
-MIN_CN_GEOIP_ENTRIES = 8_001
-# The current logical video group has 896 rules; 500 catches major upstream loss.
-MIN_VIDEO_GEOSITE_ENTRIES = 500
-# IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
-MIN_IPINFO_LITE_CN_CIDRS = 10_000
-
 
 def apply_geosite_category_priority(
     mapping: dict[str, list[tuple]],
@@ -1084,139 +700,6 @@ def protect_core_overseas_geoip(mapping: dict[str, list[tuple[bytes, int]]]) -> 
     return stats
 
 
-def dedup_domains(
-    raw_items: list[tuple[int, str]],
-    exclude_domains: set[tuple[int, str]] | None = None,
-    exclude_trie: SuffixTrie | None = None,
-) -> tuple[list[tuple[int, str]], dict[str, int]]:
-    """调用共享规则引擎：精确去重、域名规范化与后缀 Trie 覆盖消除。"""
-    return deduplicate_domain_entries(
-        raw_items,
-        exclude_domains=exclude_domains,
-        exclude_trie=exclude_trie,
-        keyword_type=T_KEYWORD,
-        regex_type=T_REGEX,
-        suffix_type=T_DOMAIN,
-        full_type=T_FULL,
-    )
-
-
-# ── IP/CIDR 去重与超网聚合 ──────────────────────────────────────────────
-
-
-def is_public_net(net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> bool:
-    if (
-        net.is_private
-        or net.is_loopback
-        or net.is_link_local
-        or net.is_multicast
-        or net.is_unspecified
-        or net.is_reserved
-    ):
-        return False
-    return True
-
-
-def subtract_networks(
-    base_nets: list[ipaddress.IPv4Network] | list[ipaddress.IPv6Network],
-    excl_nets: list[ipaddress.IPv4Network] | list[ipaddress.IPv6Network],
-) -> tuple[list, int]:
-    """O(N+M) 排序双指针区间差集，从已聚合的 base_nets 中精确扣减 excl_nets 重叠部分。"""
-    if not base_nets or not excl_nets:
-        return base_nets, 0
-    cls = ipaddress.IPv4Address if base_nets[0].version == 4 else ipaddress.IPv6Address
-    ex_intervals = [(int(e.network_address), int(e.broadcast_address)) for e in excl_nets]
-    ex_intervals.sort()
-    j = 0
-    m = len(ex_intervals)
-    out = []
-    hits = 0
-    for net in base_nets:
-        a, b = int(net.network_address), int(net.broadcast_address)
-        while j < m and ex_intervals[j][1] < a:
-            j += 1
-        k = j
-        cur = a
-        had_hit = False
-        while k < m and ex_intervals[k][0] <= b:
-            ea, eb = ex_intervals[k]
-            had_hit = True
-            if ea > cur:
-                out.extend(ipaddress.summarize_address_range(cls(cur), cls(ea - 1)))
-            if eb + 1 > cur:
-                cur = eb + 1
-            if cur > b:
-                break
-            k += 1
-        if had_hit:
-            hits += 1
-            if cur <= b:
-                out.extend(ipaddress.summarize_address_range(cls(cur), cls(b)))
-        else:
-            out.append(net)
-    return list(ipaddress.collapse_addresses(out)) if out else [], hits
-
-
-def collapse_cidrs(
-    raw_cidrs: list[str],
-    public_only: bool = True,
-    exclude_v4: list[ipaddress.IPv4Network] | None = None,
-    exclude_v6: list[ipaddress.IPv6Network] | None = None,
-) -> tuple[list[tuple[bytes, int]], list[ipaddress.IPv4Network], list[ipaddress.IPv6Network], dict[str, int]]:
-    v4: list[ipaddress.IPv4Network] = []
-    v6: list[ipaddress.IPv6Network] = []
-    dropped = 0
-    for s in raw_cidrs:
-        try:
-            n = ipaddress.ip_network(s.strip(), strict=False)
-        except ValueError:
-            dropped += 1
-            continue
-        if public_only and not is_public_net(n):
-            dropped += 1
-            continue
-        if n.version == 4:
-            v4.append(n)
-        else:
-            v6.append(n)
-
-    raw_v4, raw_v6 = len(v4), len(v6)
-    col_v4 = [net for net in collapse_networks(v4) if net.version == 4]
-    col_v6 = [net for net in collapse_networks(v6) if net.version == 6]
-    aggregated_v4, aggregated_v6 = len(col_v4), len(col_v6)
-
-    # Remove only the CGNAT/FakeIP address portions, not an entire larger
-    # source CIDR that happens to overlap one of these special-purpose ranges.
-    special_hits = 0
-    if public_only and col_v4:
-        col_v4, special_hits = subtract_networks(col_v4, EXTRA_NON_PUBLIC_V4)
-
-    ex_hits = special_hits
-    if exclude_v4 and col_v4:
-        col_v4, h4 = subtract_networks(col_v4, exclude_v4)
-        ex_hits += h4
-    if exclude_v6 and col_v6:
-        col_v6, h6 = subtract_networks(col_v6, exclude_v6)
-        ex_hits += h6
-
-    packed = [(n.network_address.packed, n.prefixlen) for n in col_v4] + [
-        (n.network_address.packed, n.prefixlen) for n in col_v6
-    ]
-    stats = {
-        # raw_* are valid public input CIDR rows before aggregation.
-        # aggregated_* are merged CIDR counts before protected-range subtraction.
-        "raw_v4": raw_v4,
-        "raw_v6": raw_v6,
-        "aggregated_v4": aggregated_v4,
-        "aggregated_v6": aggregated_v6,
-        "col_v4": len(col_v4),
-        "col_v6": len(col_v6),
-        "dropped": dropped,
-        "special_excluded": special_hits,
-        "excluded": ex_hits - special_hits,
-    }
-    return packed, col_v4, col_v6, stats
-
 
 # ── 主构建流程 ──────────────────────────────────────────────────────────
 
@@ -1316,35 +799,6 @@ def load_custom_geoip(geoip_dir: Path) -> dict[str, list[tuple[bytes, int]]]:
         ]
     return categories
 
-
-CONFIG_KEY_PATHS = {
-    "exclude_categories": (("exclude", "all"), ("exclude", "categories")),
-    "exclude_geosite_categories": (
-        ("exclude", "geosite"),
-        ("exclude", "geosite_only"),
-    ),
-    "geosite_category_priority": (("priority", "geosite"),),
-    # Preferred layout: include unchanged source categories, rename only changed ones.
-    # The second/third paths keep older grouped and flat configs readable.
-    "native_geosite_categories": (
-        ("native", "geosite", "include"),
-        ("native", "geosite"),
-    ),
-    "native_geoip_categories": (
-        ("native", "geoip", "include"),
-        ("native", "geoip"),
-    ),
-    "native_geosite_rename": (
-        ("native", "geosite", "rename"),
-        ("native", "rename", "geosite"),
-        ("native", "geosite"),
-    ),
-    "native_geoip_rename": (
-        ("native", "geoip", "rename"),
-        ("native", "rename", "geoip"),
-        ("native", "geoip"),
-    ),
-}
 
 
 def get_config_value(config: dict, key: str, default=None):
