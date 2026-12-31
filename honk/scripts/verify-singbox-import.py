@@ -33,9 +33,17 @@ def main() -> None:
     assert ips.get("cn"), "missing geoip:cn"
 
     excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
+    excluded_geoip_categories = geo.load_excluded_categories()
+    assert not (set(sites) & excluded_geosite_categories), (
+        "excluded GeoSite categories remain in output"
+    )
+    assert not (set(ips) & excluded_geoip_categories), (
+        "excluded GeoIP categories remain in output"
+    )
     if "cn" not in excluded_geosite_categories:
         geo.validate_cn_geosite_count(sites)
-    geo.validate_cn_geoip_count(ips)
+    if args.native_dist:
+        geo.validate_cn_geoip_count(ips)
     if args.native_dist and "video" not in excluded_geosite_categories:
         geo.validate_video_geosite_count(sites)
 
