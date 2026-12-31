@@ -68,7 +68,7 @@ GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
 # Guard against silently publishing incomplete mainland China rule categories.
 MIN_CN_GEOSITE_ENTRIES = 100_000
 MIN_CN_GEOIP_ENTRIES = 8_001
-# The current logical video group has 896 rules; 500 catches major upstream loss.
+# The logical video group combines multiple platform and CDN buckets; 500 catches major upstream loss.
 MIN_VIDEO_GEOSITE_ENTRIES = 500
 # IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
 MIN_IPINFO_LITE_CN_CIDRS = 10_000

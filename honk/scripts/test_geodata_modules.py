@@ -50,6 +50,51 @@ class GeodataFacadeTests(unittest.TestCase):
             "smg.sh.cn",
         }.issubset(video_domains))
 
+    def test_video_custom_domains_include_video_delivery_and_live_cdns(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "bdxigualive.com",
+            "bdxiguavod.com",
+            "bytevcloudvod.com",
+            "huoshanvideo.cn",
+            "huoshanvod.com",
+            "ixgvideo.com",
+            "fanqieopenvod.com",
+            "qznovelvod.com",
+            "volcvideo.com",
+            "volcvod.com",
+            "volcfcdnrd.com",
+            "volclivesaascdn.com",
+            "volcmcdn1.com",
+            "dcloudvod.com",
+            "dcloudlive.com",
+            "tcdnvod.com",
+            "tcdnvodbak.com",
+            "tlivecdn.com",
+            "txlivecdn.com",
+            "vcloudvod.com",
+            "bytefcdnrd.com",
+            "catuscdn.xyz",
+        }.issubset(video_domains))
+        self.assertIn(
+            (constants.T_FULL, "v1d.szbdyd.com"),
+            video_entries,
+        )
+
+        # Avoid broad shared CDN / PCDN suffixes which are not video-only.
+        self.assertTrue({
+            "onethingpcs.com",
+            "pcdn.xmcdn.com",
+            "qcloudcdn.com",
+            "cdntips.net",
+            "bytecdn.com",
+            "volccdn.com",
+            "szbdyd.com",
+        }.isdisjoint(video_domains))
+
     def test_format_helpers_are_reexported(self):
         self.assertIs(geo.output_category_code, codec.output_category_code)
         self.assertIs(geo.read_geosite, codec.read_geosite)
