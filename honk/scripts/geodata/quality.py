@@ -12,8 +12,8 @@ CRITICAL_CATEGORIES = {
 CRITICAL_DROP_PERCENT = 20.0
 
 _INVENTORY_MARKER = "【最终分类统计】"
-_HEADER_RE = re.compile(r"^(geosite|geoip)\.dat\s*[：:]\s*([0-9][0-9,]*)\\s*个分类$")
-_CATEGORY_RE = re.compile(r"^\s*-\s*(\S+)\s*[：:]\s*([0-9][0-9,]*)\\s*$")
+_HEADER_RE = re.compile(r"^(geosite|geoip)\.dat\s*[：:]\s*([0-9][0-9,]*)\s*个分类$")
+_CATEGORY_RE = re.compile(r"^\s*-\s*(\S+)\s*[：:]\s*([0-9][0-9,]*)\s*$")
 
 
 def load_category_inventory(path: str | Path) -> dict[str, dict[str, int]]:

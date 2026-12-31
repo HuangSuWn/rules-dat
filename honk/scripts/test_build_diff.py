@@ -1,9 +1,6 @@
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from geodata.quality import (
     compare_category_inventories,
