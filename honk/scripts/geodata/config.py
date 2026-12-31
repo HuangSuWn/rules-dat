@@ -41,7 +41,7 @@ def load_geosite_category_priority(
     if isinstance(config_source, dict):
         config = config_source
     else:
-        config_path = config_source or (HERE.parent / "config.json")
+        config_path = config_source or (_default_config_path())
         if not config_path.is_file():
             return GEOSITE_CATEGORY_PRIORITY
         config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -65,7 +65,7 @@ def load_geosite_category_aliases(
     if isinstance(config_source, dict):
         config = config_source
     else:
-        config_path = config_source or (HERE.parent / "config.json")
+        config_path = config_source or (_default_config_path())
         if not config_path.is_file():
             return {}
         config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -96,7 +96,7 @@ def load_excluded_geosite_categories(config_source: Path | dict | None = None) -
     if isinstance(config_source, dict):
         config = config_source
     else:
-        config_path = config_source or (HERE.parent / "config.json")
+        config_path = config_source or (_default_config_path())
         if not config_path.is_file():
             return set()
         config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -116,7 +116,7 @@ def load_excluded_categories(
     if isinstance(config_source, dict):
         config = config_source
     else:
-        config_path = config_source or (HERE.parent / "config.json")
+        config_path = config_source or (_default_config_path())
         if not config_path.is_file():
             return set()
         config = json.loads(config_path.read_text(encoding="utf-8"))

@@ -61,6 +61,13 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.protect_core_overseas_geoip, protection.protect_core_overseas_geoip)
         self.assertIs(geo.apply_geosite_category_priority, protection.apply_geosite_category_priority)
 
+    def test_default_config_path_matches_honk_config(self):
+        from geodata import config
+        self.assertEqual(
+            config._default_config_path(),
+            Path(__file__).resolve().parents[1] / "config.json",
+        )
+
     def test_public_constants_are_reexported(self):
         self.assertEqual(geo.T_DOMAIN, constants.T_DOMAIN)
         self.assertEqual(geo.T_FULL, constants.T_FULL)
