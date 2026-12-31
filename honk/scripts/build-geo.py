@@ -703,7 +703,7 @@ def build_trie_from_entries(entries: list[tuple[int, str]]) -> SuffixTrie:
 
 
 def build_core_overseas_protection(
-    category_entries: dict[str, list[tuple]] ,
+    category_entries: dict[str, list[tuple]],
     extra_domains: list[tuple] | None = None,
 ) -> list[tuple]:
     """Collect explicitly allowlisted core overseas categories and custom suffixes."""

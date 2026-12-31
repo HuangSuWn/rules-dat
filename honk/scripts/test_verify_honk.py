@@ -18,9 +18,9 @@ class HonkParserVerificationTests(unittest.TestCase):
         def fake_run(tool, *args):
             calls.append(args)
             if args[-1] == "list":
-                return "EMPTY 0\\nVALID 1\\n"
+                return "EMPTY 0\nVALID 1\n"
             if args[-2] == "show" and args[-1] == "VALID":
-                return "VALID full valid.example\\n"
+                return "VALID full valid.example\n"
             raise AssertionError(f"unexpected Honk command: {args}")
 
         with patch.object(verify_honk, "run", side_effect=fake_run):
@@ -34,13 +34,13 @@ class HonkParserVerificationTests(unittest.TestCase):
         def fake_run(tool, *args):
             calls.append(args)
             if args[-1] == "list":
-                return "CN 2\\nEMPTY 0\\n"
+                return "CN 2\nEMPTY 0\n"
             if args[-2:] == ("show", "CN"):
-                return "CN 8.8.8.0/24\\nCN 2001:db8::/32\\n"
+                return "CN 8.8.8.0/24\nCN 2001:db8::/32\n"
             if args[-2:] == ("lookup", "8.8.8.1"):
-                return "CN 8.8.8.0/24\\n"
+                return "CN 8.8.8.0/24\n"
             if args[-2:] == ("lookup", "2001:db8::1"):
-                return "CN 2001:db8::/32\\n"
+                return "CN 2001:db8::/32\n"
             raise AssertionError(f"unexpected Honk command: {args}")
 
         with patch.object(verify_honk, "run", side_effect=fake_run):
