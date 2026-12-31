@@ -64,7 +64,8 @@ def convert_geosite(
     merged: dict[str, list[tuple[int, str, list[bytes]]]] = {}
     stats = {"files": 0, "entries": 0, "excluded_files": 0}
     excluded = exclude_categories or set()
-    category_aliases = category_aliases or geo.load_geosite_category_aliases()
+    if category_aliases is None:
+        category_aliases = geo.load_geosite_category_aliases()
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
         code = geo.output_category_code(code)
         stats["files"] += 1
