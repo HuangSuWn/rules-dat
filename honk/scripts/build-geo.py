@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime
+from functools import partial
 import gzip
 import ipaddress
 import json
@@ -117,6 +118,11 @@ from geodata.reporting import (
     build_source_contribution_data,
     build_source_contribution_report,
 )
+from geodata.buckets import (
+    DomainBucketContext,
+    DomainBucketState,
+    build_domain_bucket as build_domain_bucket_impl,
+)
 
 # ── Protobuf 读写 ────────────────────────────────────────────────────────
 
@@ -197,50 +203,24 @@ def main() -> None:
     domain_report: list[str] = []
     domain_bucket_stats: dict[str, dict[str, int]] = {}
 
-    def build_domain_bucket(
-        code: str,
-        mcx_codes: list[str],
-        bm7_cats: list[str],
-        extra_domains: list[tuple[int, str]] | None = None,
-        extra_cidrs: list[str] | None = None,
-        excl_domains: set[tuple[int, str]] | None = None,
-        excl_trie: SuffixTrie | None = None,
-        exclusion_label: str | None = None,
-        extra_domain_source: str | None = None,
-    ) -> list[tuple[int, str]]:
-        doms, cidrs = collect_bucket(
-            mcx_sites,
-            mcx_codes,
-            bm7_cats,
-            bm7_cache,
-            args.bm7_clash_dir,
-            domain_source_entries["Blackmatrix7"],
-            extra_domains,
-            extra_cidrs,
-            (
-                domain_source_entries[extra_domain_source or "Repository supplements"]
-                if extra_domains
-                else None
-            ),
-        )
-        deduped, st = dedup_domains(doms, excl_domains, excl_trie)
-        merged_sites[code] = deduped
-        domain_bucket_stats[code] = st
-        if cidrs:
-            bm7_bucket_ips[code] = cidrs
-        display_code = output_category_code(code)
-        exclusion_summary = (
-            f"{exclusion_label}={st['excluded']}"
-            if exclusion_label
-            else f"excl={st['excluded']}"
-        )
-        line = (
-            f"  {display_code:22s}: raw={st['raw']:6d} -> exact={st['exact']:6d} "
-            f"({exclusion_summary}, subsumed={st['subsumed']:5d}) -> final={st['final']:6d}"
-        )
-        print(line)
-        domain_report.append(line.strip())
-        return deduped
+    bucket_context = DomainBucketContext(
+        mcx_sites=mcx_sites,
+        bm7_cache=bm7_cache,
+        bm7_clash_dir=args.bm7_clash_dir,
+        domain_source_entries=domain_source_entries,
+    )
+    bucket_state = DomainBucketState(
+        merged_sites=merged_sites,
+        bm7_bucket_ips=bm7_bucket_ips,
+        domain_report=domain_report,
+        domain_bucket_stats=domain_bucket_stats,
+    )
+    # 保持原有调用形式和桶处理顺序；共享状态由独立模块显式接收。
+    build_domain_bucket = partial(
+        build_domain_bucket_impl,
+        context=bucket_context,
+        state=bucket_state,
+    )
 
     # 3.1 基础直连与白名单
     build_domain_bucket("merged-lan", ["private"], ["Lan", "NTPService"])

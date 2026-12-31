@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import codec, constants, domains, network, reporting
+from geodata import buckets, codec, constants, domains, network, reporting
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -125,6 +125,124 @@ class GeodataFacadeTests(unittest.TestCase):
                 geo.read_cidr_file(path),
                 ["192.0.2.0/24", "2001:db8::/32"],
             )
+
+    def test_build_domain_bucket_is_reexported(self):
+        self.assertIs(geo.build_domain_bucket, buckets.build_domain_bucket)
+
+    def test_build_domain_bucket_preserves_shared_state_and_report(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        context = buckets.DomainBucketContext(
+            mcx_sites={"BASE": []},
+            bm7_cache={},
+            bm7_clash_dir=Path("bm7"),
+            domain_source_entries={
+                "Blackmatrix7": [(1, "bm7-source.example")],
+                "Custom source": [(1, "placeholder.example")],
+            },
+        )
+        state = buckets.DomainBucketState(
+            merged_sites={},
+            bm7_bucket_ips={},
+            domain_report=[],
+            domain_bucket_stats={},
+        )
+        raw_domains = [(1, "raw.example")]
+        deduped = [(1, "final.example")]
+        cidrs = ["192.0.2.0/24"]
+        extras = [(1, "extra.example")]
+        extra_cidrs = ["198.51.100.0/24"]
+        exclusions = {(1, "excluded.example")}
+        exclusion_trie = object()
+        stats = {
+            "raw": 10,
+            "exact": 8,
+            "excluded": 2,
+            "subsumed": 3,
+            "final": 5,
+        }
+        output = io.StringIO()
+
+        with patch.object(
+            buckets, "collect_bucket", return_value=(raw_domains, cidrs)
+        ) as collector, patch.object(
+            buckets, "dedup_domains", return_value=(deduped, stats)
+        ) as deduper, redirect_stdout(output):
+            result = geo.build_domain_bucket(
+                "merged-test",
+                ["BASE"],
+                ["Example"],
+                extra_domains=extras,
+                extra_cidrs=extra_cidrs,
+                excl_domains=exclusions,
+                excl_trie=exclusion_trie,
+                exclusion_label="allow",
+                extra_domain_source="Custom source",
+                context=context,
+                state=state,
+            )
+
+        self.assertIs(result, deduped)
+        collector.assert_called_once_with(
+            context.mcx_sites,
+            ["BASE"],
+            ["Example"],
+            context.bm7_cache,
+            context.bm7_clash_dir,
+            context.domain_source_entries["Blackmatrix7"],
+            extras,
+            extra_cidrs,
+            context.domain_source_entries["Custom source"],
+        )
+        deduper.assert_called_once_with(raw_domains, exclusions, exclusion_trie)
+        self.assertIs(state.merged_sites["merged-test"], deduped)
+        self.assertEqual(state.bm7_bucket_ips["merged-test"], cidrs)
+        self.assertIs(state.domain_bucket_stats["merged-test"], stats)
+
+        display_code = geo.output_category_code("merged-test")
+        expected_line = (
+            f"  {display_code:22s}: raw={10:6d} -> exact={8:6d} "
+            f"(allow=2, subsumed={3:5d}) -> final={5:6d}"
+        )
+        self.assertEqual(output.getvalue(), expected_line + "\\n")
+        self.assertEqual(state.domain_report, [expected_line.strip()])
+
+    def test_build_domain_bucket_skips_unused_extra_source_lookup(self):
+        from unittest.mock import patch
+
+        context = buckets.DomainBucketContext(
+            mcx_sites={},
+            bm7_cache={},
+            bm7_clash_dir=Path("bm7"),
+            domain_source_entries={"Blackmatrix7": []},
+        )
+        state = buckets.DomainBucketState({}, {}, [], {})
+        stats = {"raw": 0, "exact": 0, "excluded": 0, "subsumed": 0, "final": 0}
+
+        with patch.object(
+            buckets, "collect_bucket", return_value=([], [])
+        ) as collector, patch.object(
+            buckets, "dedup_domains", return_value=([], stats)
+        ):
+            geo.build_domain_bucket(
+                "empty",
+                [],
+                [],
+                extra_domain_source="missing source",
+                context=context,
+                state=state,
+            )
+
+        self.assertIsNone(collector.call_args.args[-1])
+        self.assertNotIn("empty", state.bm7_bucket_ips)
+        self.assertEqual(state.domain_report, [
+            (
+                f"  {geo.output_category_code('empty'):22s}: raw={0:6d} -> exact={0:6d} "
+                f"(excl=0, subsumed={0:5d}) -> final={0:6d}"
+            ).strip()
+        ])
 
     def test_config_helpers_are_reexported(self):
         from geodata import config
