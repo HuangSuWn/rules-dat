@@ -282,7 +282,7 @@ class GeodataFacadeTests(unittest.TestCase):
         ])
         self.assertEqual(
             output.getvalue(),
-            "  GeoSite disabled categories: disabled (2 entries removed)\\n",
+            "  GeoSite disabled categories: disabled (2 entries removed)\n",
         )
 
     def test_geosite_finalizer_skips_custom_cn_when_cn_is_excluded(self):
