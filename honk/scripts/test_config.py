@@ -89,6 +89,15 @@ class HonkConfigValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rename"):
             validate_honk_config(config)
 
+    def test_rejects_grouped_native_rename_without_include(self):
+        config = dict(VALID_CONFIG)
+        config["native"] = {
+            "geosite": {"rename": {"chinamedia": "video"}},
+            "geoip": {"include": ["cn"]},
+        }
+        with self.assertRaisesRegex(ValueError, "include is required"):
+            validate_honk_config(config)
+
     def test_rejects_malformed_json_and_non_object_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"

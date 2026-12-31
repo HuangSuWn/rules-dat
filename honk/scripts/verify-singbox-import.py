@@ -13,8 +13,8 @@ def require(condition: bool, message: str) -> None:
 
 here = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("honk_build_geo", here / "build-geo.py")
+require(spec and spec.loader, "unable to load the Honk GeoData builder")
 geo = importlib.util.module_from_spec(spec)
-require(spec and spec.loader, "verification assertion failed")
 spec.loader.exec_module(geo)
 
 
@@ -40,12 +40,14 @@ def main() -> None:
 
     excluded_geosite_categories = geo.load_effective_excluded_geosite_categories()
     excluded_geoip_categories = geo.load_excluded_categories()
-    require(not (set(sites) & excluded_geosite_categories), (
-"excluded GeoSite categories remain in output"
-))
-    require(not (set(ips) & excluded_geoip_categories), (
-"excluded GeoIP categories remain in output"
-))
+    require(
+        not (set(sites) & excluded_geosite_categories),
+        "excluded GeoSite categories remain in output",
+    )
+    require(
+        not (set(ips) & excluded_geoip_categories),
+        "excluded GeoIP categories remain in output",
+    )
     if "cn" not in excluded_geosite_categories:
         geo.validate_cn_geosite_count(sites)
     if args.native_dist:
@@ -79,27 +81,29 @@ def main() -> None:
                 if (not args.native_dist or (entry[0], entry[1]) not in custom_cn_keys)
             ]
         }
-        require(geo.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
-"geosite:cn still overlaps protected core overseas selectors"
-))
+        require(
+            geo.protect_core_overseas_geosite(cn_probe, protected_core) == 0,
+            "geosite:cn still overlaps protected core overseas selectors",
+        )
 
         geolocation_probe = {
             "cn": list(sites.get("cn", [])),
             "geolocation-!cn": list(sites.get("geolocation-!cn", [])),
         }
-        require(geo.protect_geolocation_not_cn(geolocation_probe) == 0, (
-"geosite:geolocation-!cn still overlaps geosite:cn"
-))
+        require(
+            geo.protect_geolocation_not_cn(geolocation_probe) == 0,
+            "geosite:geolocation-!cn still overlaps geosite:cn",
+        )
 
     site_priority_probe = {
         code: list(entries) for code, entries in sites.items()
     }
-    require(geo.apply_geosite_category_priority(
-site_priority_probe,
-geo.load_geosite_category_priority(),
-) == 0, (
-"geosite still contains entries fully covered by a higher-priority category"
-))
+    require(
+        geo.apply_geosite_category_priority(
+            site_priority_probe, geo.load_geosite_category_priority()
+        ) == 0,
+        "geosite still contains entries fully covered by a higher-priority category",
+    )
 
     # For Hybrid, add unmerged native protection sources to the probe. For
     # pure sing-box, the converter has already protected CN using its own
@@ -109,9 +113,10 @@ geo.load_geosite_category_priority(),
         for code in geo.CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES:
             ip_probe[code] = list(ip_probe.get(code, [])) + list(native_ips.get(code, []))
     conflicts = geo.protect_core_overseas_geoip(ip_probe)
-    require(not conflicts.get("cn", {}).get("adjusted", 0), (
-"geoip:cn overlaps protected overseas service networks"
-))
+    require(
+        not conflicts.get("cn", {}).get("adjusted", 0),
+        "geoip:cn overlaps protected overseas service networks",
+    )
 
     print(f"VERIFY PASSED: geosite={len(sites)} categories; geoip={len(ips)} categories")
 

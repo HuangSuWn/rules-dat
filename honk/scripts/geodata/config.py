@@ -276,8 +276,9 @@ def _validate_native_config(config: dict) -> None:
                         raise ValueError(
                             f"{label} has unsupported keys: {', '.join(sorted(unknown))}"
                         )
-                    if "include" in section:
-                        _validate_category_list(section["include"], f"{label}.include")
+                    if "include" not in section:
+                        raise ValueError(f"{label}.include is required in the grouped layout")
+                    _validate_category_list(section["include"], f"{label}.include")
                     if "rename" in section:
                         _validate_rename_map(section["rename"], f"{label}.rename")
                 else:

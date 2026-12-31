@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import importlib.util
 
 spec = importlib.util.spec_from_file_location("bg", Path(__file__).resolve().parent / "build-geo.py")
+require(spec and spec.loader, "unable to load the Honk GeoData builder")
 bg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bg)
 
@@ -76,13 +77,15 @@ for code in required_ips:
 
 for code in sites:
     logical_code = priority_aliases.get(code, code)
-    require(logical_code not in excluded_geosite_categories, (
-f"excluded GeoSite category remains in output: {code}"
-))
+    require(
+        logical_code not in excluded_geosite_categories,
+        f"excluded GeoSite category remains in output: {code}",
+    )
 for code in ips:
-    require(code not in excluded_geoip_categories, (
-f"excluded GeoIP category remains in output: {code}"
-))
+    require(
+        code not in excluded_geoip_categories,
+        f"excluded GeoIP category remains in output: {code}",
+    )
 
 # Enforce the requested final naming contract across every category, not only
 # the handful of required categories. This catches future upstream name variants.
@@ -113,9 +116,10 @@ if "cn" in sites:
             if (entry[0], entry[1]) not in custom_cn_keys
         ]
     }
-    require(bg.protect_core_overseas_geosite(cn_probe, protected_core) == 0, (
-"geosite:cn still overlaps protected core overseas selectors"
-))
+    require(
+        bg.protect_core_overseas_geosite(cn_probe, protected_core) == 0,
+        "geosite:cn still overlaps protected core overseas selectors",
+    )
 if "ads" not in excluded_geosite_categories:
     require(len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}")
 if "video" not in excluded_geosite_categories:
@@ -127,16 +131,18 @@ site_priority_probe = {
 # Use the same rename aliases as the builder: renamed source categories share
 # their target category's priority tier during both build and verification.
 priority_categories = bg.load_geosite_category_priority()
-require(bg.apply_geosite_category_priority(
-site_priority_probe, priority_categories, priority_aliases
-) == 0, (
-"geosite.dat still contains entries fully covered by a higher-priority category"
-))
+require(
+    bg.apply_geosite_category_priority(
+        site_priority_probe, priority_categories, priority_aliases
+    ) == 0,
+    "geosite.dat still contains entries fully covered by a higher-priority category",
+)
 ip_probe = dict(ips)
 ip_protection = bg.protect_core_overseas_geoip(ip_probe)
-require(not ip_protection.get("cn", {}).get("adjusted", 0), (
-"geoip:cn overlaps protected overseas service networks"
-))
+require(
+    not ip_protection.get("cn", {}).get("adjusted", 0),
+    "geoip:cn overlaps protected overseas service networks",
+)
 bg.validate_cn_geoip_count(ips)
 if "cn-v4" not in excluded_geoip_categories:
     require(len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}")
