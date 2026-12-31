@@ -243,6 +243,40 @@ def load_mcx_ip(mcx_ips: dict[str, list[tuple[bytes, int]]], code: str) -> list[
     return out
 
 
+def collect_bucket(
+    mcx_sites: dict[str, list[tuple[int, str, list[bytes]]]],
+    mcx_codes: list[str],
+    bm7_categories: list[str],
+    bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]],
+    bm7_clash_dir: Path,
+    bm7_source_domain_entries: list[tuple[int, str]],
+    extra_domains: list[tuple[int, str]] | None = None,
+    extra_cidrs: list[str] | None = None,
+    extra_source_domain_entries: list[tuple[int, str]] | None = None,
+) -> tuple[list[tuple[int, str]], list[str]]:
+    """Collect one bucket's MetaCubeX, BM7 and optional repository inputs."""
+    domains: list[tuple[int, str]] = []
+    cidrs: list[str] = []
+    for code in mcx_codes:
+        domains.extend(load_mcx_site(mcx_sites, code))
+    for category in bm7_categories:
+        category_domains, category_cidrs = load_bm7_category_cached(
+            bm7_cache,
+            bm7_clash_dir,
+            category,
+            bm7_source_domain_entries,
+        )
+        domains.extend(category_domains)
+        cidrs.extend(category_cidrs)
+    if extra_domains:
+        domains.extend(extra_domains)
+        if extra_source_domain_entries is not None:
+            extra_source_domain_entries.extend(extra_domains)
+    if extra_cidrs:
+        cidrs.extend(extra_cidrs)
+    return domains, cidrs
+
+
 # ── 域名深度去重（精确去重 + 反转标签 Trie 后缀覆盖消除）────────────────
 
 
