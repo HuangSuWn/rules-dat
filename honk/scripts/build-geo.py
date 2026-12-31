@@ -79,6 +79,7 @@ from geodata.network import collapse_cidrs, is_public_net, subtract_networks
 
 from geodata.sources import (
     load_bm7_category,
+    collect_bucket,
     load_custom_geoip,
     load_custom_geosite,
     load_mcx_ip,
@@ -167,30 +168,6 @@ def main() -> None:
     # 缓存 BM7 解析结果，避免同一分类重复解析；缓存由来源加载模块维护。
     bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]] = {}
 
-    def collect_bucket(
-        mcx_codes: list[str],
-        bm7_cats: list[str],
-        extra_domains: list[tuple[int, str]] | None = None,
-        extra_cidrs: list[str] | None = None,
-        extra_domain_source: str | None = None,
-    ) -> tuple[list[tuple[int, str]], list[str]]:
-        doms: list[tuple[int, str]] = []
-        cidrs: list[str] = []
-        for c in mcx_codes:
-            doms.extend(load_mcx_site(mcx_sites, c))
-        for cat in bm7_cats:
-            d, ip_list = load_bm7_category_cached(
-                bm7_cache, args.bm7_clash_dir, cat, domain_source_entries["Blackmatrix7"]
-            )
-            doms.extend(d)
-            cidrs.extend(ip_list)
-        if extra_domains:
-            doms.extend(extra_domains)
-            domain_source_entries[extra_domain_source or "Repository supplements"].extend(extra_domains)
-        if extra_cidrs:
-            cidrs.extend(extra_cidrs)
-        return doms, cidrs
-
     finish_stage("阶段 1/5")
     print("[2/5] 解析 Surfing 规则与 AWAvenue 广告库...", flush=True)
     surfing_custom_doms, surfing_custom_ips = parse_rule_text(
@@ -232,7 +209,15 @@ def main() -> None:
         extra_domain_source: str | None = None,
     ) -> list[tuple[int, str]]:
         doms, cidrs = collect_bucket(
-            mcx_codes, bm7_cats, extra_domains, extra_cidrs, extra_domain_source
+            mcx_sites,
+            mcx_codes,
+            bm7_cats,
+            bm7_cache,
+            args.bm7_clash_dir,
+            domain_source_entries["Blackmatrix7"],
+            extra_domains,
+            extra_cidrs,
+            domain_source_entries[extra_domain_source or "Repository supplements"],
         )
         deduped, st = dedup_domains(doms, excl_domains, excl_trie)
         merged_sites[code] = deduped
