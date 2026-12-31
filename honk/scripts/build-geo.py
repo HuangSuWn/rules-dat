@@ -217,7 +217,11 @@ def main() -> None:
             domain_source_entries["Blackmatrix7"],
             extra_domains,
             extra_cidrs,
-            domain_source_entries[extra_domain_source or "Repository supplements"],
+            (
+                domain_source_entries[extra_domain_source or "Repository supplements"]
+                if extra_domains
+                else None
+            ),
         )
         deduped, st = dedup_domains(doms, excl_domains, excl_trie)
         merged_sites[code] = deduped
