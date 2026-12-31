@@ -147,6 +147,33 @@ class GeodataFacadeTests(unittest.TestCase):
             "szbdyd.com",
         }.isdisjoint(video_domains))
 
+    def test_video_custom_domains_include_cn_video_sites(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "haokan.baidu.com",
+            "v.ifeng.com",
+            "tv.ifeng.com",
+            "v.jstv.com",
+            "weishi.qq.com",
+            "youku.cdn2-youku.com",
+        }.issubset(video_domains))
+
+        # Broad parent domains would capture non-video services; keep these rules scoped.
+        self.assertTrue({
+            "baidu.com",
+            "ifeng.com",
+            "jstv.com",
+            "qq.com",
+            "youku.com",
+        }.isdisjoint(video_domains))
+        self.assertIn(
+            (constants.T_FULL, "youku.cdn2-youku.com"),
+            video_entries,
+        )
+
     def test_video_custom_domains_include_polyv_and_xiaohongshu_video_hosts(self):
         import re
 

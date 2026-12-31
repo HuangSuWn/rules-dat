@@ -238,3 +238,11 @@ suffix:player.polyv.net
 
 # 小红书视频 CDN：只匹配视频节点，避免将图片 CDN 整体归入 video
 regex:^sns-video-[a-z0-9-]+\.xhscdn\.com$
+
+# CN 视频网站补充：好看视频、凤凰视频、江苏广电、腾讯微视与优酷专用 CDN
+suffix:haokan.baidu.com
+suffix:v.ifeng.com
+suffix:tv.ifeng.com
+suffix:v.jstv.com
+suffix:weishi.qq.com
+full:youku.cdn2-youku.com
