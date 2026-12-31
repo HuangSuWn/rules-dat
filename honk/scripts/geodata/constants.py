@@ -33,11 +33,14 @@ CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
 # Rust regex crate 不支持环视和反向引用
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
-# Additional mainland video, film and live-streaming sources beyond ChinaMedia.
-# BiliBili and CCTV are already included in ChinaMedia; DouYin has its own bucket.
-# Kuaishou uses a small first-party domain allowlist in honk/geosite/video.txt:
-# the upstream KuaiShou list currently contains hundreds of unrelated suffixes.
+# Curated dedicated mainland video, TV, film and live-streaming categories.
+# BiliBili, DouYin and XiaoHongShu are handled in their own buckets.
+# Avoid broad ChinaMedia/category-media-cn sources here: they also contain news,
+# portal and music services. Those broad sources remain available in geosite:cn.
+# Kuaishou uses a first-party allowlist in honk/geosite/video.txt rather than its
+# upstream KuaiShou list, which currently contains hundreds of unrelated suffixes.
 CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
+    "CCTV",
     "BesTV",
     "CETV",
     "Funshion",
@@ -58,28 +61,6 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "zhanqi",
 )
 
-
-# Explicit music-only selectors removed from the logical video bucket.
-# These remain collected by merged-cn, so domestic music traffic stays direct.
-# Do not exclude mixed-use roots such as kugou.com (Kugou Live is also video).
-CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS = (
-    "music.163.com",
-    "music.126.net",
-    "music.qq.com",
-    "music.tc.qq.com",
-    "aqqmusic.tc.qq.com",
-    "qqmusic.qq.com",
-    "y.qq.com",
-    "moo.qq.com",
-    "tencentmusic.com",
-    "kuwo.cn",
-    "koowo.com",
-    "qianqian.com",
-    "taihe.com",
-    "dmhmusic.com",
-    "xiami.com",
-    "xiami.net",
-)
 
 # Stable repository-owned selectors required in every native/hybrid video artifact.
 CHINA_VIDEO_REQUIRED_SELECTORS = (

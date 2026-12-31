@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, build_reports, codec, config, constants, custom, domain_pipeline, domains, finalize, ip_buckets, network, protection, reporting, sources
+from geodata import buckets, build_reports, codec, config, constants, custom, domain_pipeline, domains, finalize, ip_buckets, network, reporting, sources
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -227,7 +227,7 @@ class GeodataFacadeTests(unittest.TestCase):
             "tv",
         }.isdisjoint(video_domains))
 
-    def test_video_music_selectors_are_excluded_only_from_video_bucket(self):
+    def test_video_pipeline_uses_dedicated_categories_and_keeps_broad_media_in_cn(self):
         from unittest.mock import patch
 
         captured = {}
@@ -260,51 +260,21 @@ class GeodataFacadeTests(unittest.TestCase):
                 aw_ips=[],
             )
 
-        expected = {
-            (constants.T_DOMAIN, domain)
-            for domain in constants.CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS
-        }
         video_bucket = captured["merged-chinamedia"]
-        self.assertTrue(expected.issubset(video_bucket["excl_domains"]))
-        self.assertIsNotNone(video_bucket["excl_trie"])
+        self.assertEqual(video_bucket["args"][0], [])
+        self.assertIn("CCTV", video_bucket["args"][1])
+        self.assertTrue(
+            set(constants.CHINA_VIDEO_EXTRA_BM7_CATEGORIES).issubset(
+                set(video_bucket["args"][1])
+            )
+        )
+        self.assertNotIn("ChinaMedia", video_bucket["args"][1])
+        self.assertNotIn("category-media-cn", video_bucket["args"][0])
 
-        # Music remains in the CN collector and therefore still resolves direct.
+        # The broad media sources remain in CN and therefore stay direct.
         cn_bucket = captured["merged-cn"]
-        self.assertIsNone(cn_bucket.get("excl_domains"))
-        self.assertIsNone(cn_bucket.get("excl_trie"))
         self.assertIn("category-media-cn", cn_bucket["args"][0])
         self.assertIn("ChinaMedia", cn_bucket["args"][1])
-
-        # Keep exclusions narrow; do not claim shared parents or mixed-use Kugou.
-        self.assertTrue({
-            "163.com", "netease.com", "qq.com", "com", "kugou.com",
-        }.isdisjoint(constants.CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS))
-
-    def test_video_music_exclusion_matches_nested_hosts_without_widening_to_shared_cdns(self):
-        selectors = [
-            (constants.T_DOMAIN, domain)
-            for domain in constants.CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS
-        ]
-        exclusion_set = set(selectors)
-        exclusion_trie = protection.build_trie_from_entries(selectors)
-        filtered, _ = domains.dedup_domains(
-            [
-                (constants.T_DOMAIN, "music.163.com"),
-                (constants.T_FULL, "cdn.music.163.com"),
-                (constants.T_DOMAIN, "aqqmusic.tc.qq.com"),
-                (constants.T_DOMAIN, "dcloudvod.com"),
-                (constants.T_DOMAIN, "qcloudcdn.com"),
-            ],
-            exclude_domains=exclusion_set,
-            exclude_trie=exclusion_trie,
-        )
-        self.assertEqual(
-            set(filtered),
-            {
-                (constants.T_DOMAIN, "dcloudvod.com"),
-                (constants.T_DOMAIN, "qcloudcdn.com"),
-            },
-        )
 
     def test_video_final_artifact_requires_representative_platform_and_cdn_selectors(self):
         entries = [

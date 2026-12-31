@@ -10,7 +10,6 @@ from geodata.buckets import (
     build_domain_bucket as build_domain_bucket_impl,
 )
 from geodata.constants import (
-    CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS,
     CHINA_VIDEO_EXTRA_BM7_CATEGORIES,
     CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
     T_DOMAIN,
@@ -142,20 +141,13 @@ def build_domain_pipeline(
     build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"])
     build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"])
     build_domain_bucket("merged-xiaohongshu", ["xiaohongshu"], ["XiaoHongShu"])
-    # ChinaMedia already contains BiliBili/CCTV rules. Kuaishou is handled by
-    # the vetted first-party suffixes in geosite/video.txt, not the broad BM7 set.
-    video_music_exclusions = [
-        (T_DOMAIN, domain) for domain in CHINA_VIDEO_EXCLUDED_MUSIC_DOMAINS
-    ]
-    video_music_exclusion_set = set(video_music_exclusions)
-    video_music_exclusion_trie = build_trie_from_entries(video_music_exclusions)
+    # Use dedicated video sources only; broad media collections contain many
+    # news, portal and music domains. They remain in merged-cn for direct routing.
+    # BiliBili, DouYin and XiaoHongShu have already been handled above.
     build_domain_bucket(
         "merged-chinamedia",
-        ["category-media-cn"],
-        ["ChinaMedia", *CHINA_VIDEO_EXTRA_BM7_CATEGORIES],
-        # Keep music-only hosts in CN; remove them only from the video bucket.
-        excl_domains=video_music_exclusion_set,
-        excl_trie=video_music_exclusion_trie,
+        [],
+        list(CHINA_VIDEO_EXTRA_BM7_CATEGORIES),
     )
     
     # 3.5 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
