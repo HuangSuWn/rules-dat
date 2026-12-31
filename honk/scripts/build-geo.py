@@ -22,14 +22,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
-import datetime
-from functools import partial
-import gzip
-import ipaddress
-import json
-import os
-import re
 import sys
 import time
 from pathlib import Path
