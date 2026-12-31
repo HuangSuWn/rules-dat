@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, codec, constants, domains, ip_buckets, network, reporting
+from geodata import buckets, codec, constants, custom, domains, ip_buckets, network, reporting
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -62,6 +62,76 @@ class GeodataFacadeTests(unittest.TestCase):
             "subsumed": 1,
             "final": 2,
         })
+
+    def test_custom_geodata_loader_preserves_merge_order_and_reports(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        existing = [
+            (constants.T_DOMAIN, "existing.example"),
+            (constants.T_DOMAIN, "duplicate.example"),
+        ]
+        custom_domains = {
+            "video": [
+                (constants.T_DOMAIN, "duplicate.example"),
+                (constants.T_DOMAIN, "video.example"),
+            ],
+            "cn": [(constants.T_DOMAIN, "custom-cn.example")],
+        }
+        custom_geoips = {
+            "cn": [(bytes.fromhex("c0000200"), 24)],
+        }
+        merged_sites = {"video": list(existing)}
+        repository_source_entries = [(constants.T_DOMAIN, "repository-existing.example")]
+        output = io.StringIO()
+
+        with patch.object(custom, "load_custom_geosite", return_value=custom_domains) as site_loader, patch.object(
+            custom, "load_custom_geoip", return_value=custom_geoips
+        ) as ip_loader, redirect_stdout(output):
+            sites, geoips, report = custom.load_and_merge_custom_geodata(
+                Path("honk/geosite"),
+                Path("honk/geoip"),
+                merged_sites,
+                repository_source_entries,
+            )
+
+        site_loader.assert_called_once_with(Path("honk/geosite"))
+        ip_loader.assert_called_once_with(Path("honk/geoip"))
+        self.assertIs(sites, custom_domains)
+        self.assertIs(geoips, custom_geoips)
+        self.assertEqual(
+            merged_sites["video"],
+            [
+                (constants.T_DOMAIN, "duplicate.example"),
+                (constants.T_DOMAIN, "existing.example"),
+                (constants.T_DOMAIN, "video.example"),
+            ],
+        )
+        self.assertEqual(
+            merged_sites["cn"],
+            [(constants.T_DOMAIN, "custom-cn.example")],
+        )
+        self.assertEqual(
+            repository_source_entries,
+            [
+                (constants.T_DOMAIN, "repository-existing.example"),
+                (constants.T_DOMAIN, "duplicate.example"),
+                (constants.T_DOMAIN, "video.example"),
+                (constants.T_DOMAIN, "custom-cn.example"),
+            ],
+        )
+        expected_lines = [
+            f"  geosite/{'video':16s}: raw={4:6d} -> exact={3:6d} "
+            f"(subsumed={0:5d}) -> final={3:6d}",
+            f"  geosite/{'cn':16s}: raw={1:6d} -> exact={1:6d} "
+            f"(subsumed={0:5d}) -> final={1:6d}",
+        ]
+        self.assertEqual(output.getvalue(), "\\n".join(expected_lines) + "\\n")
+        self.assertEqual(report, [line.strip() for line in expected_lines])
+
+    def test_custom_geodata_loader_is_reexported(self):
+        self.assertIs(geo.load_and_merge_custom_geodata, custom.load_and_merge_custom_geodata)
 
     def test_domain_helpers_are_reexported(self):
         self.assertIs(geo.clean_regex, domains.clean_regex)

@@ -77,6 +77,7 @@ from geodata.codec import (
     write_geosite,
 )
 from geodata.domains import clean_regex, dedup_domains
+from geodata.custom import load_and_merge_custom_geodata
 from geodata.network import collapse_cidrs, is_public_net, subtract_networks
 
 from geodata.sources import (
@@ -666,21 +667,15 @@ def main() -> None:
     build_ip_bucket("merged-overseas-ip", ov_other_raw_ips, public_only=True, excl_v4=cn_v4, excl_v6=cn_v6)
 
     # 5.1 合并 honk/geosite 下的自定义 Geosite 分类
-    custom_sites = load_custom_geosite(HERE.parent / "geosite")
-    custom_geoips = load_custom_geoip(HERE.parent / "geoip")
-    domain_source_entries["Repository supplements"].extend(
-        entry for entries in custom_sites.values() for entry in entries
-    )
-    for code, entries in custom_sites.items():
-        combined = merged_sites.get(code, []) + entries
-        deduped, stats = dedup_domains(combined)
-        merged_sites[code] = deduped
-        line = (
-            f"  geosite/{code:16s}: raw={stats['raw']:6d} -> exact={stats['exact']:6d} "
-            f"(subsumed={stats['subsumed']:5d}) -> final={stats['final']:6d}"
+    custom_sites, custom_geoips, custom_domain_report = (
+        load_and_merge_custom_geodata(
+            HERE.parent / "geosite",
+            HERE.parent / "geoip",
+            merged_sites,
+            domain_source_entries["Repository supplements"],
         )
-        print(line)
-        domain_report.append(line.strip())
+    )
+    domain_report.extend(custom_domain_report)
 
     # ── 5. 写出 geosite.dat / geoip.dat ─────────────────────────────────
     finish_stage("阶段 4/5")
