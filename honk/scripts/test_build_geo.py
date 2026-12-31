@@ -228,13 +228,13 @@ class CustomGeoSiteLoadingTests(unittest.TestCase):
     def test_loads_all_supported_custom_rule_types(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pattern = r"^api\\.[a-z]+\\.example\\.com$"
+            pattern = r"^api\.[a-z]+\.example\.com$"
             (root / "video.txt").write_text(
-                "# custom video selectors\\n"
-                "suffix:Example.COM.\\n"
-                "full:API.Example.COM.\\n"
-                "keyword:MiXeDVideo\\n"
-                f"regex:{pattern}\\n",
+                "# custom video selectors\n"
+                "suffix:Example.COM.\n"
+                "full:API.Example.COM.\n"
+                "keyword:MiXeDVideo\n"
+                f"regex:{pattern}\n",
                 encoding="utf-8",
             )
 
@@ -254,9 +254,9 @@ class CustomGeoSiteLoadingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "private.txt").write_text(
-                "suffix:lan\\n"
-                "suffix:localdomain\\n"
-                "suffix:localhost\\n",
+                "suffix:lan\n"
+                "suffix:localdomain\n"
+                "suffix:localhost\n",
                 encoding="utf-8",
             )
 
@@ -276,7 +276,7 @@ class CustomGeoSiteLoadingTests(unittest.TestCase):
             root = Path(tmp)
             pattern = r"^service:443$"
             (root / "test.txt").write_text(
-                f"regex:{pattern}\\n",
+                f"regex:{pattern}\n",
                 encoding="utf-8",
             )
             self.assertEqual(
@@ -292,7 +292,7 @@ class CustomGeoSiteLoadingTests(unittest.TestCase):
             ("keyword:two words", "invalid domain keyword"),
             ("regex:[", "invalid or unsupported Rust regex"),
             ("regex:(?=api)", "invalid or unsupported Rust regex"),
-            (r"regex:(api)\\1", "invalid or unsupported Rust regex"),
+            (r"regex:(api)\1", "invalid or unsupported Rust regex"),
             ("unknown:example.com", "unsupported rule type"),
             ("example.com", "expected type:value"),
         )
@@ -300,15 +300,14 @@ class CustomGeoSiteLoadingTests(unittest.TestCase):
             with self.subTest(rule=rule), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / "custom.txt").write_text(
-                    "# ignored comment\\n" + rule + "\\n",
+                    "# ignored comment\n" + rule + "\n",
                     encoding="utf-8",
                 )
                 with self.assertRaisesRegex(
                     ValueError,
-                    rf"custom\\.txt:2: {message}",
+                    rf"custom\.txt:2: {message}",
                 ):
                     geo.load_custom_geosite(root)
-
 
 class CustomGeoIPLoadingTests(unittest.TestCase):
     def test_loads_and_collapses_custom_ipv4_networks(self):
