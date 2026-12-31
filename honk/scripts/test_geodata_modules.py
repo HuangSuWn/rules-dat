@@ -127,7 +127,7 @@ class GeodataFacadeTests(unittest.TestCase):
             f"  geosite/{'cn':16s}: raw={1:6d} -> exact={1:6d} "
             f"(subsumed={0:5d}) -> final={1:6d}",
         ]
-        self.assertEqual(output.getvalue(), "\\n".join(expected_lines) + "\\n")
+        self.assertEqual(output.getvalue(), "\n".join(expected_lines) + "\n")
         self.assertEqual(report, [line.strip() for line in expected_lines])
 
     def test_custom_geodata_loader_is_reexported(self):
