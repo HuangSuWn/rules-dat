@@ -22,6 +22,46 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.merge_geosite_categories, codec.merge_geosite_categories)
         self.assertIs(geo.merge_geoip_categories, codec.merge_geoip_categories)
         self.assertIs(geo.append_category_inventory, codec.append_category_inventory)
+        self.assertIs(geo.deduplicate_final_geosite_categories, codec.deduplicate_final_geosite_categories)
+
+    def test_final_geosite_deduplication_preserves_category_order_and_totals(self):
+        import io
+        from contextlib import redirect_stdout
+
+        mapping = {
+            "video": [
+                (constants.T_DOMAIN, "example.com", []),
+                (constants.T_DOMAIN, "example.com", []),
+            ],
+            "cn": [
+                (constants.T_DOMAIN, "example.cn", []),
+                (constants.T_DOMAIN, "sub.example.cn", []),
+            ],
+            "empty": [],
+        }
+        output = io.StringIO()
+        with redirect_stdout(output):
+            report, totals = codec.deduplicate_final_geosite_categories(mapping)
+
+        self.assertEqual(mapping["video"], [(constants.T_DOMAIN, "example.com", [])])
+        self.assertEqual(mapping["cn"], [(constants.T_DOMAIN, "example.cn", [])])
+        self.assertEqual(mapping["empty"], [])
+        expected_lines = [
+            f"  geosite/{'video':20s}: raw={2:7d} -> exact={1:7d} "
+            "(invalid=0, duplicate=1, subsumed=0) -> final=      1",
+            f"  geosite/{'cn':20s}: raw={2:7d} -> exact={2:7d} "
+            "(invalid=0, duplicate=0, subsumed=1) -> final=      1",
+        ]
+        self.assertEqual(output.getvalue(), "\n".join(expected_lines) + "\n")
+        self.assertEqual(report, [line.strip() for line in expected_lines])
+        self.assertEqual(totals, {
+            "raw": 4,
+            "exact": 3,
+            "invalid": 0,
+            "duplicate": 1,
+            "subsumed": 1,
+            "final": 2,
+        })
 
     def test_domain_helpers_are_reexported(self):
         self.assertIs(geo.clean_regex, domains.clean_regex)

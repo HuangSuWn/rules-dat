@@ -120,6 +120,31 @@ def deduplicate_geosite_entries(
     return result, stats
 
 
+
+def deduplicate_final_geosite_categories(
+    mapping: dict[str, list[tuple[int, str, list[bytes]]]],
+) -> tuple[list[str], dict[str, int]]:
+    """Deduplicate each final GeoSite category and collect the original report totals."""
+    report: list[str] = []
+    totals = {
+        "raw": 0, "exact": 0, "invalid": 0, "duplicate": 0,
+        "subsumed": 0, "final": 0,
+    }
+    for code, entries in mapping.items():
+        cleaned, stats = deduplicate_geosite_entries(entries)
+        mapping[code] = cleaned
+        for key in totals:
+            totals[key] += stats[key]
+        if stats["raw"] != stats["final"]:
+            line = (
+                f"  geosite/{code:20s}: raw={stats['raw']:7d} -> exact={stats['exact']:7d} "
+                f"(invalid={stats['invalid']}, duplicate={stats['duplicate']}, "
+                f"subsumed={stats['subsumed']}) -> final={stats['final']:7d}"
+            )
+            print(line)
+            report.append(line.strip())
+    return report, totals
+
 def read_geosite(
     path: Path,
     categories: set[str] | None = None,

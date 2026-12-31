@@ -66,6 +66,7 @@ from geodata.constants import (
 from geodata.codec import (
     append_category_inventory,
     deduplicate_geosite_entries,
+    deduplicate_final_geosite_categories,
     merge_geoip_categories,
     merge_geosite_categories,
     output_category_code,
@@ -694,24 +695,9 @@ def main() -> None:
     )
     phase_started = time.perf_counter()
     # Final attribute-aware deduplication across every merged category.
-    final_geosite_report: list[str] = []
-    final_geosite_totals = {
-        "raw": 0, "exact": 0, "invalid": 0, "duplicate": 0,
-        "subsumed": 0, "final": 0,
-    }
-    for code, entries in out_sites.items():
-        cleaned, stats = deduplicate_geosite_entries(entries)
-        out_sites[code] = cleaned
-        for key in final_geosite_totals:
-            final_geosite_totals[key] += stats[key]
-        if stats["raw"] != stats["final"]:
-            line = (
-                f"  geosite/{code:20s}: raw={stats['raw']:7d} -> exact={stats['exact']:7d} "
-                f"(invalid={stats['invalid']}, duplicate={stats['duplicate']}, "
-                f"subsumed={stats['subsumed']}) -> final={stats['final']:7d}"
-            )
-            print(line)
-            final_geosite_report.append(line.strip())
+    final_geosite_report, final_geosite_totals = (
+        deduplicate_final_geosite_categories(out_sites)
+    )
     print(
         f"  GeoSite 逐分类最终去重耗时：{time.perf_counter() - phase_started:.2f} 秒",
         flush=True,
