@@ -102,6 +102,62 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.read_ipinfo_lite_cn, sources.read_ipinfo_lite_cn)
         self.assertIs(geo.load_bm7_category_cached, sources.load_bm7_category_cached)
         self.assertIs(geo.read_cidr_file, sources.read_cidr_file)
+        self.assertIs(geo.load_supplemental_rules, sources.load_supplemental_rules)
+
+    def test_load_supplemental_rules_preserves_order_and_custom_domain(self):
+        import tempfile
+        from unittest.mock import call, patch
+        from geodata import sources
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            surfing_dir = root / "surfing"
+            custom_file = surfing_dir / "box_bll/clash/etc/自定义规则.list"
+            webrtc_file = surfing_dir / "box_bll/clash/rules/WebRTC.list"
+            awavenue_file = root / "awavenue.yaml"
+            custom_file.parent.mkdir(parents=True)
+            webrtc_file.parent.mkdir(parents=True)
+            custom_file.write_text("custom rules", encoding="utf-8")
+            webrtc_file.write_text("webrtc rules", encoding="utf-8")
+            awavenue_file.write_text("awavenue rules", encoding="utf-8")
+
+            custom_domains = [(constants.T_DOMAIN, "custom.example")]
+            custom_cidrs = ["192.0.2.0/24"]
+            webrtc_domains = [(constants.T_DOMAIN, "stun.example")]
+            webrtc_cidrs = ["198.51.100.0/24"]
+            awavenue_domains = [(constants.T_DOMAIN, "ads.example")]
+            awavenue_cidrs = ["203.0.113.0/24"]
+
+            with patch.object(
+                sources,
+                "parse_rule_text",
+                side_effect=[
+                    (custom_domains, custom_cidrs),
+                    (webrtc_domains, webrtc_cidrs),
+                    (awavenue_domains, awavenue_cidrs),
+                ],
+            ) as parser:
+                result = geo.load_supplemental_rules(surfing_dir, awavenue_file)
+
+            self.assertEqual(
+                parser.call_args_list,
+                [
+                    call("custom rules", "classical"),
+                    call("webrtc rules", "classical"),
+                    call("awavenue rules", "domain"),
+                ],
+            )
+            self.assertEqual(
+                result,
+                (
+                    [(constants.T_DOMAIN, "custom.example"), (constants.T_DOMAIN, "io.mi.com")],
+                    custom_cidrs,
+                    webrtc_domains,
+                    webrtc_cidrs,
+                    awavenue_domains,
+                    awavenue_cidrs,
+                ),
+            )
 
     def test_collect_bucket_preserves_source_order_and_statistics(self):
         from unittest.mock import patch

@@ -398,3 +398,44 @@ def read_ipinfo_lite_cn(path: Path | None) -> list[str]:
             f"(minimum: {MIN_IPINFO_LITE_CN_CIDRS:,})"
         )
     return sorted(cidrs)
+
+
+def load_supplemental_rules(
+    surfing_dir: Path,
+    awavenue_yaml: Path,
+) -> tuple[
+    list[tuple[int, str]],
+    list[str],
+    list[tuple[int, str]],
+    list[str],
+    list[tuple[int, str]],
+    list[str],
+]:
+    """Load Surfing custom/WebRTC rules and AWAvenue rules in build order."""
+    surfing_custom_domains, surfing_custom_cidrs = parse_rule_text(
+        (surfing_dir / "box_bll/clash/etc/自定义规则.list").read_text(
+            encoding="utf-8", errors="replace"
+        ),
+        "classical",
+    )
+    # Preserve the Surfing config.yaml skip-domain supplement (for example io.mi.com).
+    surfing_custom_domains.append((T_DOMAIN, "io.mi.com"))
+
+    surfing_webrtc_domains, surfing_webrtc_cidrs = parse_rule_text(
+        (surfing_dir / "box_bll/clash/rules/WebRTC.list").read_text(
+            encoding="utf-8", errors="replace"
+        ),
+        "classical",
+    )
+    awavenue_domains, awavenue_cidrs = parse_rule_text(
+        awavenue_yaml.read_text(encoding="utf-8", errors="replace"),
+        "domain",
+    )
+    return (
+        surfing_custom_domains,
+        surfing_custom_cidrs,
+        surfing_webrtc_domains,
+        surfing_webrtc_cidrs,
+        awavenue_domains,
+        awavenue_cidrs,
+    )

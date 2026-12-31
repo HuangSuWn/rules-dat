@@ -89,6 +89,7 @@ from geodata.sources import (
     load_bm7_category_cached,
     read_ipinfo_lite_cn,
     read_cidr_file,
+    load_supplemental_rules,
 )
 from geodata.config import (
     get_config_value,
@@ -182,21 +183,14 @@ def main() -> None:
 
     finish_stage("阶段 1/5")
     print("[2/5] 解析 Surfing 规则与 AWAvenue 广告库...", flush=True)
-    surfing_custom_doms, surfing_custom_ips = parse_rule_text(
-        (args.surfing_dir / "box_bll/clash/etc/自定义规则.list").read_text(encoding="utf-8", errors="replace"),
-        "classical",
-    )
-    # 补充 Surfing config.yaml 的 skip-domain（如 io.mi.com）
-    surfing_custom_doms.append((T_DOMAIN, "io.mi.com"))
-
-    surfing_webrtc_doms, surfing_webrtc_ips = parse_rule_text(
-        (args.surfing_dir / "box_bll/clash/rules/WebRTC.list").read_text(encoding="utf-8", errors="replace"),
-        "classical",
-    )
-    aw_doms, aw_ips = parse_rule_text(
-        args.awavenue_yaml.read_text(encoding="utf-8", errors="replace"),
-        "domain",
-    )
+    (
+        surfing_custom_doms,
+        surfing_custom_ips,
+        surfing_webrtc_doms,
+        surfing_webrtc_ips,
+        aw_doms,
+        aw_ips,
+    ) = load_supplemental_rules(args.surfing_dir, args.awavenue_yaml)
     print(
         f"  Surfing 自定义={len(surfing_custom_doms)} 域, WebRTC={len(surfing_webrtc_doms)} 域, "
         f"AWAvenue={len(aw_doms)} 域 + {len(aw_ips)} IP"
