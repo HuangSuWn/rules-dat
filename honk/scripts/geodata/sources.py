@@ -282,10 +282,17 @@ def collect_bucket(
 
 
 def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
-    """Load one custom geosite category from each honk/geosite/<category>.txt file."""
+    """Load typed custom geosite rules from honk/geosite/<category>.txt files."""
     categories: dict[str, list[tuple[int, str]]] = {}
     if not geosite_dir.is_dir():
         return categories
+
+    rule_types = {
+        "suffix": T_DOMAIN,
+        "full": T_FULL,
+        "keyword": T_KEYWORD,
+    }
+    supported_types = "suffix, full, keyword, regex"
 
     for path in sorted(geosite_dir.glob("*.txt")):
         code = path.stem.strip().lower()
@@ -297,15 +304,45 @@ def load_custom_geosite(geosite_dir: Path) -> dict[str, list[tuple[int, str]]]:
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
-            kind, separator, value = line.partition(":")
-            if not separator or kind.strip().lower() != "suffix":
+
+            rule_type, separator, raw_value = line.partition(":")
+            if not separator:
                 raise ValueError(
-                    f"{path}:{line_no}: expected suffix:domain.example"
+                    f"{path}:{line_no}: expected type:value "
+                    f"(supported types: {supported_types})"
                 )
-            domain = normalize_domain(value)
-            if domain is None:
-                raise ValueError(f"{path}:{line_no}: invalid domain suffix: {value!r}")
-            entries.append((T_DOMAIN, domain))
+
+            kind = rule_type.strip().lower()
+            value = raw_value.strip()
+            if kind in ("suffix", "full"):
+                domain = normalize_domain(value)
+                if domain is None:
+                    raise ValueError(
+                        f"{path}:{line_no}: invalid {kind} domain: {raw_value!r}"
+                    )
+                entries.append((rule_types[kind], domain))
+            elif kind == "keyword":
+                if (
+                    not value
+                    or any(char.isspace() for char in value)
+                    or any(ord(char) < 32 or ord(char) == 127 for char in value)
+                ):
+                    raise ValueError(
+                        f"{path}:{line_no}: invalid domain keyword: {raw_value!r}"
+                    )
+                entries.append((T_KEYWORD, value.lower()))
+            elif kind == "regex":
+                pattern = clean_regex(value)
+                if pattern is None:
+                    raise ValueError(
+                        f"{path}:{line_no}: invalid or unsupported Rust regex: {raw_value!r}"
+                    )
+                entries.append((T_REGEX, pattern))
+            else:
+                raise ValueError(
+                    f"{path}:{line_no}: unsupported rule type {kind!r}; "
+                    f"supported types: {supported_types}"
+                )
 
         categories[code] = entries
     return categories

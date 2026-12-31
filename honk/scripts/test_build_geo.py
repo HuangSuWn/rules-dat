@@ -224,6 +224,92 @@ class CoreOverseasProtectionTests(unittest.TestCase):
         self.assertEqual(stats["excluded"], 4)
 
 
+class CustomGeoSiteLoadingTests(unittest.TestCase):
+    def test_loads_all_supported_custom_rule_types(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pattern = r"^api\\.[a-z]+\\.example\\.com$"
+            (root / "video.txt").write_text(
+                "# custom video selectors\\n"
+                "suffix:Example.COM.\\n"
+                "full:API.Example.COM.\\n"
+                "keyword:MiXeDVideo\\n"
+                f"regex:{pattern}\\n",
+                encoding="utf-8",
+            )
+
+            loaded = geo.load_custom_geosite(root)
+
+            self.assertEqual(
+                loaded["video"],
+                [
+                    (geo.T_DOMAIN, "example.com"),
+                    (geo.T_FULL, "api.example.com"),
+                    (geo.T_KEYWORD, "mixedvideo"),
+                    (geo.T_REGEX, pattern),
+                ],
+            )
+
+    def test_suffix_syntax_remains_backward_compatible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "private.txt").write_text(
+                "suffix:lan\\n"
+                "suffix:localdomain\\n"
+                "suffix:localhost\\n",
+                encoding="utf-8",
+            )
+
+            loaded = geo.load_custom_geosite(root)
+
+            self.assertEqual(
+                loaded["private"],
+                [
+                    (geo.T_DOMAIN, "lan"),
+                    (geo.T_DOMAIN, "localdomain"),
+                    (geo.T_DOMAIN, "localhost"),
+                ],
+            )
+
+    def test_regex_accepts_colons_inside_pattern(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pattern = r"^service:443$"
+            (root / "test.txt").write_text(
+                f"regex:{pattern}\\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                geo.load_custom_geosite(root)["test"],
+                [(geo.T_REGEX, pattern)],
+            )
+
+    def test_invalid_custom_geosite_rule_fails_with_source_line(self):
+        invalid_rules = (
+            ("suffix:", "invalid suffix domain"),
+            ("full:not a domain", "invalid full domain"),
+            ("keyword:", "invalid domain keyword"),
+            ("keyword:two words", "invalid domain keyword"),
+            ("regex:[", "invalid or unsupported Rust regex"),
+            ("regex:(?=api)", "invalid or unsupported Rust regex"),
+            (r"regex:(api)\\1", "invalid or unsupported Rust regex"),
+            ("unknown:example.com", "unsupported rule type"),
+            ("example.com", "expected type:value"),
+        )
+        for rule, message in invalid_rules:
+            with self.subTest(rule=rule), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "custom.txt").write_text(
+                    "# ignored comment\\n" + rule + "\\n",
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(
+                    ValueError,
+                    rf"custom\\.txt:2: {message}",
+                ):
+                    geo.load_custom_geosite(root)
+
+
 class CustomGeoIPLoadingTests(unittest.TestCase):
     def test_loads_and_collapses_custom_ipv4_networks(self):
         with tempfile.TemporaryDirectory() as tmp:
