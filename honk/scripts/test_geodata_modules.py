@@ -32,6 +32,35 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.subtract_networks, network.subtract_networks)
         self.assertIs(geo.collapse_cidrs, network.collapse_cidrs)
 
+
+    def test_source_helpers_are_reexported(self):
+        from geodata import sources
+        self.assertIs(geo.parse_rule_text, sources.parse_rule_text)
+        self.assertIs(geo.load_bm7_category, sources.load_bm7_category)
+        self.assertIs(geo.load_mcx_site, sources.load_mcx_site)
+        self.assertIs(geo.load_mcx_ip, sources.load_mcx_ip)
+        self.assertIs(geo.load_custom_geosite, sources.load_custom_geosite)
+        self.assertIs(geo.load_custom_geoip, sources.load_custom_geoip)
+        self.assertIs(geo.read_ipinfo_lite_cn, sources.read_ipinfo_lite_cn)
+
+    def test_config_helpers_are_reexported(self):
+        from geodata import config
+        self.assertIs(geo.get_config_value, config.get_config_value)
+        self.assertIs(geo.load_geosite_category_priority, config.load_geosite_category_priority)
+        self.assertIs(geo.load_geosite_category_aliases, config.load_geosite_category_aliases)
+        self.assertIs(geo.load_effective_excluded_geosite_categories, config.load_effective_excluded_geosite_categories)
+        self.assertIs(geo.remove_excluded_geoip_categories, config.remove_excluded_geoip_categories)
+        self.assertIs(geo.validate_cn_geoip_count, config.validate_cn_geoip_count)
+
+    def test_protection_helpers_are_reexported(self):
+        from geodata import protection
+        self.assertIs(geo.build_trie_from_entries, protection.build_trie_from_entries)
+        self.assertIs(geo.build_core_overseas_protection, protection.build_core_overseas_protection)
+        self.assertIs(geo.protect_core_overseas_geosite, protection.protect_core_overseas_geosite)
+        self.assertIs(geo.protect_geolocation_not_cn, protection.protect_geolocation_not_cn)
+        self.assertIs(geo.protect_core_overseas_geoip, protection.protect_core_overseas_geoip)
+        self.assertIs(geo.apply_geosite_category_priority, protection.apply_geosite_category_priority)
+
     def test_public_constants_are_reexported(self):
         self.assertEqual(geo.T_DOMAIN, constants.T_DOMAIN)
         self.assertEqual(geo.T_FULL, constants.T_FULL)
