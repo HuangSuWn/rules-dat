@@ -256,3 +256,15 @@ suffix:acfunchina.cn
 suffix:acfunchina.com
 suffix:acfunchina.net
 suffix:aixifan.com
+
+
+# 动漫视频站点补充（在线追番 / 动画播放入口；站点可用性可能变化）
+suffix:mwcy.net
+suffix:acfuns.net
+suffix:acg.pekolove.net
+suffix:gxdm.me
+suffix:nicohub.cc
+suffix:clicli.wang
+suffix:nyafun.net
+suffix:bgm.girigirilove.com
+suffix:piliacg.cn
