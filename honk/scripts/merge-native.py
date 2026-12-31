@@ -370,7 +370,7 @@ def main() -> None:
         for name, count in sorted(native_source_entry_counts.items())
     ]
     final_summary = [
-        f"构建时间：{datetime.datetime.now().isoformat(timespec='seconds')}",
+        f"构建时间：{datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')}",
         "构建模式：混合（sing-box 基础规则 + 原生分类）",
         "",
         "【混合合并统计】",
