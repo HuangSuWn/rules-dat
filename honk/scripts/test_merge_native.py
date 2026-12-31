@@ -688,6 +688,10 @@ class NativeMergeTests(unittest.TestCase):
             })
             # The excluded renamed source is intentionally absent.
             builder.geo.write_geoip(native_dir / "geoip.dat", {})
+            (native_dir / "BUILD.json").write_text(json.dumps({
+                "schema_version": 1,
+                "sources": {},
+            }), encoding="utf-8")
             config_path = root / "config.json"
             config_path.write_text(json.dumps({
                 "native_geosite_categories": ["google"],
