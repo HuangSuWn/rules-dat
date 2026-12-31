@@ -53,6 +53,57 @@ suffix:yy.com.cn
 suffix:yyclouds.com
 suffix:yystatic.com
 
+# 56网视频平台与专用图片/视频域名
+suffix:56.com
+suffix:56img.com
+suffix:56imgs.com
+suffix:icanvideo.com
+suffix:v-56.com
+
+# 酷6视频平台与历史视频分发域名（不纳入非视频关联域名）
+suffix:ku6.cn
+suffix:ku6.com
+suffix:ku6.com.cn
+suffix:ku6.net
+suffix:ku6cdn.com
+suffix:ku6img.com
+suffix:ku6vms.com
+
+# CIBN 互联网电视精选域名（不导入广播、新闻、资讯业务）
+suffix:cibn-intl.com
+suffix:cibn.cc
+suffix:cibntv.net
+suffix:nihaotv.net
+
+# BesTV / 百视通视频 CDN
+suffix:bbtv.cn
+suffix:bestv.com.cn
+suffix:bestvcdn.cn
+suffix:bestvcdn.com
+suffix:bestvcdn.com.cn
+suffix:bestvcdn.net
+suffix:smgbb.cn
+
+# 华数 / OTT 视频分发
+suffix:hzcnc.com
+suffix:hzdtv.tv
+suffix:hzman.net
+suffix:wasu.cn
+suffix:wasu.tv
+suffix:wasumedia.cn
+
+# 芒果 TV / 湖南广电视频入口
+suffix:hifuntv.com
+suffix:hitv.com
+suffix:hunaniptv.com
+suffix:hunantv.com
+suffix:imgo.tv
+suffix:tazai.com
+
+# 银河互联网电视
+suffix:gitv.cn
+suffix:gitv.tv
+
 # 六间房直播：保留平台主站及已确认的关联域名
 suffix:6.cn
 suffix:6rooms.com

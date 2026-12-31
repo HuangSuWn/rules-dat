@@ -45,10 +45,62 @@ class GeodataFacadeTests(unittest.TestCase):
             "cibnlive.cn",
             "cibnlive.com",
             "cibnott.net",
+            "cibn-intl.com",
+            "cibn.cc",
+            "cibntv.net",
+            "nihaotv.net",
             "cptn.tv",
             "smg.cn",
             "smg.sh.cn",
         }.issubset(video_domains))
+
+    def test_video_custom_domains_include_legacy_video_and_ott_cdns(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        self.assertTrue({
+            "56.com",
+            "56img.com",
+            "56imgs.com",
+            "icanvideo.com",
+            "v-56.com",
+            "ku6.cn",
+            "ku6.com",
+            "ku6.com.cn",
+            "ku6.net",
+            "ku6cdn.com",
+            "ku6img.com",
+            "ku6vms.com",
+            "bbtv.cn",
+            "bestv.com.cn",
+            "bestvcdn.cn",
+            "bestvcdn.com",
+            "bestvcdn.com.cn",
+            "bestvcdn.net",
+            "smgbb.cn",
+            "wasu.cn",
+            "wasu.tv",
+            "wasumedia.cn",
+            "gitv.cn",
+            "gitv.tv",
+            "hifuntv.com",
+            "hitv.com",
+            "hunaniptv.com",
+            "hunantv.com",
+            "imgo.tv",
+        }.issubset(video_domains))
+
+        # CIBN is deliberately curated: do not classify its radio/news group as video.
+        self.assertTrue({
+            "cri.cn",
+            "crinewsradio.cn",
+            "chinaradio.cn",
+            "chinaradio.com.cn",
+            "feedsp.com",
+            "weiguan.com",
+            "juchang.cn",
+        }.isdisjoint(video_domains))
 
     def test_video_custom_domains_include_video_delivery_and_live_cdns(self):
         video_file = Path(__file__).resolve().parents[1] / "geosite"
@@ -1022,9 +1074,12 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         self.assertEqual(video_call["mcx_codes"], ["category-media-cn"])
         self.assertIn("CETV", video_call["bm7_cats"])
         self.assertIn("Funshion", video_call["bm7_cats"])
+        self.assertIn("Ku6", video_call["bm7_cats"])
+        self.assertIn("56", video_call["bm7_cats"])
         self.assertIn("YiZhiBo", video_call["bm7_cats"])
         self.assertIn("zhanqi", video_call["bm7_cats"])
         self.assertNotIn("KuaiShou", video_call["bm7_cats"])
+        self.assertNotIn("CIBN", video_call["bm7_cats"])
         self.assertNotIn("Tencent", video_call["bm7_cats"])
         self.assertNotIn("Sohu", video_call["bm7_cats"])
         self.assertNotIn("IPTVMainland", video_call["bm7_cats"])
