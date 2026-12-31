@@ -121,6 +121,7 @@ from geodata.reporting import (
 from geodata.buckets import (
     DomainBucketContext,
     DomainBucketState,
+    build_domain_bucket,
     build_domain_bucket as build_domain_bucket_impl,
 )
 
