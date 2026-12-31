@@ -37,6 +37,7 @@ class GeodataFacadeTests(unittest.TestCase):
         from geodata import sources
         self.assertIs(geo.parse_rule_text, sources.parse_rule_text)
         self.assertIs(geo.load_bm7_category, sources.load_bm7_category)
+        self.assertIs(geo.collect_bucket, sources.collect_bucket)
         self.assertIs(geo.load_mcx_site, sources.load_mcx_site)
         self.assertIs(geo.load_mcx_ip, sources.load_mcx_ip)
         self.assertIs(geo.load_custom_geosite, sources.load_custom_geosite)
@@ -44,6 +45,52 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIs(geo.read_ipinfo_lite_cn, sources.read_ipinfo_lite_cn)
         self.assertIs(geo.load_bm7_category_cached, sources.load_bm7_category_cached)
         self.assertIs(geo.read_cidr_file, sources.read_cidr_file)
+
+    def test_collect_bucket_preserves_source_order_and_statistics(self):
+        from unittest.mock import patch
+        from geodata import sources
+
+        mcx_sites = {"ONE": [], "TWO": []}
+        cache = {}
+        bm7_source_entries = []
+        repository_source_entries = []
+        mcx_one = [(1, "one.example")]
+        mcx_two = [(1, "two.example")]
+        bm7_domains = [(1, "bm7.example")]
+        bm7_cidrs = ["192.0.2.0/24"]
+        extras = [(1, "extra.example")]
+        extra_cidrs = ["198.51.100.0/24"]
+
+        with patch.object(
+            sources, "load_mcx_site", side_effect=[mcx_one, mcx_two]
+        ) as mcx_loader, patch.object(
+            sources,
+            "load_bm7_category_cached",
+            return_value=(bm7_domains, bm7_cidrs),
+        ) as bm7_loader:
+            domains, cidrs = geo.collect_bucket(
+                mcx_sites,
+                ["ONE", "TWO"],
+                ["Category"],
+                cache,
+                Path("bm7"),
+                bm7_source_entries,
+                extras,
+                extra_cidrs,
+                repository_source_entries,
+            )
+
+        self.assertEqual(
+            domains,
+            mcx_one + mcx_two + bm7_domains + extras,
+        )
+        self.assertEqual(cidrs, bm7_cidrs + extra_cidrs)
+        self.assertEqual(repository_source_entries, extras)
+        mcx_loader.assert_any_call(mcx_sites, "ONE")
+        mcx_loader.assert_any_call(mcx_sites, "TWO")
+        bm7_loader.assert_called_once_with(
+            cache, Path("bm7"), "Category", bm7_source_entries
+        )
 
     def test_bm7_cache_loads_category_once_and_counts_domains_once(self):
         from unittest.mock import patch
