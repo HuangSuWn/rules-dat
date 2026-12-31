@@ -869,5 +869,163 @@ class GeodataFacadeTests(unittest.TestCase):
         timer.assert_not_called()
 
 
+
+class GeodataPipelineOrchestrationTests(unittest.TestCase):
+    def test_domain_pipeline_preserves_semantic_bucket_order_and_protection_inputs(self):
+        from unittest.mock import patch
+        from geodata import domain_pipeline
+
+        calls = []
+
+        def fake_bucket(
+            code, mcx_codes, bm7_cats, extra_domains=None, extra_cidrs=None,
+            excl_domains=None, excl_trie=None, exclusion_label=None,
+            extra_domain_source=None, *, context, state,
+        ):
+            calls.append({
+                "code": code,
+                "mcx_codes": list(mcx_codes),
+                "bm7_cats": list(bm7_cats),
+                "extra_domains": list(extra_domains or []),
+                "excl_domains": set(excl_domains or []),
+                "excl_trie": excl_trie,
+            })
+            entries = [(constants.T_DOMAIN, f"{code}.example")]
+            state.merged_sites[code] = entries
+            state.domain_bucket_stats[code] = {
+                "raw": 1, "exact": 1, "excluded": 0, "subsumed": 0, "final": 1,
+            }
+            state.domain_report.append(code)
+            return entries
+
+        sources = {
+            "Blackmatrix7": [],
+            "GitMetaio/Surfing": [],
+            "TG-Twilight/AWAvenue": [],
+            "Repository supplements": [],
+            "MetaCubeX": [],
+        }
+        with patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_bucket):
+            result = domain_pipeline.build_domain_pipeline(
+                mcx_sites={},
+                bm7_clash_dir=Path("bm7"),
+                domain_source_entries=sources,
+                surfing_custom_doms=[(constants.T_DOMAIN, "allow.example")],
+                surfing_custom_ips=["192.0.2.0/24"],
+                surfing_webrtc_doms=[(constants.T_DOMAIN, "stun.example")],
+                surfing_webrtc_ips=[],
+                aw_doms=[(constants.T_DOMAIN, "ads.example")],
+                aw_ips=[],
+            )
+
+        expected_order = [
+            "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
+            "merged-webrtc", "merged-bilibili", "merged-douyin",
+            "merged-xiaohongshu", "merged-chinamedia", "merged-openai",
+            "merged-ai", "merged-github", "merged-emby", "merged-ehentai",
+            "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
+            "merged-telegram", "merged-googlefcm", "merged-youtube",
+            "merged-google", "merged-instagram", "merged-netflix",
+            "merged-spotify", "merged-steam", "merged-apple", "merged-microsoft",
+            "merged-facebook", "merged-pikpak", "merged-asianmedia",
+            "merged-media-other", "merged-dev-other", "merged-social-other",
+            "merged-games-other", "merged-tech-other", "merged-cn", "merged-overseas",
+        ]
+        self.assertEqual([item["code"] for item in calls], expected_order)
+        self.assertEqual(list(result.merged_sites), expected_order)
+        self.assertEqual(result.domain_report, expected_order)
+        self.assertEqual(len(result.domain_bucket_stats), len(expected_order))
+        self.assertEqual(result.protected_core_overseas_entries, [
+            (constants.T_DOMAIN, f"{category_bucket}.example")
+            for category_bucket in (
+                "merged-openai", "merged-ai", "merged-github", "merged-ehentai",
+                "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
+                "merged-telegram", "merged-youtube", "merged-google",
+                "merged-googlefcm", "merged-instagram", "merged-netflix",
+                "merged-spotify", "merged-facebook", "merged-pikpak",
+                "merged-steam", "merged-apple", "merged-microsoft",
+            )
+        ] + list(domain_pipeline.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS))
+        ads_call = next(item for item in calls if item["code"] == "merged-ads")
+        self.assertIn((constants.T_DOMAIN, "allow.example"), ads_call["excl_domains"])
+        self.assertTrue(ads_call["excl_trie"] is not None)
+        overseas_call = calls[-1]
+        self.assertEqual(overseas_call["code"], "merged-overseas")
+        self.assertTrue(overseas_call["excl_trie"] is not None)
+        self.assertEqual(result.bm7_cache, {})
+
+    def test_ip_pipeline_preserves_service_first_cn_seven_source_and_overseas_order(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from geodata import ip_pipeline
+
+        calls = []
+        source_data = SimpleNamespace(
+            ipinfo_cn_cidrs=["ipinfo"],
+            hackl0us_cn_cidrs=["hackl0us"],
+            shelby_cn_v4_cidrs=["shelby-v4"],
+            shelby_cn_v6_cidrs=["shelby-v6"],
+            clang_cn_v6_cidrs=["clang-v6"],
+            source_entries={"IPinfo Lite": ["ipinfo"]},
+            raw_cidrs=["cn-raw"],
+        )
+
+        def fake_bucket(code, raw_cidrs, public_only=True, excl_v4=None, excl_v6=None, *, state):
+            calls.append((code, list(raw_cidrs), public_only, excl_v4, excl_v6))
+            state.merged_ips[code] = []
+            state.ip_bucket_stats[code] = {}
+            return [], []
+
+        bm7_cache = {}
+        bm7_bucket_ips = {}
+        domain_sources = {"Blackmatrix7": []}
+        expected_cn_call = (
+            None, bm7_cache, Path("bm7"), {}, bm7_bucket_ips, domain_sources["Blackmatrix7"],
+            Path("hackl0us"), Path("shelby-v4"), Path("shelby-v6"), Path("clang-v6"),
+        )
+        with patch.object(ip_pipeline, "build_ip_bucket_impl", side_effect=fake_bucket), patch.object(
+            ip_pipeline, "load_cn_ip_sources", return_value=source_data
+        ) as load_sources:
+            result = ip_pipeline.build_ip_pipeline(
+                mcx_ips={},
+                bm7_bucket_ips=bm7_bucket_ips,
+                bm7_cache=bm7_cache,
+                bm7_clash_dir=Path("bm7"),
+                domain_source_entries=domain_sources,
+                ipinfo_lite_csv=None,
+                hackl0us_cn=Path("hackl0us"),
+                shelby_cn_v4=Path("shelby-v4"),
+                shelby_cn_v6=Path("shelby-v6"),
+                clang_cn_v6=Path("clang-v6"),
+            )
+
+        load_sources.assert_called_once_with(*expected_cn_call)
+        self.assertEqual([item[0] for item in calls], [
+            "merged-telegram-ip", "merged-twitter-ip", "merged-openai-ip",
+            "merged-ai-ip", "merged-youtube-ip", "merged-googlefcm-ip",
+            "merged-google-ip", "merged-netflix-ip", "merged-spotify-ip",
+            "merged-facebook-ip", "merged-apple-ip", "merged-ehentai-ip",
+            "merged-asianmedia-ip", "merged-bilibili-ip", "merged-lan-ip",
+            "merged-webrtc-ip", "merged-ads-ip", "CN", "merged-overseas-ip",
+        ])
+        self.assertTrue(calls[14][2] is False)
+        self.assertTrue(calls[17][2] is True)
+        self.assertTrue(calls[18][2] is True)
+        self.assertEqual(result.merged_ips, {
+            "merged-telegram-ip": [], "merged-twitter-ip": [], "merged-openai-ip": [],
+            "merged-ai-ip": [], "merged-youtube-ip": [], "merged-googlefcm-ip": [],
+            "merged-google-ip": [], "merged-netflix-ip": [], "merged-spotify-ip": [],
+            "merged-facebook-ip": [], "merged-apple-ip": [], "merged-ehentai-ip": [],
+            "merged-asianmedia-ip": [], "merged-bilibili-ip": [], "merged-lan-ip": [],
+            "merged-webrtc-ip": [], "merged-ads-ip": [], "CN": [],
+            "cn-v4": [], "cn-v6": [], "merged-overseas-ip": [],
+        })
+        self.assertIs(result.cn_ip_source_entries, source_data.source_entries)
+        self.assertEqual(result.ipinfo_cn_cidrs, ["ipinfo"])
+        self.assertEqual(result.hackl0us_cn_cidrs, ["hackl0us"])
+        self.assertEqual(result.shelby_cn_v4_cidrs, ["shelby-v4"])
+        self.assertEqual(result.shelby_cn_v6_cidrs, ["shelby-v6"])
+        self.assertEqual(result.clang_cn_v6_cidrs, ["clang-v6"])
+
 if __name__ == "__main__":
     unittest.main()
