@@ -268,3 +268,13 @@ suffix:clicli.wang
 suffix:nyafun.net
 suffix:bgm.girigirilove.com
 suffix:piliacg.cn
+
+# 网易云音乐 UGC 视频专用分发主机（仅收录视频对象存储主机）
+full:netease.ugcvideoss.ourdvs.com
+
+# 黑木耳影视资源站：官网及明确的视频采集 API 主机
+suffix:heimuer.tv
+full:json02.heimuer.xyz
+full:xml02.heimuer.xyz
+full:json.heimuer.xyz
+full:xml.heimuer.xyz

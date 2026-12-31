@@ -174,6 +174,41 @@ class GeodataFacadeTests(unittest.TestCase):
             video_entries,
         )
 
+    def test_video_custom_domains_include_netease_ugc_and_heimuer_video_hosts(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = sources.load_custom_geosite(video_file)["video"]
+        video_domains = {domain for _, domain in video_entries}
+
+        # Only the exact NetEase UGC video host is imported, not its music or parent domains.
+        self.assertIn(
+            (constants.T_FULL, "netease.ugcvideoss.ourdvs.com"),
+            video_entries,
+        )
+
+        self.assertIn("heimuer.tv", video_domains)
+        self.assertTrue({
+            (constants.T_FULL, "json02.heimuer.xyz"),
+            (constants.T_FULL, "xml02.heimuer.xyz"),
+            (constants.T_FULL, "json.heimuer.xyz"),
+            (constants.T_FULL, "xml.heimuer.xyz"),
+        }.issubset(set(video_entries)))
+
+        # Do not widen video routing to generic NetEase, cloud, or unverified mirrors.
+        self.assertTrue({
+            "netease.com",
+            "163yun.com",
+            "ourdvs.com",
+            "heimuer.xyz",
+            "ddys.pro",
+            "anfuns.org",
+            "agedm.org",
+            "libvio.cloud",
+            "wogg.net",
+            "thehanju.com",
+            "aliyuncs.com",
+            "akamaized.net",
+        }.isdisjoint(video_domains))
+
     def test_video_custom_domains_include_additional_anime_streaming_sites(self):
         video_file = Path(__file__).resolve().parents[1] / "geosite"
         video_entries = sources.load_custom_geosite(video_file)["video"]
