@@ -452,9 +452,3 @@ def match_domain_regex(domain, regex):
     """
     return bool(re.search(regex, domain))
 
-
-def match_domain_suffix_regex(suffix, regex):
-    """
-    用于匹配 domain_suffix 的正则表达式，确保是匹配后缀
-    """
-    return bool(re.match(f"^{regex}$", suffix))
