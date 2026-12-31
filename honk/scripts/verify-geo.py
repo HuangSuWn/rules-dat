@@ -15,8 +15,8 @@ dist = Path(sys.argv[1])
 gs_path = dist / "geosite.dat"
 gi_path = dist / "geoip.dat"
 
-excluded_geosite_categories = bg.load_excluded_geosite_categories()
-effectively_excluded_geosite_categories = bg.load_effective_excluded_geosite_categories()
+excluded_geoip_categories = bg.load_excluded_categories()
+excluded_geosite_categories = bg.load_effective_excluded_geosite_categories()
 min_geosite_size = 1_000_000 if excluded_geosite_categories else 4_000_000
 assert gs_path.stat().st_size > min_geosite_size, f"geosite.dat too small: {gs_path.stat().st_size}"
 assert gi_path.stat().st_size > 10_000_000, f"geoip.dat too small: {gi_path.stat().st_size}"
@@ -38,10 +38,13 @@ required_site_sources = [
     "merged-dev-other", "merged-social-other", "merged-games-other",
     "merged-tech-other", "merged-cn", "merged-overseas", "private", "cn",
 ]
+priority_aliases = bg.load_geosite_category_aliases()
 required_sites = sorted({
     bg.output_category_code(code)
     for code in required_site_sources
-    if bg.output_category_code(code) not in effectively_excluded_geosite_categories
+    if priority_aliases.get(
+        bg.output_category_code(code), bg.output_category_code(code)
+    ) not in excluded_geosite_categories
 })
 # Priority filtering may empty lower-priority categories when their
 # selectors are covered by earlier enabled categories. Explicitly excluded
@@ -56,7 +59,11 @@ required_ip_sources = [
     "merged-spotify-ip", "merged-facebook-ip", "merged-apple-ip", "merged-ehentai-ip",
     "merged-asianmedia-ip", "merged-bilibili-ip", "merged-overseas-ip",
 ]
-required_ips = sorted({bg.output_category_code(code, geoip=True) for code in required_ip_sources})
+required_ips = sorted({
+    bg.output_category_code(code, geoip=True)
+    for code in required_ip_sources
+    if bg.output_category_code(code, geoip=True) not in excluded_geoip_categories
+})
 for code in required_ips:
     cnt = len(ips.get(code) or [])
     assert cnt > 0, f"missing or empty geoip code: {code}"
@@ -95,6 +102,8 @@ if "cn" in sites:
     )
 if "ads" not in excluded_geosite_categories:
     assert len(sites.get("ads", [])) > 20_000, f"ads unexpectedly small: {len(sites.get('ads', []))}"
+if "video" not in excluded_geosite_categories:
+    bg.validate_video_geosite_count(sites, priority_aliases)
 
 site_priority_probe = {
     code: list(entries) for code, entries in sites.items()
@@ -102,7 +111,6 @@ site_priority_probe = {
 # Use the same rename aliases as the builder: renamed source categories share
 # their target category's priority tier during both build and verification.
 priority_categories = bg.load_geosite_category_priority()
-priority_aliases = bg.load_geosite_category_aliases()
 assert bg.apply_geosite_category_priority(
     site_priority_probe, priority_categories, priority_aliases
 ) == 0, (
@@ -113,7 +121,7 @@ ip_protection = bg.protect_core_overseas_geoip(ip_probe)
 assert not ip_protection.get("cn", {}).get("adjusted", 0), (
     "geoip:cn overlaps protected overseas service networks"
 )
-assert len(ips["cn"]) > 8_000, f"geoip:cn unexpectedly small: {len(ips['cn'])}"
+bg.validate_cn_geoip_count(ips)
 assert len(ips["cn-v4"]) > 5_000, f"geoip:cn-v4 unexpectedly small: {len(ips['cn-v4'])}"
 assert len(ips["cn-v6"]) > 2_000, f"geoip:cn-v6 unexpectedly small: {len(ips['cn-v6'])}"
 
