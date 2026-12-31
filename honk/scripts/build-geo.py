@@ -39,6 +39,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
 from shared.rule_engine import (  # noqa: E402
+    SuffixTrie,
     collapse_networks,
     deduplicate_domain_entries,
     normalize_domain,
@@ -78,6 +79,7 @@ from geodata.domains import clean_regex, dedup_domains
 from geodata.network import collapse_cidrs, is_public_net, subtract_networks
 
 from geodata.sources import (
+    collect_bucket,
     load_bm7_category,
     load_custom_geoip,
     load_custom_geosite,
