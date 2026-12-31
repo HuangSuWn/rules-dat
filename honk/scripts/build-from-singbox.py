@@ -67,7 +67,7 @@ def convert_geosite(
     for code, data in read_rule_files(directory, ("geositeip-", "geosite-")):
         code = geo.output_category_code(code)
         stats["files"] += 1
-        if code in excluded or category_aliases.get(code, code) in excluded:
+        if category_aliases.get(code, code) in excluded:
             stats["excluded_files"] += 1
         entries: list[tuple[int, str]] = []
         for rule_index, rule in enumerate(data["rules"], 1):
@@ -123,7 +123,7 @@ def convert_geosite(
     stats["geolocation_not_cn_entries_removed"] = geo.protect_geolocation_not_cn(merged)
 
     for code in list(merged):
-        if code in excluded or category_aliases.get(code, code) in excluded:
+        if category_aliases.get(code, code) in excluded:
             merged.pop(code, None)
     if not merged:
         raise ValueError("No supported domain rules remain after configured exclusions")
