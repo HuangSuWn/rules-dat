@@ -84,7 +84,7 @@ from geodata.sources import (
     load_mcx_ip,
     load_mcx_site,
     parse_rule_text,
-    read_bm7_category_cached,
+    load_bm7_category_cached,
     read_ipinfo_lite_cn,
     read_cidr_file,
 )
