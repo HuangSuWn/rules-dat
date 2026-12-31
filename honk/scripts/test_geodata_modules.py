@@ -103,9 +103,9 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertEqual(
             merged_sites["video"],
             [
-                (constants.T_DOMAIN, "duplicate.example"),
-                (constants.T_DOMAIN, "existing.example"),
                 (constants.T_DOMAIN, "video.example"),
+                (constants.T_DOMAIN, "existing.example"),
+                (constants.T_DOMAIN, "duplicate.example"),
             ],
         )
         self.assertEqual(
