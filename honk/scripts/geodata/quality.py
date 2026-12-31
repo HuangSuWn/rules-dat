@@ -12,8 +12,8 @@ CRITICAL_CATEGORIES = {
 CRITICAL_DROP_PERCENT = 20.0
 
 _INVENTORY_MARKER = "【最终分类统计】"
-_HEADER_RE = re.compile(r"^(geosite|geoip)\\.dat\\s*[：:]\\s*([0-9][0-9,]*)\\s*个分类$")
-_CATEGORY_RE = re.compile(r"^\\s*-\\s*(\\S+)\\s*[：:]\\s*([0-9][0-9,]*)\\s*$")
+_HEADER_RE = re.compile(r"^(geosite|geoip)\.dat\s*[：:]\s*([0-9][0-9,]*)\s*个分类$")
+_CATEGORY_RE = re.compile(r"^\s*-\s*(\S+)\s*[：:]\s*([0-9][0-9,]*)\s*$")
 
 
 def load_category_inventory(path: str | Path) -> dict[str, dict[str, int]]:
@@ -173,18 +173,16 @@ def format_category_diff_report(
             if item["change_type"] == "added":
                 detail = f"{previous} → {current}（新增分类）"
             elif item["change_type"] == "removed":
-                detail = f"{previous} → {current}（移除分类，-100.0%）"
+                suffix = "，-100.0%" if item["previous"] else ""
+                detail = f"{previous} → {current}（移除分类{suffix}）"
             else:
                 delta = item["delta"]
-                percent = (
-                    (delta * 100.0 / item["previous"])
-                    if item["previous"]
-                    else 0.0
-                )
-                detail = (
-                    f"{previous} → {current}（"
-                    f"{delta:+,}，{percent:+.1f}%）"
-                )
+                if item["previous"]:
+                    percent = delta * 100.0 / item["previous"]
+                    change_label = f"{delta:+,}，{percent:+.1f}%"
+                else:
+                    change_label = f"{delta:+,}，原数量为 0"
+                detail = f"{previous} → {current}（{change_label}）"
             marker = "【关键】" if item["critical"] else ""
             lines.append(
                 f"  {dataset}:{item['category']} {marker}{detail}"
