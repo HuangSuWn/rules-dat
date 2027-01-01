@@ -267,6 +267,7 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertTrue({
             (constants.T_DOMAIN, "byteimg.com"),
             (constants.T_DOMAIN, "bdxiguaimg.com"),
+            (constants.T_DOMAIN, "biliimg.com"),
             (constants.T_DOMAIN, "baomitu.com"),
             (constants.T_DOMAIN, "zijieapi.com"),
             (constants.T_DOMAIN, "dcarapi.com"),
@@ -348,7 +349,6 @@ class GeodataFacadeTests(unittest.TestCase):
             "category-cdn-cn",
             "category-game-platforms-download",
             "category-android-app-download",
-            "bilibili-cdn",
         ):
             self.assertIn(category, asset_bucket["args"][0])
         self.assertEqual(

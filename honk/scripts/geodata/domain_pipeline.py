@@ -161,7 +161,6 @@ def build_domain_pipeline(
             "category-cdn-cn",
             "category-game-platforms-download",
             "category-android-app-download",
-            "bilibili-cdn",
         ],
         list(ASSETS_EXTRA_BM7_CATEGORIES),
         extra_domains=asset_extra_domains or [],
@@ -171,7 +170,7 @@ def build_domain_pipeline(
     resource_exclusions_trie = build_trie_from_entries(resource_exclusions)
 
     
-    # 3.5 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
+    # 3.6 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
     ov_openai = build_domain_bucket("merged-openai", ["openai"], ["OpenAI"])
     ov_ai = build_domain_bucket(
         "merged-ai",
@@ -384,7 +383,7 @@ def build_domain_pipeline(
         list(CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
     )
     
-    # 3.6 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
+    # 3.7 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
     # CN 是核心大陆直连分类。先完整收集大陆来源，再按
     # honk/config.json 中的 geosite_category_priority 统一扣减低优先级分类。
     merged_cn = build_domain_bucket(
@@ -393,7 +392,7 @@ def build_domain_pipeline(
         ["ChinaMax", "Direct", "Cloud/CloudCN", "ChinaMedia"],
     )
     
-    # 3.7 海外全量兜底域名（MetaCubeX geolocation-!cn + bm7 Global + Proxy）
+    # 3.8 海外全量兜底域名（MetaCubeX geolocation-!cn + bm7 Global + Proxy）
     # 扣减所有已在前序规则出现的专属海外桶 + 大陆镜像 + 大陆全量，消除跨桶重复
     all_already_classified = (
         cn_mirror
