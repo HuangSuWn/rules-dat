@@ -982,7 +982,7 @@ class BM7SourceValidationTests(unittest.TestCase):
     def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
         self.assertEqual(
             geo.load_geosite_category_priority(),
-            ("private", "lan", "video", "assets", "cn"),
+            ("private", "lan", "video", "games", "assets", "cn"),
         )
         with tempfile.TemporaryDirectory() as tmp:
             config_path = Path(tmp) / "config.json"
