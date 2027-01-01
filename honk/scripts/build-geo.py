@@ -76,7 +76,6 @@ from geodata.sources import (
     collect_bucket,
     load_bm7_category,
     load_custom_geoip,
-    load_custom_geosite,
     load_mcx_ip,
     load_mcx_site,
     parse_rule_text,
