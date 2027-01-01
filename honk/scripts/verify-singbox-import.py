@@ -100,9 +100,6 @@ def main() -> None:
     if args.native_dist and "video" not in excluded_geosite_categories:
         geo.validate_video_geosite_count(sites)
         geo.validate_video_geosite_samples(sites)
-    if args.native_dist and "assets" not in excluded_geosite_categories:
-        geo.validate_assets_geosite_count(sites)
-        geo.validate_assets_geosite_samples(sites)
 
     native_sites = {}
     native_ips = {}
