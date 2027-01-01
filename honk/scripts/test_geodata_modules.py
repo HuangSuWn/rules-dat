@@ -1147,7 +1147,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
             code, mcx_codes, bm7_cats, extra_domains=None, extra_cidrs=None,
             excl_domains=None, excl_trie=None, exclusion_label=None,
             extra_domain_source=None, *, context, state, cn_domains=None,
-            cn_derived_domains=None,
+            cn_derived_domains=None, exclude_domain_matcher=None,
         ):
             calls.append({
                 "code": code,
@@ -1156,6 +1156,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
                 "extra_domains": list(extra_domains or []),
                 "cn_domains": list(cn_domains) if cn_domains is not None else None,
                 "cn_derived_domains": list(cn_derived_domains or []),
+                "exclude_domain_matcher": exclude_domain_matcher,
                 "excl_domains": set(excl_domains or []),
                 "excl_trie": excl_trie,
             })
@@ -1225,6 +1226,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         ]
         video_call = next(item for item in calls if item["code"] == "merged-video")
         self.assertEqual(video_call["cn_domains"], cn_domains)
+        self.assertIs(video_call["exclude_domain_matcher"], domain_pipeline.discovery.is_game_domain)
         self.assertEqual(video_call["mcx_codes"], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
         self.assertIn("BiliBili", video_call["bm7_cats"])
         self.assertIn("DouYin", video_call["bm7_cats"])
