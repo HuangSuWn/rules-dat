@@ -71,68 +71,8 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
 )
 
 
-# Game candidates are classified separately and restricted to the current CN inventory.
-CHINA_GAMES_MCX_CATEGORIES = (
-    "category-games",
-    "category-games-cn",
-    "category-games@cn",
-    "category-game-platforms-download",
-    "bilibili-game",
-    "steam@cn",
-)
-CHINA_GAMES_EXTRA_BM7_CATEGORIES = (
-    "Game",
-    "Game/GameDownload",
-    "Game/GameDownloadCN",
-    "17173",
-    "178",
-    "2KGames",
-    "3dm",
-    "4399",
-    "Ali213",
-    "Assassin'sCreed",
-    "Battle",
-    "BianFeng",
-    "Blizzard",
-    "DiabloIII",
-    "EA",
-    "Epic",
-    "Garena",
-    "Hearthstone",
-    "HoYoverse",
-    "Majsoul",
-    "Nintendo",
-    "Origin",
-    "Overwatch",
-    "PlayStation",
-    "Riot",
-    "Rockstar",
-    "StarCraftII",
-    "Steam",
-    "SteamCN",
-    "Supercell",
-    "TapTap",
-    "UBI",
-    "Ubisoft",
-    "WildRift",
-    "WorldofWarcraft",
-    "Xbox",
-)
-# Only domain-based, resource-focused upstream sources are added here.
-# Every candidate is intersected with the current CN domain inventory.
-ASSETS_EXTRA_BM7_CATEGORIES = (
-    "Akamai",
-    "BaiShanYunKeJi",
-    "Bootcss",
-    "Cloudflarecn",
-    "Download",
-    "QiNiuYun",
-    "SystemOTA",
-    "UPYun",
-    "WangSuKeJi",
-    "Xunlei",
-    "YunFanJiaSu",
-)
+# Games and Assets sources are discovered dynamically at build time from current CN data and upstream catalogs.
+
 
 # 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
 EXTRA_NON_PUBLIC_V4 = [

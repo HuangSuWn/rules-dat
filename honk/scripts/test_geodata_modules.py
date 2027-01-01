@@ -9,7 +9,7 @@ geo = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(geo)
 
-from geodata import buckets, build_reports, codec, config, constants, custom, domain_pipeline, domains, finalize, ip_buckets, network, reporting, sources
+from geodata import buckets, build_reports, codec, config, constants, custom, discovery, domain_pipeline, domains, finalize, ip_buckets, network, reporting, sources
 
 
 class GeodataFacadeTests(unittest.TestCase):
@@ -81,6 +81,73 @@ class GeodataFacadeTests(unittest.TestCase):
             len(entries),
         )
 
+    def test_semantic_discovery_uses_live_cn_and_upstream_catalogs(self):
+        mcx_sites = {
+            "CATEGORY-GAMES-CN": [],
+            "CATEGORY-GAME-PLATFORMS-DOWNLOAD": [],
+            "CATEGORY-CDN-CN": [],
+            "CATEGORY-ANDROID-APP-DOWNLOAD": [],
+            "CATEGORY-ADS-ALL": [],
+            "YOUTUBE": [],
+        }
+        self.assertEqual(
+            discovery.discover_mcx_category_specs(mcx_sites, "games"),
+            ["CATEGORY-GAME-PLATFORMS-DOWNLOAD", "CATEGORY-GAMES-CN"],
+        )
+        self.assertEqual(
+            discovery.discover_mcx_category_specs(mcx_sites, "assets"),
+            ["CATEGORY-ANDROID-APP-DOWNLOAD", "CATEGORY-CDN-CN"],
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixtures = {
+                "Game/GameDownload": "GameDownload_Classical.yaml",
+                "Cloud/CloudCN": "CloudCN_Classical.yaml",
+                "QiNiuYun": "QiNiuYun.yaml",
+                "Unrelated": "Unrelated.yaml",
+            }
+            for relative, filename in fixtures.items():
+                category_dir = root / relative
+                category_dir.mkdir(parents=True, exist_ok=True)
+                (category_dir / filename).write_text(
+                    "payload:\\n  - DOMAIN-SUFFIX,example.cn\\n",
+                    encoding="utf-8",
+                )
+            self.assertEqual(
+                discovery.discover_bm7_category_paths(root, "games"),
+                ["Game/GameDownload"],
+            )
+            self.assertEqual(
+                discovery.discover_bm7_category_paths(root, "assets"),
+                ["Cloud/CloudCN", "QiNiuYun"],
+            )
+
+        cn_entries = [
+            (constants.T_DOMAIN, "gamecdn.example.cn"),
+            (constants.T_FULL, "api.game.example.cn"),
+            (constants.T_DOMAIN, "static.example.cn"),
+            (constants.T_FULL, "img-01.example.cn"),
+            (constants.T_DOMAIN, "download.example.cn"),
+            (constants.T_DOMAIN, "ordinary.example.cn"),
+            (constants.T_KEYWORD, "game"),
+        ]
+        self.assertEqual(
+            set(discovery.discover_cn_domain_candidates(cn_entries, "games")),
+            {
+                (constants.T_DOMAIN, "gamecdn.example.cn"),
+                (constants.T_FULL, "api.game.example.cn"),
+            },
+        )
+        self.assertEqual(
+            set(discovery.discover_cn_domain_candidates(cn_entries, "assets")),
+            {
+                (constants.T_DOMAIN, "static.example.cn"),
+                (constants.T_FULL, "img-01.example.cn"),
+                (constants.T_DOMAIN, "download.example.cn"),
+            },
+        )
+
     def test_video_games_and_assets_pipeline_candidates_are_intersected_with_cn(self):
         from unittest.mock import patch
 
@@ -98,7 +165,19 @@ class GeodataFacadeTests(unittest.TestCase):
             "MetaCubeX": [], "Blackmatrix7": [], "GitMetaio/Surfing": [],
             "TG-Twilight/AWAvenue": [], "Repository supplements": [],
         }
-        with patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_build_domain_bucket):
+        with (
+            patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_build_domain_bucket),
+            patch.object(domain_pipeline.discovery, "discover_mcx_category_specs", side_effect=[
+                ["CATEGORY-GAMES-CN"], ["CATEGORY-CDN-CN"],
+            ]),
+            patch.object(domain_pipeline.discovery, "discover_bm7_category_paths", side_effect=[
+                ["Game/GameDownload"], ["Cloud/CloudCN"],
+            ]),
+            patch.object(domain_pipeline.discovery, "discover_cn_domain_candidates", side_effect=[
+                [(constants.T_DOMAIN, "game-derived.example")],
+                [(constants.T_DOMAIN, "asset-derived.example")],
+            ]),
+        ):
             domain_pipeline.build_domain_pipeline(
                 mcx_sites={}, bm7_clash_dir=Path("."), domain_source_entries=source_entries,
                 surfing_custom_doms=[], surfing_custom_ips=[], surfing_webrtc_doms=[],
@@ -113,38 +192,20 @@ class GeodataFacadeTests(unittest.TestCase):
         for code in ("merged-video", "merged-games", "merged-assets"):
             self.assertEqual(captured[code].get("cn_domains"), cn_domains)
 
-        video_bucket = captured["merged-video"]
-        self.assertEqual(video_bucket["args"][0], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
-        self.assertNotIn("bilibili-game", video_bucket["args"][0])
-        self.assertTrue(set(constants.CHINA_VIDEO_EXTRA_BM7_CATEGORIES).issubset(set(video_bucket["args"][1])))
-        self.assertIn("BiliBili", video_bucket["args"][1])
-        self.assertIn("DouYin", video_bucket["args"][1])
-        self.assertIn("XiaoHongShu", video_bucket["args"][1])
-        self.assertNotIn("ChinaMedia", video_bucket["args"][1])
-        self.assertNotIn("category-media-cn", video_bucket["args"][0])
-
         game_bucket = captured["merged-games"]
-        self.assertTrue(set(constants.CHINA_GAMES_MCX_CATEGORIES).issubset(set(game_bucket["args"][0])))
-        self.assertTrue(set(constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES).issubset(set(game_bucket["args"][1])))
-        self.assertIn("bilibili-game", game_bucket["args"][0])
-        self.assertIn("steam@cn", game_bucket["args"][0])
-        self.assertTrue(
-            {"17173", "4399", "BianFeng", "Majsoul", "SteamCN", "TapTap"}
-            .issubset(set(game_bucket["args"][1]))
+        self.assertEqual(game_bucket["args"][0], ["CATEGORY-GAMES-CN"])
+        self.assertEqual(game_bucket["args"][1], ["Game/GameDownload"])
+        self.assertEqual(
+            game_bucket["cn_derived_domains"],
+            [(constants.T_DOMAIN, "game-derived.example")],
         )
         asset_bucket = captured["merged-assets"]
-        self.assertNotIn("category-cdn-!cn", asset_bucket["args"][0])
-        for category in ("category-games-cn", "category-games@cn", "category-game-platforms-download"):
-            self.assertNotIn(category, asset_bucket["args"][0])
-        self.assertNotIn("Game/GameDownload", asset_bucket["args"][1])
-        self.assertIn("category-cdn-cn", asset_bucket["args"][0])
-        self.assertIn("category-android-app-download", asset_bucket["args"][0])
-        self.assertIn("Download", asset_bucket["args"][1])
-        self.assertTrue(
-            {"Akamai", "BaiShanYunKeJi", "Bootcss", "QiNiuYun", "UPYun", "WangSuKeJi", "Xunlei"}
-            .issubset(set(asset_bucket["args"][1]))
+        self.assertEqual(asset_bucket["args"][0], ["CATEGORY-CDN-CN"])
+        self.assertEqual(asset_bucket["args"][1], ["Cloud/CloudCN"])
+        self.assertEqual(
+            asset_bucket["cn_derived_domains"],
+            [(constants.T_DOMAIN, "asset-derived.example")],
         )
-        self.assertNotIn("extra_domains", asset_bucket)
         games_other = captured["merged-games-other"]
         self.assertIn((constants.T_DOMAIN, "merged-games.example"), games_other["excl_domains"])
         self.assertIn((constants.T_DOMAIN, "merged-assets.example"), games_other["excl_domains"])

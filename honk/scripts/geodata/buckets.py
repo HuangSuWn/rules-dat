@@ -43,6 +43,7 @@ def build_domain_bucket(
     context: DomainBucketContext,
     state: DomainBucketState,
     cn_domains: list[tuple[int, str]] | None = None,
+    cn_derived_domains: list[tuple[int, str]] | None = None,
 ) -> list[tuple[int, str]]:
     """Build one bucket while preserving the original collection/reporting order."""
     doms, cidrs = collect_bucket(
@@ -60,6 +61,8 @@ def build_domain_bucket(
             else None
         ),
     )
+    if cn_derived_domains:
+        doms.extend(cn_derived_domains)
     if cn_domains is not None:
         doms = intersect_domain_entries_with_cn(doms, cn_domains)
     deduped, stats = dedup_domains(doms, excl_domains, excl_trie)

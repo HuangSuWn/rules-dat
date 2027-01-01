@@ -9,10 +9,8 @@ from geodata.buckets import (
     DomainBucketState,
     build_domain_bucket as build_domain_bucket_impl,
 )
+from geodata import discovery
 from geodata.constants import (
-    ASSETS_EXTRA_BM7_CATEGORIES,
-    CHINA_GAMES_EXTRA_BM7_CATEGORIES,
-    CHINA_GAMES_MCX_CATEGORIES,
     CHINA_VIDEO_EXTRA_BM7_CATEGORIES,
     CHINA_VIDEO_MCX_CATEGORIES,
     CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
@@ -158,19 +156,21 @@ def build_domain_pipeline(
         cn_domains=cn_domain_universe,
     )
 
-    # 3.5 国内游戏：独立候选来源，并限制在当次构建的 CN 域名全集内。
+    # 3.5 Games：从当次 CN 域名中自动识别，并动态发现上游游戏语义分类。
     game_domains = build_domain_bucket(
         "merged-games",
-        list(CHINA_GAMES_MCX_CATEGORIES),
-        list(CHINA_GAMES_EXTRA_BM7_CATEGORIES),
+        discovery.discover_mcx_category_specs(mcx_sites, "games"),
+        discovery.discover_bm7_category_paths(bm7_clash_dir, "games"),
         cn_domains=cn_domain_universe,
+        cn_derived_domains=discovery.discover_cn_domain_candidates(cn_domain_universe, "games"),
     )
-    # 3.6 非游戏资源：图片/静态文件、共享 CDN、应用下载等。
+    # 3.6 Assets：从当次 CN 域名中自动识别，并动态发现 CDN/资源/下载/API 分类。
     asset_domains = build_domain_bucket(
         "merged-assets",
-        ["category-cdn-cn", "category-android-app-download"],
-        list(ASSETS_EXTRA_BM7_CATEGORIES),
+        discovery.discover_mcx_category_specs(mcx_sites, "assets"),
+        discovery.discover_bm7_category_paths(bm7_clash_dir, "assets"),
         cn_domains=cn_domain_universe,
+        cn_derived_domains=discovery.discover_cn_domain_candidates(cn_domain_universe, "assets"),
     )
     resource_exclusions = cn_mirror + game_domains + asset_domains
     resource_exclusions_set = set(resource_exclusions)
