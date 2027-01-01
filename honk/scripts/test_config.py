@@ -46,7 +46,7 @@ class HonkConfigValidationTests(unittest.TestCase):
 
     def test_rejects_unknown_top_level_keys(self):
         config = json.loads(json.dumps(VALID_CONFIG))
-        config["geosiet"] = ["private", "lan", "video", "cn"]
+        config["geosiet"] = ["private", "lan", "video", "assets", "cn"]
         with self.assertRaisesRegex(ValueError, "honk config has unsupported keys: geosiet"):
             validate_honk_config(config)
 
@@ -57,7 +57,7 @@ class HonkConfigValidationTests(unittest.TestCase):
             validate_honk_config(config)
 
         config = json.loads(json.dumps(VALID_CONFIG))
-        config["priority"]["geosiet"] = ["private", "lan", "video", "cn"]
+        config["priority"]["geosiet"] = ["private", "lan", "video", "assets", "cn"]
         with self.assertRaisesRegex(ValueError, "priority has unsupported keys: geosiet"):
             validate_honk_config(config)
 
@@ -82,7 +82,7 @@ class HonkConfigValidationTests(unittest.TestCase):
             "source_mode": "native",
             "exclude_categories": [],
             "exclude_geosite_categories": [],
-            "geosite_category_priority": ["private", "lan", "video", "cn"],
+            "geosite_category_priority": ["private", "lan", "video", "assets", "cn"],
             "native_geosite_categories": [],
             "native_geoip_categories": [],
             "native_geosite_rename": {},
@@ -99,7 +99,7 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_legacy_native_mapping_layout_remains_supported(self):
         config = {
             "source_mode": "native",
-            "priority": {"geosite": ["private", "lan", "video", "cn"]},
+            "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
             "native": {
                 "geosite": {"chinamedia": "video"},
                 "geoip": {"lan": "private"},

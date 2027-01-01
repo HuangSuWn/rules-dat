@@ -355,7 +355,7 @@ class GeodataFacadeTests(unittest.TestCase):
             set(constants.ASSETS_EXTRA_BM7_CATEGORIES),
             set(asset_bucket["args"][1]),
         )
-        self.assertIn(custom_asset, asset_bucket["kwargs"]["extra_domains"])
+        self.assertIn(custom_asset, asset_bucket["extra_domains"])
 
         for code in (
             "merged-steam",
@@ -367,7 +367,7 @@ class GeodataFacadeTests(unittest.TestCase):
         ):
             self.assertIn(
                 custom_asset,
-                captured[code]["kwargs"]["excl_domains"],
+                captured[code]["excl_domains"],
                 f"{code} must not reclaim the assets selector",
             )
 
@@ -786,7 +786,7 @@ class GeodataFacadeTests(unittest.TestCase):
 
         def load_priority():
             events.append("load_priority")
-            return ["private", "lan", "video", "cn"]
+            return ["private", "lan", "video", "assets", "cn"]
 
         def apply_priority(sites, priority, aliases):
             events.append("apply_priority")
@@ -1468,7 +1468,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         expected_order = [
             "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
             "merged-webrtc", "merged-bilibili", "merged-douyin",
-            "merged-xiaohongshu", "merged-chinamedia", "merged-openai",
+            "merged-xiaohongshu", "merged-chinamedia", "merged-assets", "merged-openai",
             "merged-ai", "merged-github", "merged-emby", "merged-ehentai",
             "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
             "merged-telegram", "merged-googlefcm", "merged-youtube",

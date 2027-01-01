@@ -514,7 +514,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
 
         removed = geo.apply_geosite_category_priority(
             mapping,
-            ("private", "lan", "video", "cn"),
+            ("private", "lan", "video", "assets", "cn"),
             aliases,
         )
 
@@ -990,7 +990,7 @@ class BM7SourceValidationTests(unittest.TestCase):
                 "all": ["fakeip-filter", "ai"],
                 "geosite": ["video"],
             },
-            "priority": {"geosite": ["private", "lan", "video", "cn"]},
+            "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
             "native": {
                 "geosite": {
                     "include": ["cn", "lan"],

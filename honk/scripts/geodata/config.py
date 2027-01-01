@@ -450,7 +450,7 @@ def validate_honk_config(config_source: Path | dict | None = None) -> dict:
     positions = [normalized_priority.index(name) for name in _REQUIRED_GEOSITE_PRIORITY]
     if positions != sorted(positions):
         raise ValueError(
-            "honk config priority.geosite must retain private > lan > video > cn order"
+            "honk config priority.geosite must retain private > lan > video > assets > cn order"
         )
 
     _validate_native_config(config)

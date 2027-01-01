@@ -69,7 +69,7 @@ class NativeMergeTests(unittest.TestCase):
                 "cn": [(builder.geo.T_DOMAIN, "static.asset.example", [])],
             })
             builder.geo.write_geosite(native, {
-                "assets": [selector],
+                "assets": [(selector[0], selector[1], [])],
                 "unused": [(builder.geo.T_DOMAIN, "ignored.example", [])],
             })
 
