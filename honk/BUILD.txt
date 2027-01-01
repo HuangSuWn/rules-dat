@@ -1,19 +1,19 @@
-built_at: 2027-01-01T16:59:18+08:00
-构建时间：2027-01-01T16:59:03+08:00
+built_at: 2027-01-01T17:49:57+08:00
+构建时间：2027-01-01T17:49:39+08:00
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
-原生分类合并：GeoSite 13 个，GeoIP 5 个，自定义 GeoIP 1 个
+原生分类合并：GeoSite 12 个，GeoIP 5 个，自定义 GeoIP 1 个
 分类重命名：GeoSite 3 个，GeoIP 1 个
 大陆 IP 网段保护：调整 173 个网段
-CN 优先去重：geolocation-!cn 移除 130 条
-核心海外保护：从 CN 移除 465 条重叠规则
-GeoSite 优先级：private > lan > video > games > assets > cn > 其他，移除 1962 条
+CN 优先去重：geolocation-!cn 移除 131 条
+核心海外保护：从 CN 移除 481 条重叠规则
+GeoSite 优先级：private > lan > video > games > cn > 其他，移除 1271 条
 配置排除：GeoSite ai, fakeip-filter, pixiv, youtube；GeoIP ai, fakeip-filter, pixiv, youtube
 本次合并移除：GeoSite 0 个，GeoIP 0 个分类
 
 【原生来源贡献】
-- Blackmatrix7：234,312
+- Blackmatrix7：233,753
 - GitMetaio/Surfing：38
 - Hackl0us/GeoIP2-CN：7,066
 - IPinfo Lite：92,391
@@ -25,11 +25,10 @@ GeoSite 优先级：private > lan > video > games > assets > cn > 其他，移�
 - ispip.clang.cn：1,812
 
 【最终分类统计】
-geosite.dat：11 个分类
-  - assets：970
-  - cn：111,687
+geosite.dat：10 个分类
+  - cn：112,489
   - games：1,120
-  - geolocation-!cn：29,668
+  - geolocation-!cn：29,670
   - github：50
   - google：927
   - lan：92
