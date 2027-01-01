@@ -109,6 +109,7 @@ class GeodataFacadeTests(unittest.TestCase):
 
         video_bucket = captured["merged-video"]
         self.assertEqual(video_bucket["args"][0], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
+        self.assertNotIn("bilibili-game", video_bucket["args"][0])
         self.assertTrue(set(constants.CHINA_VIDEO_EXTRA_BM7_CATEGORIES).issubset(set(video_bucket["args"][1])))
         self.assertIn("BiliBili", video_bucket["args"][1])
         self.assertIn("DouYin", video_bucket["args"][1])

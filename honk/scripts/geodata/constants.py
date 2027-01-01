@@ -41,7 +41,6 @@ PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 # Avoid the broad upstream KuaiShou list, which also contains unrelated services.
 CHINA_VIDEO_MCX_CATEGORIES = (
     "bilibili",
-    "bilibili-game",
     "douyin",
     "xiaohongshu",
 )
