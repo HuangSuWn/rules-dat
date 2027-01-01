@@ -7,8 +7,8 @@ set -Eeuo pipefail
 
 workflow_file="singbox-rules.yml"
 workflow_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_file}" --jq '.id')"
-old_run_ids="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_id}/runs?per_page=100" \
-  --jq '[.[].workflow_runs[]] | sort_by(.created_at) | reverse | .[30:][] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | .id')"
+old_run_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_id}/runs?per_page=100" \
+  --jq '.workflow_runs[]' | jq -s 'sort_by(.created_at) | reverse | .[30:][] | select(.status == "completed" and .id != (env.CURRENT_RUN_ID | tonumber)) | .id')"
 
 while IFS= read -r run_id; do
   [ -n "$run_id" ] || continue
