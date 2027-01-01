@@ -159,6 +159,9 @@ def build_domain_pipeline(
         [
             "category-cdn-!cn",
             "category-cdn-cn",
+            # Mainland game domains, including the current CN list and legacy @cn selectors.
+            "category-games-cn",
+            "category-games@cn",
             "category-game-platforms-download",
             "category-android-app-download",
         ],

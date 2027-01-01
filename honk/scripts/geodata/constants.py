@@ -115,6 +115,16 @@ ASSETS_REQUIRED_SELECTOR_GROUPS = (
         (T_FULL, "download.epicgames.com"),
         (T_DOMAIN, "steamcontent.com"),
     )),
+    ("国内游戏域名", (
+        (T_DOMAIN, "4399.com"),
+        (T_DOMAIN, "mihoyo.com"),
+        (T_DOMAIN, "biligame.com"),
+    )),
+    ("国区游戏平台", (
+        (T_DOMAIN, "steamchina.com"),
+        (T_DOMAIN, "leagueoflegends.cn"),
+        (T_DOMAIN, "xboxlive.cn"),
+    )),
     ("通用 API", (
         (T_DOMAIN, "zijieapi.com"),
         (T_DOMAIN, "dcarapi.com"),

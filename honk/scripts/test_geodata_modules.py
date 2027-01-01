@@ -347,6 +347,8 @@ class GeodataFacadeTests(unittest.TestCase):
         for category in (
             "category-cdn-!cn",
             "category-cdn-cn",
+            "category-games-cn",
+            "category-games@cn",
             "category-game-platforms-download",
             "category-android-app-download",
         ):
@@ -1497,6 +1499,15 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         cn_call = next(item for item in calls if item["code"] == "merged-cn")
         self.assertIn("category-media-cn", cn_call["mcx_codes"])
         self.assertIn("ChinaMedia", cn_call["bm7_cats"])
+        assets_call = next(item for item in calls if item["code"] == "merged-assets")
+        self.assertIn("category-games-cn", assets_call["mcx_codes"])
+        self.assertIn("category-games@cn", assets_call["mcx_codes"])
+        games_other_call = next(item for item in calls if item["code"] == "merged-games-other")
+        self.assertIn(
+            (constants.T_DOMAIN, "merged-assets.example"),
+            games_other_call["excl_domains"],
+            "domestic game domains already classified as assets must not be reclaimed by games-other",
+        )
         self.assertEqual(list(result.merged_sites), expected_order)
         self.assertEqual(result.domain_report, expected_order)
         self.assertEqual(len(result.domain_bucket_stats), len(expected_order))
