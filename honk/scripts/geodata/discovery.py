@@ -9,14 +9,16 @@ from geodata.constants import T_DOMAIN, T_FULL
 
 _GAME_CATEGORY_TOKENS = frozenset({"game", "games", "gaming"})
 _ASSET_CATEGORY_TOKENS = frozenset({
-    "api", "asset", "assets", "cdn", "cloud", "cloudflare", "css", "download",
-    "downloads", "file", "files", "firmware", "font", "fonts", "image", "images",
-    "img", "js", "ota", "oss", "package", "packages", "pic", "photo", "resource",
-    "resources", "res", "static", "storage", "update", "upload", "uploads", "yun",
+    "api", "asset", "assets", "cdn", "cloud", "cloudflare", "css", "file",
+    "files", "firmware", "font", "fonts", "image", "images", "img", "js", "ota",
+    "oss", "package", "packages", "pic", "photo", "resource", "resources", "res",
+    "static", "storage", "update", "upload", "uploads", "yun",
 })
+_ASSET_DOMAIN_TOKENS = _ASSET_CATEGORY_TOKENS | {"download", "downloads"}
+_ASSET_EXCLUDED_CATEGORY_TOKENS = frozenset({"bt", "pt", "private", "torrent", "tracker"})
 _GAME_DOMAIN_PREFIXES = ("game", "games", "gaming")
-_ASSET_DOMAIN_PREFIXES = tuple(sorted(_ASSET_CATEGORY_TOKENS - {"res", "file", "files", "pic", "photo", "css", "js", "font", "fonts"}, key=len, reverse=True))
-_ASSET_HEADING_RE = re.compile(r"(?:cdn|静态|图片|图床|资源|云|存储|下载|文件|加速)", re.I)
+_ASSET_DOMAIN_PREFIXES = tuple(sorted(_ASSET_DOMAIN_TOKENS - {"res", "file", "files", "pic", "photo", "css", "js", "font", "fonts"}, key=len, reverse=True))
+_ASSET_HEADING_RE = re.compile(r"(?:cdn|静态|图片|图床|资源|云|存储|文件|加速)", re.I)
 _GAME_HEADING_RE = re.compile(r"(?:游戏|手游|网游|游戏平台|游戏中心)", re.I)
 _SUPPORTED_BM7_SUFFIXES = (
     "_Classical.yaml",
@@ -47,7 +49,7 @@ def discover_mcx_category_specs(
     for code in mcx_sites:
         tokens = set(re.split(r"[^a-z0-9]+", str(code).lower()))
         tokens.discard("")
-        if semantic == "assets" and tokens & _GAME_CATEGORY_TOKENS:
+        if semantic == "assets" and tokens & (_GAME_CATEGORY_TOKENS | _ASSET_EXCLUDED_CATEGORY_TOKENS):
             continue
         if tokens & wanted:
             found.append(str(code))
@@ -107,7 +109,7 @@ def discover_bm7_category_paths(clash_dir: Path, semantic: str) -> list[str]:
                 or bool(tokens & _ASSET_CATEGORY_TOKENS)
                 or bool(_ASSET_HEADING_RE.search(heading))
             )
-            if tokens & _GAME_CATEGORY_TOKENS:
+            if tokens & (_GAME_CATEGORY_TOKENS | _ASSET_EXCLUDED_CATEGORY_TOKENS):
                 matched = False
         if matched:
             found.add(relative)
@@ -122,11 +124,18 @@ def _domain_labels(value: str) -> tuple[str, ...]:
 def _matches_game_domain(value: str) -> bool:
     for label in _domain_labels(value):
         tokens = set(re.split(r"[^a-z0-9]+", label))
+        if "game" in label:
+            return True
         if tokens & _GAME_CATEGORY_TOKENS:
             return True
         if label.startswith(_GAME_DOMAIN_PREFIXES):
             return True
     return False
+
+
+def is_game_domain(value: str) -> bool:
+    """Return whether a hostname or selector contains an unambiguous game signal."""
+    return _matches_game_domain(value)
 
 
 def _matches_asset_domain(value: str) -> bool:

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Callable
 
 from geodata.codec import output_category_code
 from geodata.domains import dedup_domains, intersect_domain_entries_with_cn
@@ -44,6 +45,7 @@ def build_domain_bucket(
     state: DomainBucketState,
     cn_domains: list[tuple[int, str]] | None = None,
     cn_derived_domains: list[tuple[int, str]] | None = None,
+    exclude_domain_matcher: Callable[[str], bool] | None = None,
 ) -> list[tuple[int, str]]:
     """Build one bucket while preserving the original collection/reporting order."""
     doms, cidrs = collect_bucket(
@@ -61,6 +63,12 @@ def build_domain_bucket(
             else None
         ),
     )
+    if exclude_domain_matcher is not None:
+        doms = [
+            (kind, value)
+            for kind, value in doms
+            if not exclude_domain_matcher(value)
+        ]
     if cn_derived_domains:
         doms.extend(cn_derived_domains)
     if cn_domains is not None:

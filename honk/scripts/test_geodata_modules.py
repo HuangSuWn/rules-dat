@@ -88,6 +88,8 @@ class GeodataFacadeTests(unittest.TestCase):
             "CATEGORY-GAME-PLATFORMS-DOWNLOAD": [],
             "CATEGORY-CDN-CN": [],
             "CATEGORY-ANDROID-APP-DOWNLOAD": [],
+            "CATEGORY-BT-DOWNLOAD": [],
+            "CATEGORY-PRIVATE-TRACKER": [],
             "CATEGORY-ADS-ALL": [],
             "YOUTUBE": [],
         }
@@ -97,7 +99,7 @@ class GeodataFacadeTests(unittest.TestCase):
         )
         self.assertEqual(
             discovery.discover_mcx_category_specs(mcx_sites, "assets"),
-            ["CATEGORY-ANDROID-APP-DOWNLOAD", "CATEGORY-CDN-CN"],
+            ["CATEGORY-CDN-CN"],
         )
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -106,6 +108,9 @@ class GeodataFacadeTests(unittest.TestCase):
                 "Game/GameDownload": "GameDownload_Classical.yaml",
                 "Cloud/CloudCN": "CloudCN_Classical.yaml",
                 "QiNiuYun": "QiNiuYun.yaml",
+                "PrivateTracker": "PrivateTracker.list",
+                "Download": "Download.list",
+                "DownloadCDN": "DownloadCDN.list",
                 "Unrelated": "Unrelated.yaml",
             }
             for relative, filename in fixtures.items():
@@ -115,13 +120,16 @@ class GeodataFacadeTests(unittest.TestCase):
                     "payload:\n  - DOMAIN-SUFFIX,example.cn\n",
                     encoding="utf-8",
                 )
+            (root / "PrivateTracker" / "README.md").write_text("# PT下载\n", encoding="utf-8")
+            (root / "Download" / "README.md").write_text("# Download\n", encoding="utf-8")
+            (root / "DownloadCDN" / "README.md").write_text("# 下载 CDN\n", encoding="utf-8")
             self.assertEqual(
                 discovery.discover_bm7_category_paths(root, "games"),
                 ["Game/GameDownload"],
             )
             self.assertEqual(
                 discovery.discover_bm7_category_paths(root, "assets"),
-                ["Cloud/CloudCN", "QiNiuYun"],
+                ["Cloud/CloudCN", "DownloadCDN", "QiNiuYun"],
             )
 
         cn_entries = [
@@ -130,6 +138,9 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_DOMAIN, "static.example.cn"),
             (constants.T_FULL, "img-01.example.cn"),
             (constants.T_DOMAIN, "download.example.cn"),
+            (constants.T_DOMAIN, "bilibiligame.cn"),
+            (constants.T_DOMAIN, "biligame.com"),
+            (constants.T_DOMAIN, "dyhgames.com"),
             (constants.T_DOMAIN, "ordinary.example.cn"),
             (constants.T_KEYWORD, "game"),
         ]
@@ -138,6 +149,9 @@ class GeodataFacadeTests(unittest.TestCase):
             {
                 (constants.T_DOMAIN, "gamecdn.example.cn"),
                 (constants.T_FULL, "api.game.example.cn"),
+                (constants.T_DOMAIN, "bilibiligame.cn"),
+                (constants.T_DOMAIN, "biligame.com"),
+                (constants.T_DOMAIN, "dyhgames.com"),
             },
         )
         self.assertEqual(
@@ -148,6 +162,10 @@ class GeodataFacadeTests(unittest.TestCase):
                 (constants.T_DOMAIN, "download.example.cn"),
             },
         )
+        self.assertTrue(discovery.is_game_domain("bilibiligame.cn"))
+        self.assertTrue(discovery.is_game_domain("biligame.com"))
+        self.assertTrue(discovery.is_game_domain("dyhgames.com"))
+        self.assertFalse(discovery.is_game_domain("uposdash-302-bilivideo.yfcdn.net"))
 
     def test_video_games_and_assets_pipeline_candidates_are_intersected_with_cn(self):
         from unittest.mock import patch
@@ -192,6 +210,10 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertLess(list(captured).index("merged-cn"), list(captured).index("merged-video"))
         for code in ("merged-video", "merged-games", "merged-assets"):
             self.assertEqual(captured[code].get("cn_domains"), cn_domains)
+        self.assertIs(
+            captured["merged-video"].get("exclude_domain_matcher"),
+            discovery.is_game_domain,
+        )
 
         game_bucket = captured["merged-games"]
         self.assertEqual(game_bucket["args"][0], ["CATEGORY-GAMES-CN"])
@@ -822,6 +844,48 @@ class GeodataFacadeTests(unittest.TestCase):
         )
         self.assertEqual(output.getvalue(), expected_line + "\n")
         self.assertEqual(state.domain_report, [expected_line.strip()])
+
+    def test_build_domain_bucket_filters_excluded_semantic_domains(self):
+        from unittest.mock import patch
+
+        context = buckets.DomainBucketContext(
+            mcx_sites={},
+            bm7_cache={},
+            bm7_clash_dir=Path("bm7"),
+            domain_source_entries={"Blackmatrix7": []},
+        )
+        state = buckets.DomainBucketState({}, {}, [], {})
+        raw_domains = [
+            (constants.T_DOMAIN, "bilibili.com"),
+            (constants.T_DOMAIN, "bilibiligame.cn"),
+            (constants.T_DOMAIN, "biligame.com"),
+            (constants.T_FULL, "uposdash-302-bilivideo.yfcdn.net"),
+        ]
+        stats = {"raw": 4, "exact": 2, "excluded": 0, "subsumed": 0, "final": 2}
+        matcher = discovery.is_game_domain
+
+        with patch.object(
+            buckets, "collect_bucket", return_value=(raw_domains, [])
+        ), patch.object(
+            buckets, "dedup_domains", return_value=([], stats)
+        ) as deduper:
+            buckets.build_domain_bucket(
+                "merged-video",
+                [],
+                [],
+                context=context,
+                state=state,
+                exclude_domain_matcher=matcher,
+            )
+
+        deduper.assert_called_once_with(
+            [
+                (constants.T_DOMAIN, "bilibili.com"),
+                (constants.T_FULL, "uposdash-302-bilivideo.yfcdn.net"),
+            ],
+            None,
+            None,
+        )
 
     def test_build_domain_bucket_skips_unused_extra_source_lookup(self):
         from unittest.mock import patch

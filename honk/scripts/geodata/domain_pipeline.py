@@ -154,6 +154,7 @@ def build_domain_pipeline(
         list(CHINA_VIDEO_MCX_CATEGORIES),
         list(CHINA_VIDEO_EXTRA_BM7_CATEGORIES),
         cn_domains=cn_domain_universe,
+        exclude_domain_matcher=discovery.is_game_domain,
     )
 
     # 3.5 Games：从当次 CN 域名中自动识别，并动态发现上游游戏语义分类。
