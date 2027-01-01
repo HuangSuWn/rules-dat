@@ -112,7 +112,7 @@ class GeodataFacadeTests(unittest.TestCase):
                 category_dir = root / relative
                 category_dir.mkdir(parents=True, exist_ok=True)
                 (category_dir / filename).write_text(
-                    "payload:\\n  - DOMAIN-SUFFIX,example.cn\\n",
+                    "payload:\n  - DOMAIN-SUFFIX,example.cn\n",
                     encoding="utf-8",
                 )
             self.assertEqual(
