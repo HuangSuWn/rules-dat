@@ -71,11 +71,21 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
 )
 
 
-# Resource candidates come from current upstream CDN/game/download categories
-# and are restricted to domains present in the current CN inventory.
-ASSETS_EXTRA_BM7_CATEGORIES = (
+# Game candidates are classified separately and restricted to the current CN inventory.
+CHINA_GAMES_MCX_CATEGORIES = (
+    "category-games",
+    "category-games-cn",
+    "category-games@cn",
+    "category-game-platforms-download",
+    "bilibili-game",
+)
+CHINA_GAMES_EXTRA_BM7_CATEGORIES = (
+    "Game",
     "Game/GameDownload",
     "Game/GameDownloadCN",
+)
+# Resource candidates are limited to CDN, Android-app and generic download sources.
+ASSETS_EXTRA_BM7_CATEGORIES = (
     "Download",
 )
 
@@ -85,7 +95,7 @@ EXTRA_NON_PUBLIC_V4 = [
     ipaddress.IPv4Network("198.18.0.0/15"),
 ]
 
-GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "assets", "cn")
+GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "games", "assets", "cn")
 
 # Guard against silently publishing incomplete mainland China rule categories.
 MIN_CN_GEOSITE_ENTRIES = 100_000

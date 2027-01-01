@@ -227,6 +227,17 @@ def validate_video_geosite_samples(
     return count
 
 
+def validate_games_geosite_samples(mapping: dict[str, list[tuple]]) -> int:
+    """Require explicit game-domain rules selected from the current CN inventory."""
+    count = sum(
+        1 for entry in mapping.get("games", [])
+        if len(entry) >= 2 and entry[0] in (T_DOMAIN, T_FULL)
+    )
+    if count == 0:
+        raise ValueError("geosite:games has no CN-derived domain rules")
+    return count
+
+
 def validate_assets_geosite_count(mapping: dict[str, list[tuple]]) -> int:
     """Reject an unexpectedly small final resources category."""
     count = len(mapping.get("assets") or [])
@@ -268,7 +279,7 @@ def validate_cn_geoip_count(
 
 _CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9_.!-]+$")
 _VALID_SOURCE_MODES = {"native", "sing-box", "hybrid"}
-_REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "assets", "cn")
+_REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "games", "assets", "cn")
 _ALLOWED_TOP_LEVEL_KEYS = frozenset({
     "source_mode", "exclude", "priority", "native", *CONFIG_KEY_PATHS,
 })
@@ -437,13 +448,13 @@ def validate_honk_config(config_source: Path | dict | None = None) -> dict:
     ]
     if missing_priority:
         raise ValueError(
-            "honk config priority.geosite must retain private > lan > video > assets > cn; "
+            "honk config priority.geosite must retain private > lan > video > games > assets > cn; "
             f"missing: {', '.join(missing_priority)}"
         )
     positions = [normalized_priority.index(name) for name in _REQUIRED_GEOSITE_PRIORITY]
     if positions != sorted(positions):
         raise ValueError(
-            "honk config priority.geosite must retain private > lan > video > assets > cn order"
+            "honk config priority.geosite must retain private > lan > video > games > assets > cn order"
         )
 
     _validate_native_config(config)

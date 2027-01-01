@@ -9,6 +9,7 @@ DATASETS = ("geosite", "geoip")
 CRITICAL_CATEGORIES = {
     ("geosite", "cn"),
     ("geosite", "video"),
+    ("geosite", "games"),
     ("geosite", "assets"),
     ("geoip", "cn"),
 }

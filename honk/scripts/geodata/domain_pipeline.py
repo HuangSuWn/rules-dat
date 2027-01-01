@@ -11,6 +11,8 @@ from geodata.buckets import (
 )
 from geodata.constants import (
     ASSETS_EXTRA_BM7_CATEGORIES,
+    CHINA_GAMES_EXTRA_BM7_CATEGORIES,
+    CHINA_GAMES_MCX_CATEGORIES,
     CHINA_VIDEO_EXTRA_BM7_CATEGORIES,
     CHINA_VIDEO_MCX_CATEGORIES,
     CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
@@ -156,21 +158,21 @@ def build_domain_pipeline(
         cn_domains=cn_domain_universe,
     )
 
-    # 3.5 非视频资源：图片/静态文件、共享 CDN、游戏与应用下载。
-    # 候选来自上游分类，并限制在当次构建的 CN 域名集合内。
+    # 3.5 国内游戏：独立候选来源，并限制在当次构建的 CN 域名全集内。
+    game_domains = build_domain_bucket(
+        "merged-games",
+        list(CHINA_GAMES_MCX_CATEGORIES),
+        list(CHINA_GAMES_EXTRA_BM7_CATEGORIES),
+        cn_domains=cn_domain_universe,
+    )
+    # 3.6 非游戏资源：图片/静态文件、共享 CDN、应用下载等。
     asset_domains = build_domain_bucket(
         "merged-assets",
-        [
-            "category-cdn-cn",
-            "category-games-cn",
-            "category-games@cn",
-            "category-game-platforms-download",
-            "category-android-app-download",
-        ],
+        ["category-cdn-cn", "category-android-app-download"],
         list(ASSETS_EXTRA_BM7_CATEGORIES),
         cn_domains=cn_domain_universe,
     )
-    resource_exclusions = cn_mirror + asset_domains
+    resource_exclusions = cn_mirror + game_domains + asset_domains
     resource_exclusions_set = set(resource_exclusions)
     resource_exclusions_trie = build_trie_from_entries(resource_exclusions)
 
@@ -392,6 +394,7 @@ def build_domain_pipeline(
     # 扣减所有已在前序规则出现的专属海外桶 + 大陆镜像 + 大陆全量，消除跨桶重复
     all_already_classified = (
         cn_mirror
+        + game_domains
         + asset_domains
         + merged_cn
         + ov_openai

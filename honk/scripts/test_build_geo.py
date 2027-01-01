@@ -501,7 +501,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
         }
         removed = geo.apply_geosite_category_priority(
             mapping,
-            ("private", "lan", "video", "assets", "cn"),
+            ("private", "lan", "video", "games", "assets", "cn"),
             {"cn-mirror": "cn"},
         )
         self.assertEqual(mapping["video"], [(geo.T_DOMAIN, "video.example", [])])
@@ -934,7 +934,7 @@ class BM7SourceValidationTests(unittest.TestCase):
                 "all": ["fakeip-filter", "ai"],
                 "geosite": ["video"],
             },
-            "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
+            "priority": {"geosite": ["private", "lan", "video", "games", "assets", "cn"]},
             "native": {
                 "geosite": {
                     "include": ["cn", "lan", "video"],

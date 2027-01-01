@@ -99,6 +99,7 @@ from geodata.config import (
     validate_cn_geosite_count,
     validate_video_geosite_count,
     validate_video_geosite_samples,
+    validate_games_geosite_samples,
     validate_assets_geosite_count,
     validate_assets_geosite_samples,
 )

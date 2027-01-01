@@ -35,7 +35,7 @@ ips = bg.read_geoip(gi_path)
 # using exactly the same normalization function as the native builder.
 required_site_sources = [
     "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
-    "merged-webrtc", "merged-video", "merged-assets",
+    "merged-webrtc", "merged-video", "merged-games", "merged-assets",
     "merged-openai", "merged-ai", "merged-github",
     "merged-emby", "merged-ehentai", "merged-pixiv", "merged-discord",
     "merged-tiktok", "merged-twitter", "merged-telegram", "merged-googlefcm",
@@ -125,6 +125,8 @@ if "ads" not in excluded_geosite_categories:
 if "video" not in excluded_geosite_categories:
     bg.validate_video_geosite_count(sites, priority_aliases)
     bg.validate_video_geosite_samples(sites, priority_aliases)
+if "games" not in excluded_geosite_categories:
+    bg.validate_games_geosite_samples(sites)
 if "assets" not in excluded_geosite_categories:
     bg.validate_assets_geosite_count(sites)
     bg.validate_assets_geosite_samples(sites)

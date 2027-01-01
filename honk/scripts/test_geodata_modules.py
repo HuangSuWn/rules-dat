@@ -19,8 +19,10 @@ class GeodataFacadeTests(unittest.TestCase):
 
         self.assertNotIn("video", categories)
         self.assertNotIn("assets", categories)
+        self.assertNotIn("games", categories)
         self.assertFalse((geosite_dir / "video.txt").exists())
         self.assertFalse((geosite_dir / "assets.txt").exists())
+        self.assertFalse((geosite_dir / "games.txt").exists())
 
     def test_cn_intersection_keeps_only_current_cn_domain_space(self):
         candidates = [
@@ -49,8 +51,9 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_FULL, "exact.example"),
         })
 
-    def test_dynamic_video_and_assets_sample_checks_do_not_pin_domains(self):
+    def test_dynamic_video_games_and_assets_sample_checks_do_not_pin_domains(self):
         current_video = [(constants.T_DOMAIN, "latest-video.example.cn", [])]
+        current_games = [(constants.T_DOMAIN, "game-latest.example.cn", [])]
         current_assets = [(constants.T_FULL, "cdn-latest.example.cn", [])]
 
         self.assertEqual(
@@ -59,9 +62,12 @@ class GeodataFacadeTests(unittest.TestCase):
             ),
             2,
         )
+        self.assertEqual(config.validate_games_geosite_samples({"games": current_games}), 1)
         self.assertEqual(config.validate_assets_geosite_samples({"assets": current_assets}), 1)
         with self.assertRaisesRegex(ValueError, "CN-derived"):
             config.validate_video_geosite_samples({"video": []})
+        with self.assertRaisesRegex(ValueError, "CN-derived"):
+            config.validate_games_geosite_samples({"games": []})
         with self.assertRaisesRegex(ValueError, "CN-derived"):
             config.validate_assets_geosite_samples({"assets": []})
 
@@ -75,7 +81,7 @@ class GeodataFacadeTests(unittest.TestCase):
             len(entries),
         )
 
-    def test_video_and_assets_pipeline_candidates_are_intersected_with_cn(self):
+    def test_video_games_and_assets_pipeline_candidates_are_intersected_with_cn(self):
         from unittest.mock import patch
 
         captured = {}
@@ -104,7 +110,7 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_DOMAIN, "merged-cn.example"),
         ]
         self.assertLess(list(captured).index("merged-cn"), list(captured).index("merged-video"))
-        for code in ("merged-video", "merged-assets"):
+        for code in ("merged-video", "merged-games", "merged-assets"):
             self.assertEqual(captured[code].get("cn_domains"), cn_domains)
 
         video_bucket = captured["merged-video"]
@@ -117,17 +123,21 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertNotIn("ChinaMedia", video_bucket["args"][1])
         self.assertNotIn("category-media-cn", video_bucket["args"][0])
 
+        game_bucket = captured["merged-games"]
+        self.assertTrue(set(constants.CHINA_GAMES_MCX_CATEGORIES).issubset(set(game_bucket["args"][0])))
+        self.assertTrue(set(constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES).issubset(set(game_bucket["args"][1])))
+        self.assertIn("bilibili-game", game_bucket["args"][0])
         asset_bucket = captured["merged-assets"]
         self.assertNotIn("category-cdn-!cn", asset_bucket["args"][0])
-        for category in (
-            "category-cdn-cn", "category-games-cn", "category-games@cn",
-            "category-game-platforms-download", "category-android-app-download",
-        ):
-            self.assertIn(category, asset_bucket["args"][0])
+        for category in ("category-games-cn", "category-games@cn", "category-game-platforms-download"):
+            self.assertNotIn(category, asset_bucket["args"][0])
+        self.assertNotIn("Game/GameDownload", asset_bucket["args"][1])
+        self.assertIn("category-cdn-cn", asset_bucket["args"][0])
+        self.assertIn("category-android-app-download", asset_bucket["args"][0])
         self.assertIn("Download", asset_bucket["args"][1])
         self.assertNotIn("extra_domains", asset_bucket)
-
         games_other = captured["merged-games-other"]
+        self.assertIn((constants.T_DOMAIN, "merged-games.example"), games_other["excl_domains"])
         self.assertIn((constants.T_DOMAIN, "merged-assets.example"), games_other["excl_domains"])
 
     def test_format_helpers_are_reexported(self):
@@ -360,11 +370,11 @@ class GeodataFacadeTests(unittest.TestCase):
 
         def load_priority():
             events.append("load_priority")
-            return ["private", "lan", "video", "assets", "cn"]
+            return ["private", "lan", "video", "games", "assets", "cn"]
 
         def apply_priority(sites, priority, aliases):
             events.append("apply_priority")
-            self.assertEqual(priority, ["private", "lan", "video", "assets", "cn"])
+            self.assertEqual(priority, ["private", "lan", "video", "games", "assets", "cn"])
             self.assertEqual(aliases, {"cn-mirror": "cn"})
             return 6
 
@@ -395,7 +405,7 @@ class GeodataFacadeTests(unittest.TestCase):
             "geosite/cn: core overseas protection removed 3 overlapping entries",
             "geosite/cn: custom priority preserved 4 entries",
             "geosite/geolocation-!cn: CN-first overlap removed 5 entries",
-            "geosite priority (private > lan > video > assets > cn): lower categories removed 6 overlapping entries",
+            "geosite priority (private > lan > video > games > assets > cn): lower categories removed 6 overlapping entries",
         ])
         self.assertEqual(
             output.getvalue(),

@@ -12,10 +12,10 @@ from geodata.config import validate_honk_config
 VALID_CONFIG = {
     "source_mode": "hybrid",
     "exclude": {"all": ["fakeip-filter"], "geosite": []},
-    "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
+    "priority": {"geosite": ["private", "lan", "video", "games", "assets", "cn"]},
     "native": {
         "geosite": {
-            "include": ["cn", "lan", "video", "assets"],
+            "include": ["cn", "lan", "video", "games", "assets"],
             "rename": {
                 "overseas": "geolocation-!cn",
                 "surfing-direct": "lan",
@@ -37,7 +37,7 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_repository_config_passes_preflight(self):
         result = validate_honk_config(HERE.parents[0] / "config.json")
         self.assertEqual(result["source_mode"], "hybrid")
-        self.assertEqual(result["priority"], ("private", "lan", "video", "assets", "cn"))
+        self.assertEqual(result["priority"], ("private", "lan", "video", "games", "assets", "cn"))
 
     def test_valid_grouped_config_and_mode_are_returned(self):
         result = validate_honk_config(VALID_CONFIG)
@@ -141,9 +141,9 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_rejects_priority_order_regression(self):
         config = dict(
             VALID_CONFIG,
-            priority={"geosite": ["private", "video", "lan", "assets", "cn"]},
+            priority={"geosite": ["private", "video", "lan", "games", "assets", "cn"]},
         )
-        with self.assertRaisesRegex(ValueError, "private > lan > video > assets > cn"):
+        with self.assertRaisesRegex(ValueError, "private > lan > video > games > assets > cn"):
             validate_honk_config(config)
 
     def test_rejects_invalid_native_include_and_rename_types(self):
