@@ -450,7 +450,6 @@ class GeodataFacadeTests(unittest.TestCase):
         mcx_ips = {"CN": []}
         bm7_bucket_ips = {
             "merged-cn": ["bucket-cn"],
-            "merged-video": ["bucket-video"],
             "merged-cn-mirror": ["bucket-mirror"],
         }
         source_domains = []
@@ -497,7 +496,7 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertEqual(result.source_entries, {
             "MetaCubeX": ["mcx-cn"],
             "Blackmatrix7": [
-                "bm7-chinaips", "bucket-cn", "bucket-video", "bucket-mirror",
+                "bm7-chinaips", "bucket-cn", "bucket-mirror",
             ],
             "Hackl0us/GeoIP2-CN": ["hackl0us"],
             "ispip.clang.cn": ["clang-v6"],

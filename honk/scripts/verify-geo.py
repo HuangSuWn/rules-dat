@@ -64,7 +64,7 @@ required_ip_sources = [
     "merged-telegram-ip", "merged-twitter-ip", "merged-openai-ip", "merged-ai-ip",
     "merged-youtube-ip", "merged-googlefcm-ip", "merged-google-ip", "merged-netflix-ip",
     "merged-spotify-ip", "merged-facebook-ip", "merged-apple-ip", "merged-ehentai-ip",
-    "merged-asianmedia-ip", "merged-bilibili-ip", "merged-overseas-ip",
+    "merged-asianmedia-ip", "merged-overseas-ip",
 ]
 required_ips = sorted({
     bg.output_category_code(code, geoip=True)

@@ -520,8 +520,6 @@ def load_cn_ip_sources(
     bm7_cn_cidrs = (
         bm7_chinaips_cidrs
         + bm7_bucket_ips.get("merged-cn", [])
-        + bm7_bucket_ips.get("merged-chinamedia", [])
-        + bm7_bucket_ips.get("merged-bilibili", [])
         + bm7_bucket_ips.get("merged-cn-mirror", [])
     )
     source_entries = {
