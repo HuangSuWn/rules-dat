@@ -208,11 +208,18 @@ def validate_video_geosite_count(
 
 def validate_video_geosite_samples(
     mapping: dict[str, list[tuple]],
+    category_aliases: dict[str, str] | None = None,
 ) -> int:
-    """Require explicit domain rules selected from the current CN inventory."""
+    """Require explicit CN-derived domain rules across all sources renamed to video."""
+    aliases = {
+        output_category_code(source): output_category_code(target)
+        for source, target in (category_aliases or {}).items()
+    }
     count = sum(
         1
-        for entry in mapping.get("video", [])
+        for code, entries in mapping.items()
+        if aliases.get(output_category_code(code), output_category_code(code)) == "video"
+        for entry in entries
         if len(entry) >= 2 and entry[0] in (T_DOMAIN, T_FULL)
     )
     if count == 0:

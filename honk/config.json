@@ -35,7 +35,8 @@
         "cn-mirror": "cn",
         "chinamedia": "video",
         "douyin": "video",
-        "bilibili": "video"
+        "bilibili": "video",
+        "xiaohongshu": "video"
       }
     },
     "geoip": {

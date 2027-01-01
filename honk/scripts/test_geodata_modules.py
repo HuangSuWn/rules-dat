@@ -54,15 +54,28 @@ class GeodataFacadeTests(unittest.TestCase):
         current_assets = [(constants.T_FULL, "cdn-latest.example.cn", [])]
 
         self.assertEqual(
-            config.validate_video_geosite_samples({"video": current_video}),
-            1,
+            config.validate_video_geosite_samples(
+                {
+                    "bilibili": current_video,
+                    "douyin": [(constants.T_FULL, "current-douyin.example.cn", [])],
+                    "chinamedia": [],
+                },
+                {
+                    "bilibili": "video",
+                    "douyin": "video",
+                    "chinamedia": "video",
+                },
+            ),
+            2,
         )
         self.assertEqual(
             config.validate_assets_geosite_samples({"assets": current_assets}),
             1,
         )
         with self.assertRaisesRegex(ValueError, "CN-derived"):
-            config.validate_video_geosite_samples({"video": []})
+            config.validate_video_geosite_samples(
+                {"bilibili": []}, {"bilibili": "video"}
+            )
         with self.assertRaisesRegex(ValueError, "CN-derived"):
             config.validate_assets_geosite_samples({"assets": []})
 
