@@ -86,6 +86,7 @@ class GeodataFacadeTests(unittest.TestCase):
                 "Game/GameDownload": "GameDownload_Classical.yaml",
                 "PrivateTracker": "PrivateTracker.list",
                 "Unrelated": "Unrelated.yaml",
+                "Special/Other": "Other.yaml",
             }.items():
                 category_dir = root / relative
                 category_dir.mkdir(parents=True, exist_ok=True)
@@ -93,9 +94,13 @@ class GeodataFacadeTests(unittest.TestCase):
                     "payload:\n  - DOMAIN-SUFFIX,example.cn\n",
                     encoding="utf-8",
                 )
+            (root / "Special" / "Other" / "README.md").write_text(
+                "# Gaming platforms\n",
+                encoding="utf-8",
+            )
             self.assertEqual(
                 discovery.discover_bm7_category_paths(root, "games"),
-                ["Game/GameDownload"],
+                ["Game/GameDownload", "Special/Other"],
             )
 
         cn_entries = [
@@ -120,6 +125,9 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertTrue(discovery.is_game_domain("bilibiligame.cn"))
         self.assertTrue(discovery.is_game_domain("biligame.com"))
         self.assertTrue(discovery.is_game_domain("dyhgames.com"))
+        self.assertTrue(discovery.is_game_domain("gamecdn.example.cn"))
+        self.assertTrue(discovery.is_game_domain("cloudgaming.example.cn"))
+        self.assertFalse(discovery.is_game_domain("notagameanalytics.example"))
         self.assertFalse(discovery.is_game_domain("uposdash-302-bilivideo.yfcdn.net"))
 
     def test_video_and_game_pipeline_candidates_are_intersected_with_cn(self):

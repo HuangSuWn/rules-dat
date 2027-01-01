@@ -8,7 +8,7 @@ from pathlib import Path
 from geodata.constants import T_DOMAIN, T_FULL
 
 _GAME_CATEGORY_TOKENS = frozenset({"game", "games", "gaming"})
-_GAME_DOMAIN_PREFIXES = ("game", "games", "gaming")
+_GAME_DOMAIN_AFFIXES = ("game", "games", "gaming")
 _GAME_HEADING_RE = re.compile(r"(?:游戏|手游|网游|游戏平台|游戏中心)", re.I)
 _SUPPORTED_BM7_SUFFIXES = (
     "_Classical.yaml",
@@ -82,7 +82,12 @@ def discover_bm7_category_paths(clash_dir: Path, semantic: str) -> list[str]:
             tokens.update(_name_tokens(component))
 
         heading = _category_heading(category_dir)
-        matched = bool(tokens & _GAME_CATEGORY_TOKENS) or bool(_GAME_HEADING_RE.search(heading))
+        heading_tokens = _name_tokens(heading)
+        matched = (
+            bool(tokens & _GAME_CATEGORY_TOKENS)
+            or bool(heading_tokens & _GAME_CATEGORY_TOKENS)
+            or bool(_GAME_HEADING_RE.search(heading))
+        )
         if matched:
             found.add(relative)
 
@@ -94,14 +99,20 @@ def _domain_labels(value: str) -> tuple[str, ...]:
 
 
 def _matches_game_domain(value: str) -> bool:
+    """Match explicit game words or common game-prefixed/suffixed host labels."""
     for label in _domain_labels(value):
-        tokens = set(re.split(r"[^a-z0-9]+", label))
-        if "game" in label:
-            return True
-        if tokens & _GAME_CATEGORY_TOKENS:
-            return True
-        if label.startswith(_GAME_DOMAIN_PREFIXES):
-            return True
+        parts = {
+            part for part in re.split(r"[^a-z0-9]+", label)
+            if part
+        }
+        for part in parts:
+            if part in _GAME_CATEGORY_TOKENS:
+                return True
+            # Keep common compact hostnames such as gamecdn, biligame,
+            # bilibiligame, dyhgames and cloudgaming without matching an
+            # arbitrary internal substring like "notagameanalytics".
+            if part.startswith("game") or part.endswith(_GAME_DOMAIN_AFFIXES):
+                return True
     return False
 
 
