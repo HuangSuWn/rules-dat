@@ -172,6 +172,7 @@ def build_domain_pipeline(
         discovery.discover_bm7_category_paths(bm7_clash_dir, "assets"),
         cn_domains=cn_domain_universe,
         cn_derived_domains=discovery.discover_cn_domain_candidates(cn_domain_universe, "assets"),
+        exclude_domain_matcher=discovery.is_excluded_asset_domain,
     )
     resource_exclusions = cn_mirror + game_domains + asset_domains
     resource_exclusions_set = set(resource_exclusions)

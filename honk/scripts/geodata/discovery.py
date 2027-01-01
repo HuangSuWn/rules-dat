@@ -139,14 +139,21 @@ def is_game_domain(value: str) -> bool:
     return _matches_game_domain(value)
 
 
+def is_excluded_asset_domain(value: str) -> bool:
+    """Return whether a host belongs to Games or BT/PT tracker infrastructure."""
+    labels = _domain_labels(value)
+    return _matches_game_domain(value) or any(
+        marker in label
+        for label in labels
+        for marker in _ASSET_EXCLUDED_DOMAIN_MARKERS
+    )
+
+
 def _matches_asset_domain(value: str) -> bool:
-    # Game-specific hosts (including game APIs/CDNs) belong only to Games.
-    if _matches_game_domain(value):
+    # Game-specific hosts and BT/PT trackers are never general Assets.
+    if is_excluded_asset_domain(value):
         return False
     labels = _domain_labels(value)
-    # BT/PT trackers and torrent hosts are not CDN or static-resource assets.
-    if any(marker in label for label in labels for marker in _ASSET_EXCLUDED_DOMAIN_MARKERS):
-        return False
     for label in labels:
         tokens = set(re.split(r"[^a-z0-9]+", label))
         if tokens & _ASSET_CATEGORY_TOKENS:

@@ -168,6 +168,10 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertFalse(discovery._matches_asset_domain("tracker.example.cn"))
         self.assertFalse(discovery._matches_asset_domain("torrent.example.cn"))
         self.assertFalse(discovery._matches_asset_domain("bittorrent.example.cn"))
+        self.assertTrue(discovery.is_excluded_asset_domain("api.game.example.cn"))
+        self.assertTrue(discovery.is_excluded_asset_domain("tracker.example.cn"))
+        self.assertTrue(discovery.is_excluded_asset_domain("torrent.example.cn"))
+        self.assertFalse(discovery.is_excluded_asset_domain("cdn.static.example.cn"))
         self.assertTrue(discovery.is_game_domain("bilibiligame.cn"))
         self.assertTrue(discovery.is_game_domain("biligame.com"))
         self.assertTrue(discovery.is_game_domain("dyhgames.com"))
@@ -1258,6 +1262,10 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         self.assertEqual(
             assets_call["cn_derived_domains"],
             [(constants.T_DOMAIN, "asset-derived.example")],
+        )
+        self.assertIs(
+            assets_call["exclude_domain_matcher"],
+            domain_pipeline.discovery.is_excluded_asset_domain,
         )
         games_other_call = next(item for item in calls if item["code"] == "merged-games-other")
         self.assertIn(
