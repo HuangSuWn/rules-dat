@@ -398,7 +398,7 @@ class GeodataFacadeTests(unittest.TestCase):
             "load_priority", "apply_priority",
         ])
         self.assertEqual(excluded, {"disabled"})
-        self.assertEqual(priority, ["private", "lan", "video", "assets", "cn"])
+        self.assertEqual(priority, ["private", "lan", "video", "games", "assets", "cn"])
         self.assertEqual(removed, 6)
         self.assertEqual(totals, {"final": 88})
         self.assertEqual(report, [
@@ -1047,7 +1047,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
 
         expected_order = [
             "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
-            "merged-webrtc", "merged-cn", "merged-video", "merged-assets", "merged-openai",
+            "merged-webrtc", "merged-cn", "merged-video", "merged-games", "merged-assets", "merged-openai",
             "merged-ai", "merged-github", "merged-emby", "merged-ehentai",
             "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
             "merged-telegram", "merged-googlefcm", "merged-youtube",
@@ -1083,15 +1083,28 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         self.assertNotIn("Tencent", video_call["bm7_cats"])
         self.assertNotIn("Sohu", video_call["bm7_cats"])
         self.assertNotIn("IPTVMainland", video_call["bm7_cats"])
+        game_call = next(item for item in calls if item["code"] == "merged-games")
+        self.assertEqual(game_call["cn_domains"], cn_domains)
+        self.assertEqual(game_call["mcx_codes"], list(constants.CHINA_GAMES_MCX_CATEGORIES))
+        self.assertEqual(game_call["bm7_cats"], list(constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES))
         assets_call = next(item for item in calls if item["code"] == "merged-assets")
         self.assertEqual(assets_call["cn_domains"], cn_domains)
-        self.assertIn("category-games-cn", assets_call["mcx_codes"])
-        self.assertIn("category-games@cn", assets_call["mcx_codes"])
+        self.assertIn("category-cdn-cn", assets_call["mcx_codes"])
+        self.assertIn("category-android-app-download", assets_call["mcx_codes"])
+        for category in constants.CHINA_GAMES_MCX_CATEGORIES:
+            self.assertNotIn(category, assets_call["mcx_codes"])
+        for category in constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES:
+            self.assertNotIn(category, assets_call["bm7_cats"])
+        self.assertIn("Download", assets_call["bm7_cats"])
         games_other_call = next(item for item in calls if item["code"] == "merged-games-other")
+        self.assertIn(
+            (constants.T_DOMAIN, "merged-games.example"),
+            games_other_call["excl_domains"],
+            "domestic game domains already classified as games must not be reclaimed by games-other",
+        )
         self.assertIn(
             (constants.T_DOMAIN, "merged-assets.example"),
             games_other_call["excl_domains"],
-            "domestic game domains already classified as assets must not be reclaimed by games-other",
         )
         self.assertEqual(list(result.merged_sites), expected_order)
         self.assertEqual(result.domain_report, expected_order)

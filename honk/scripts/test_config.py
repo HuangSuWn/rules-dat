@@ -96,7 +96,7 @@ class HonkConfigValidationTests(unittest.TestCase):
             "source_mode": "native",
             "exclude_categories": [],
             "exclude_geosite_categories": [],
-            "geosite_category_priority": ["private", "lan", "video", "assets", "cn"],
+            "geosite_category_priority": ["private", "lan", "video", "games", "assets", "cn"],
             "native_geosite_categories": [],
             "native_geoip_categories": [],
             "native_geosite_rename": {},
@@ -113,7 +113,7 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_legacy_native_mapping_layout_remains_supported(self):
         config = {
             "source_mode": "native",
-            "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
+            "priority": {"geosite": ["private", "lan", "video", "games", "assets", "cn"]},
             "native": {
                 "geosite": {"legacy-media": "video"},
                 "geoip": {"lan": "private"},

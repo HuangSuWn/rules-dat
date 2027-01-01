@@ -960,7 +960,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         self.assertEqual(geo.get_config_value(config, "native_geoip_rename"), {"lan": "private"})
         self.assertEqual(
             geo.load_geosite_category_priority(config),
-            ("private", "lan", "video", "assets", "cn"),
+            ("private", "lan", "video", "games", "assets", "cn"),
         )
 
     def test_legacy_native_mapping_layout_remains_supported(self):
