@@ -50,8 +50,6 @@ class GeodataFacadeTests(unittest.TestCase):
             "cibntv.net",
             "nihaotv.net",
             "cptn.tv",
-            "smg.cn",
-            "smg.sh.cn",
         }.issubset(video_domains))
 
     def test_video_custom_domains_include_legacy_video_and_ott_cdns(self):
@@ -226,6 +224,39 @@ class GeodataFacadeTests(unittest.TestCase):
             "cn",
             "tv",
         }.isdisjoint(video_domains))
+
+    def test_video_custom_domains_exclude_shared_assets_and_scope_mixed_hosts(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = set(sources.load_custom_geosite(video_file)["video"])
+
+        # Broad image/API/hosting/CDN roots must not classify every subdomain as video.
+        excluded_suffixes = {
+            "byteimg.com",
+            "byte008.com",
+            "bytednsdoc.com",
+            "bytecdn.cn",
+            "zijieapi.com",
+            "volcgslb.com",
+            "vegslb.com",
+            "smtcdns.com",
+            "bdurl.net",
+            "starrydyn.com",
+            "sjxydc.com",
+            "pstatp.com",
+            "byteeffecttos.com",
+            "hzcnc.com",
+            "smg.cn",
+            "smg.sh.cn",
+        }
+        for domain in excluded_suffixes:
+            self.assertNotIn((constants.T_DOMAIN, domain), video_entries, domain)
+
+        # Preserve verified video-file hosts without taking over their parent zones.
+        self.assertTrue({
+            (constants.T_FULL, "lf6-douyin-ckv-tos.pstatp.com"),
+            (constants.T_FULL, "lf3-effectcdn-tos.byteeffecttos.com"),
+            (constants.T_FULL, "lf6-effectcdn-tos.byteeffecttos.com"),
+        }.issubset(video_entries))
 
     def test_video_pipeline_uses_dedicated_categories_and_keeps_broad_media_in_cn(self):
         from unittest.mock import patch

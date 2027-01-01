@@ -1,21 +1,9 @@
 # 视频分类自定义域名
-suffix:vegslb.com
+# 仅收录可确认的视频平台/媒体主机；图片、通用 API、共享 CDN 和集团门户不按根域名纳入。
 suffix:idouyinvod.com
-suffix:byte008.com
 suffix:tdnsvod1.cn
-suffix:bdurl.net
 suffix:bytegecko.com
-suffix:byteeffecttos.com
-suffix:zijieapi.com
-suffix:byteimg.com
-suffix:starrydyn.com
-suffix:sjxydc.com
-suffix:smtcdns.com
-suffix:bytednsdoc.com
-suffix:bytecdn.cn
 suffix:bytegslb.com
-suffix:volcgslb.com
-suffix:pstatp.com
 # 红果 / 番茄短剧正片 CDN 与字节系前端资源
 suffix:qznovelvod.com
 suffix:douyinliving.com
@@ -85,7 +73,6 @@ suffix:bestvcdn.net
 suffix:smgbb.cn
 
 # 华数 / OTT 视频分发
-suffix:hzcnc.com
 suffix:hzdtv.tv
 suffix:hzman.net
 suffix:wasu.cn
@@ -125,10 +112,8 @@ suffix:cibnlive.cn
 suffix:cibnlive.com
 suffix:cibnott.net
 
-# 上海广播电视台媒体服务
+# 上海广播电视台节目内容服务（不匹配集团门户根域名）
 suffix:cptn.tv
-suffix:smg.cn
-suffix:smg.sh.cn
 
 # 央视频、1905电影网与搜狐视频
 suffix:yangshipin.cn
@@ -137,6 +122,11 @@ suffix:tv.sohu.com
 suffix:v.sohu.com
 
 # 字节系视频 / 西瓜 / 火山 VOD 与直播节点
+# 混合静态资源域只保留已确认的视频主机，不匹配 pstatp.com 等整个父域。
+full:lf6-douyin-ckv-tos.pstatp.com
+# 视频特效 MP4 分发主机：精确匹配，不接管整个素材服务域。
+full:lf3-effectcdn-tos.byteeffecttos.com
+full:lf6-effectcdn-tos.byteeffecttos.com
 suffix:bdxigualive.com
 suffix:bdxiguavod.com
 suffix:bytevcloudvod.com
