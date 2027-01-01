@@ -127,7 +127,7 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_rejects_priority_order_regression(self):
         config = dict(
             VALID_CONFIG,
-            priority={"geosite": ["private", "video", "lan", "cn"]},
+            priority={"geosite": ["private", "video", "lan", "assets", "cn"]},
         )
         with self.assertRaisesRegex(ValueError, "private > lan > video > assets > cn"):
             validate_honk_config(config)

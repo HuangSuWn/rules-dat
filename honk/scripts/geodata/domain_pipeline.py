@@ -10,6 +10,7 @@ from geodata.buckets import (
     build_domain_bucket as build_domain_bucket_impl,
 )
 from geodata.constants import (
+    ASSETS_EXTRA_BM7_CATEGORIES,
     CHINA_VIDEO_EXTRA_BM7_CATEGORIES,
     CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
     T_DOMAIN,
@@ -42,6 +43,7 @@ def build_domain_pipeline(
     surfing_webrtc_ips: list[str],
     aw_doms: list[tuple[int, str]],
     aw_ips: list[str],
+    asset_extra_domains: list[tuple[int, str]] | None = None,
 ) -> DomainPipelineResult:
     """Build all semantic GeoSite buckets in their established priority-safe order."""
     bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]] = {}
@@ -149,6 +151,25 @@ def build_domain_pipeline(
         [],
         list(CHINA_VIDEO_EXTRA_BM7_CATEGORIES),
     )
+
+    # 3.5 非视频资源：图片/静态文件、共享 CDN、游戏与应用下载、通用 API。
+    # 视频桶优先于 assets；assets 又优先于 cn，避免资源被宽泛 CN 分类吞并。
+    asset_domains = build_domain_bucket(
+        "merged-assets",
+        [
+            "category-cdn-!cn",
+            "category-cdn-cn",
+            "category-game-platforms-download",
+            "category-android-app-download",
+            "bilibili-cdn",
+        ],
+        list(ASSETS_EXTRA_BM7_CATEGORIES),
+        extra_domains=asset_extra_domains or [],
+    )
+    resource_exclusions = cn_mirror + asset_domains
+    resource_exclusions_set = set(resource_exclusions)
+    resource_exclusions_trie = build_trie_from_entries(resource_exclusions)
+
     
     # 3.5 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
     ov_openai = build_domain_bucket("merged-openai", ["openai"], ["OpenAI"])
@@ -201,8 +222,8 @@ def build_domain_pipeline(
         "merged-steam",
         ["steam"],
         ["Steam"],
-        excl_domains=cn_mirror_set,
-        excl_trie=cn_mirror_trie,
+        excl_domains=resource_exclusions_set,
+        excl_trie=resource_exclusions_trie,
     )
     ov_apple = build_domain_bucket(
         "merged-apple",
@@ -215,8 +236,8 @@ def build_domain_pipeline(
         "merged-microsoft",
         ["microsoft"],
         ["Microsoft", "OneDrive", "Teams", "MicrosoftEdge", "Bing"],
-        excl_domains=cn_mirror_set,
-        excl_trie=cn_mirror_trie,
+        excl_domains=resource_exclusions_set,
+        excl_trie=resource_exclusions_trie,
     )
     ov_fb = build_domain_bucket("merged-facebook", ["facebook"], ["Facebook"])
     ov_pikpak = build_domain_bucket(
@@ -312,10 +333,9 @@ def build_domain_pipeline(
             "Supercell",
             "HoYoverse",
             "Game",
-            "Game/GameDownload",
         ],
-        excl_domains=cn_mirror_set,
-        excl_trie=cn_mirror_trie,
+        excl_domains=resource_exclusions_set,
+        excl_trie=resource_exclusions_trie,
     )
     ov_tech_other = build_domain_bucket(
         "merged-tech-other",
@@ -333,8 +353,8 @@ def build_domain_pipeline(
             "Cloudflare",
         ],
         extra_domains=[(T_DOMAIN, "v2ex.com")],
-        excl_domains=cn_mirror_set,
-        excl_trie=cn_mirror_trie,
+        excl_domains=resource_exclusions_set,
+        excl_trie=resource_exclusions_trie,
     )
     
     core_overseas_category_entries = {
@@ -377,6 +397,7 @@ def build_domain_pipeline(
     # 扣减所有已在前序规则出现的专属海外桶 + 大陆镜像 + 大陆全量，消除跨桶重复
     all_already_classified = (
         cn_mirror
+        + asset_domains
         + merged_cn
         + ov_openai
         + ov_ai
