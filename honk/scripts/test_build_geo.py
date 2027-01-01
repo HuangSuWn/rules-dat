@@ -1028,7 +1028,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         )
         self.assertEqual(
             geo.load_geosite_category_priority(config),
-            ("private", "lan", "video", "cn"),
+            ("private", "lan", "video", "assets", "cn"),
         )
 
     def test_legacy_native_mapping_layout_remains_supported(self):
@@ -1050,7 +1050,7 @@ class BM7SourceValidationTests(unittest.TestCase):
     def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
         self.assertEqual(
             geo.load_geosite_category_priority(),
-            ("private", "lan", "video", "cn"),
+            ("private", "lan", "video", "assets", "cn"),
         )
         with tempfile.TemporaryDirectory() as tmp:
             config_path = Path(tmp) / "config.json"

@@ -790,7 +790,7 @@ class GeodataFacadeTests(unittest.TestCase):
 
         def apply_priority(sites, priority, aliases):
             events.append("apply_priority")
-            self.assertEqual(priority, ["private", "lan", "video", "cn"])
+            self.assertEqual(priority, ["private", "lan", "video", "assets", "cn"])
             self.assertEqual(aliases, {"cn-mirror": "cn"})
             return 6
 
@@ -814,14 +814,14 @@ class GeodataFacadeTests(unittest.TestCase):
             "load_priority", "apply_priority",
         ])
         self.assertEqual(excluded, {"disabled"})
-        self.assertEqual(priority, ["private", "lan", "video", "cn"])
+        self.assertEqual(priority, ["private", "lan", "video", "assets", "cn"])
         self.assertEqual(removed, 6)
         self.assertEqual(totals, {"final": 88})
         self.assertEqual(report, [
             "geosite/cn: core overseas protection removed 3 overlapping entries",
             "geosite/cn: custom priority preserved 4 entries",
             "geosite/geolocation-!cn: CN-first overlap removed 5 entries",
-            "geosite priority (private > lan > video > cn): lower categories removed 6 overlapping entries",
+            "geosite priority (private > lan > video > assets > cn): lower categories removed 6 overlapping entries",
         ])
         self.assertEqual(
             output.getvalue(),
@@ -1346,7 +1346,7 @@ class GeodataFacadeTests(unittest.TestCase):
                             "raw_v6": 6, "aggregated_v6": 5, "col_v6": 4,
                         },
                     },
-                    priority_categories=["private", "lan", "video", "cn"],
+                    priority_categories=["private", "lan", "video", "assets", "cn"],
                     excluded_geosite_categories={"test", "ads"},
                     excluded_geoip_categories={"test-ip"},
                     priority_overlap_removed=3,
@@ -1383,7 +1383,7 @@ class GeodataFacadeTests(unittest.TestCase):
                 lines,
             )
             self.assertIn(
-                "GeoSite 优先级：private > lan > video > cn > 其他，移除 3 条低优先级重叠规则",
+                "GeoSite 优先级：private > lan > video > assets > cn > 其他，移除 3 条低优先级重叠规则",
                 lines,
             )
             self.assertIn("GeoSite 排除分类：ads, test", lines)
