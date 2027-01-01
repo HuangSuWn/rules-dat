@@ -482,87 +482,46 @@ class FinalCoreProtectionTests(unittest.TestCase):
             (geo.T_DOMAIN, "google.com", []),
         ])
 
-    def test_renamed_native_categories_share_target_priority_group(self):
+    def test_canonical_video_category_uses_video_priority_without_service_aliases(self):
         mapping = {
-            "bilibili": [(geo.T_DOMAIN, "video.example", [])],
-            "douyin": [(geo.T_FULL, "api.video.example", [])],
-            "chinamedia": [(geo.T_DOMAIN, "media.example", [])],
+            "video": [(geo.T_DOMAIN, "video.example", [])],
             "cn": [
                 (geo.T_DOMAIN, "sub.video.example", []),
                 (geo.T_FULL, "api.video.example", []),
-                (geo.T_FULL, "api.media.example", []),
                 (geo.T_DOMAIN, "cn.example", []),
             ],
-            "cn-mirror": [
-                (geo.T_DOMAIN, "mirror.cn.example", []),
-            ],
+            "cn-mirror": [(geo.T_DOMAIN, "mirror.cn.example", [])],
             "google": [
                 (geo.T_FULL, "cdn.video.example", []),
                 (geo.T_FULL, "api.video.example", []),
-                (geo.T_FULL, "api.media.example", []),
                 (geo.T_FULL, "host.cn.example", []),
                 (geo.T_FULL, "host.mirror.cn.example", []),
                 (geo.T_DOMAIN, "google.com", []),
             ],
         }
-        aliases = {
-            "bilibili": "video",
-            "douyin": "video",
-            "chinamedia": "video",
-            "cn-mirror": "cn",
-        }
-
         removed = geo.apply_geosite_category_priority(
             mapping,
             ("private", "lan", "video", "assets", "cn"),
-            aliases,
+            {"cn-mirror": "cn"},
         )
+        self.assertEqual(mapping["video"], [(geo.T_DOMAIN, "video.example", [])])
+        self.assertEqual(mapping["cn"], [(geo.T_DOMAIN, "cn.example", [])])
+        self.assertEqual(mapping["cn-mirror"], [(geo.T_DOMAIN, "mirror.cn.example", [])])
+        self.assertEqual(mapping["google"], [(geo.T_DOMAIN, "google.com", [])])
+        self.assertEqual(removed, 6)
 
-        # Source categories in one rename group must not delete one another.
-        self.assertEqual(mapping["bilibili"], [
-            (geo.T_DOMAIN, "video.example", []),
-        ])
-        self.assertEqual(mapping["douyin"], [
-            (geo.T_FULL, "api.video.example", []),
-        ])
-        self.assertEqual(mapping["chinamedia"], [
-            (geo.T_DOMAIN, "media.example", []),
-        ])
-        # The entire video group outranks CN; CN then outranks unlisted rules.
-        self.assertEqual(mapping["cn"], [
-            (geo.T_DOMAIN, "cn.example", []),
-        ])
-        # CN aliases also stay together instead of being filtered by cn itself.
-        self.assertEqual(mapping["cn-mirror"], [
-            (geo.T_DOMAIN, "mirror.cn.example", []),
-        ])
-        self.assertEqual(mapping["google"], [
-            (geo.T_DOMAIN, "google.com", []),
-        ])
-        self.assertEqual(removed, 8)
-
-    def test_load_geosite_category_aliases_from_explicit_config(self):
+    def test_load_geosite_category_aliases_without_video_service_mappings(self):
         config = {
             "native": {
                 "geosite": {
-                    "include": ["cn"],
-                    "rename": {
-                        "bilibili": "video",
-                        "douyin": "video",
-                        "chinamedia": "video",
-                        "cn-mirror": "cn",
-                    },
+                    "include": ["cn", "video"],
+                    "rename": {"cn-mirror": "cn"},
                 }
             }
         }
         self.assertEqual(
             geo.load_geosite_category_aliases(config),
-            {
-                "bilibili": "video",
-                "douyin": "video",
-                "chinamedia": "video",
-                "cn-mirror": "cn",
-            },
+            {"cn-mirror": "cn"},
         )
 
     def test_private_lan_video_cn_priority_filters_only_lower_categories(self):
@@ -909,17 +868,14 @@ class BM7SourceValidationTests(unittest.TestCase):
     def test_native_global_exclusions_remove_geoip_and_logical_geosite_groups(self):
         sites = {
             "video": [(geo.T_DOMAIN, "custom-video.example", [])],
-            "bilibili": [(geo.T_DOMAIN, "bilibili.example", [])],
-            "douyin": [(geo.T_DOMAIN, "douyin.example", [])],
             "cn": [(geo.T_DOMAIN, "example.cn", [])],
         }
         removed_sites, site_count = geo.remove_excluded_geosite_categories(
             sites,
             {"video"},
-            {"bilibili": "video", "douyin": "video"},
         )
-        self.assertEqual(removed_sites, ["bilibili", "douyin", "video"])
-        self.assertEqual(site_count, 3)
+        self.assertEqual(removed_sites, ["video"])
+        self.assertEqual(site_count, 1)
         self.assertEqual(set(sites), {"cn"})
 
         ips = {
@@ -959,30 +915,18 @@ class BM7SourceValidationTests(unittest.TestCase):
             "exclude": {"categories": ["fakeip-filter"], "geosite": ["CN"]},
             "priority": {"geosite": ["CN", "video"]},
             "native": {
-                "geosite": ["bilibili"],
+                "geosite": ["video"],
                 "geoip": ["cn"],
                 "rename": {
-                    "geosite": {"chinamedia": "video"},
+                    "geosite": {"legacy-media": "video"},
                     "geoip": {"lan": "private"},
                 },
             },
         }
-        self.assertEqual(
-            geo.load_geosite_category_priority(config),
-            ("cn", "video"),
-        )
-        self.assertEqual(
-            geo.load_excluded_geosite_categories(config),
-            {"cn"},
-        )
-        self.assertEqual(
-            geo.get_config_value(config, "exclude_categories"),
-            ["fakeip-filter"],
-        )
-        self.assertEqual(
-            geo.get_config_value(config, "native_geosite_categories"),
-            ["bilibili"],
-        )
+        self.assertEqual(geo.load_geosite_category_priority(config), ("cn", "video"))
+        self.assertEqual(geo.load_excluded_geosite_categories(config), {"cn"})
+        self.assertEqual(geo.get_config_value(config, "exclude_categories"), ["fakeip-filter"])
+        self.assertEqual(geo.get_config_value(config, "native_geosite_categories"), ["video"])
 
     def test_explicit_native_include_and_rename_groups(self):
         config = {
@@ -993,8 +937,8 @@ class BM7SourceValidationTests(unittest.TestCase):
             "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
             "native": {
                 "geosite": {
-                    "include": ["cn", "lan"],
-                    "rename": {"chinamedia": "video"},
+                    "include": ["cn", "lan", "video"],
+                    "rename": {"legacy-media": "video"},
                 },
                 "geoip": {
                     "include": ["cn"],
@@ -1002,30 +946,18 @@ class BM7SourceValidationTests(unittest.TestCase):
                 },
             },
         }
-        self.assertEqual(
-            geo.get_config_value(config, "exclude_categories"),
-            ["fakeip-filter", "ai"],
-        )
-        self.assertEqual(
-            geo.get_config_value(config, "exclude_geosite_categories"),
-            ["video"],
-        )
+        self.assertEqual(geo.get_config_value(config, "exclude_categories"), ["fakeip-filter", "ai"])
+        self.assertEqual(geo.get_config_value(config, "exclude_geosite_categories"), ["video"])
         self.assertEqual(
             geo.get_config_value(config, "native_geosite_categories"),
-            ["cn", "lan"],
+            ["cn", "lan", "video"],
         )
-        self.assertEqual(
-            geo.get_config_value(config, "native_geoip_categories"),
-            ["cn"],
-        )
+        self.assertEqual(geo.get_config_value(config, "native_geoip_categories"), ["cn"])
         self.assertEqual(
             geo.get_config_value(config, "native_geosite_rename"),
-            {"chinamedia": "video"},
+            {"legacy-media": "video"},
         )
-        self.assertEqual(
-            geo.get_config_value(config, "native_geoip_rename"),
-            {"lan": "private"},
-        )
+        self.assertEqual(geo.get_config_value(config, "native_geoip_rename"), {"lan": "private"})
         self.assertEqual(
             geo.load_geosite_category_priority(config),
             ("private", "lan", "video", "assets", "cn"),
@@ -1034,17 +966,17 @@ class BM7SourceValidationTests(unittest.TestCase):
     def test_legacy_native_mapping_layout_remains_supported(self):
         config = {
             "native": {
-                "geosite": {"cn": None, "chinamedia": "video"},
+                "geosite": {"cn": None, "legacy-media": "video"},
                 "geoip": {"cn": None, "lan": "private"},
             }
         }
         self.assertEqual(
             geo.get_config_value(config, "native_geosite_categories"),
-            ["cn", "chinamedia"],
+            ["cn", "legacy-media"],
         )
         self.assertEqual(
             geo.get_config_value(config, "native_geosite_rename"),
-            {"cn": None, "chinamedia": "video"},
+            {"cn": None, "legacy-media": "video"},
         )
 
     def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
@@ -1180,22 +1112,15 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"geosite:video category group unexpectedly small"):
             geo.validate_video_geosite_count({})
 
-    def test_video_count_guard_includes_native_rename_sources(self):
+    def test_video_count_guard_uses_the_canonical_category_only(self):
         mapping = {
-            "video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(40)],
-            "bilibili": [(geo.T_DOMAIN, f"bili-{i}.example", []) for i in range(20)],
-            "douyin": [(geo.T_DOMAIN, f"douyin-{i}.example", []) for i in range(20)],
-            "chinamedia": [(geo.T_DOMAIN, f"media-{i}.example", []) for i in range(20)],
+            "video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(100)],
+            "bilibili": [(geo.T_DOMAIN, f"legacy-{i}.example", []) for i in range(50)],
         }
-        aliases = {
-            "bilibili": "video",
-            "douyin": "video",
-            "chinamedia": "video",
-        }
-        self.assertEqual(geo.validate_video_geosite_count(mapping, aliases), 100)
-        mapping["chinamedia"] = mapping["chinamedia"][:-1]
+        self.assertEqual(geo.validate_video_geosite_count(mapping), 100)
+        mapping["video"] = mapping["video"][:-1]
         with self.assertRaisesRegex(ValueError, "category group unexpectedly small"):
-            geo.validate_video_geosite_count(mapping, aliases)
+            geo.validate_video_geosite_count(mapping)
 
     def test_final_cn_geoip_count_guard(self):
         accepted = {"cn": [(bytes([1, 1, 1, 0]), 32)] * 8001}

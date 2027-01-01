@@ -295,8 +295,8 @@ def main() -> None:
         | set(site_rename)
         | custom_geosite_categories
     )
-    # Exclude by final target name, so aliases such as chinamedia -> video
-    # are skipped before they are required from the native build.
+    # Exclude by final target name so compatibility aliases are filtered
+    # before they are required from the native build.
     site_categories = {
         source for source in site_candidates
         if site_rename.get(source, source) not in excluded_geosite

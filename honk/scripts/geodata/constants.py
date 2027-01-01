@@ -33,12 +33,23 @@ CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS = (
 # Rust regex crate 不支持环视和反向引用
 PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 
-# Curated dedicated mainland video, TV, film and live-streaming categories.
-# BiliBili, DouYin and XiaoHongShu are handled in their own buckets.
-# Avoid broad ChinaMedia/category-media-cn sources here: they also contain news,
-# portal and music services. Those broad sources remain available in geosite:cn.
+# Dedicated mainland video, TV, film and live-streaming candidates.
+# Platform-specific sources are combined into one logical video bucket and
+# intersected with the current CN domain inventory before output.
+# Keep broad ChinaMedia/category-media-cn sources in CN: they also contain
+# news, portal and music domains that do not belong in the video category.
 # Avoid the broad upstream KuaiShou list, which also contains unrelated services.
+CHINA_VIDEO_MCX_CATEGORIES = (
+    "bilibili",
+    "bilibili-game",
+    "douyin",
+    "xiaohongshu",
+)
+
 CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
+    "BiliBili",
+    "DouYin",
+    "XiaoHongShu",
     "CCTV",
     "BesTV",
     "CETV",

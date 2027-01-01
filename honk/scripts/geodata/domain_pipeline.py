@@ -12,6 +12,7 @@ from geodata.buckets import (
 from geodata.constants import (
     ASSETS_EXTRA_BM7_CATEGORIES,
     CHINA_VIDEO_EXTRA_BM7_CATEGORIES,
+    CHINA_VIDEO_MCX_CATEGORIES,
     CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
     T_DOMAIN,
     T_FULL,
@@ -146,16 +147,11 @@ def build_domain_pipeline(
     )
     cn_domain_universe = cn_mirror + merged_cn
 
-    # 3.4 大陆短视频、影视、短剧与直播
-    build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"], cn_domains=cn_domain_universe)
-    build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"], cn_domains=cn_domain_universe)
-    build_domain_bucket("merged-xiaohongshu", ["xiaohongshu"], ["XiaoHongShu"], cn_domains=cn_domain_universe)
-    # Use dedicated video sources only; broad media collections contain many
-    # news, portal and music domains. They remain in merged-cn for direct routing.
-    # BiliBili, DouYin and XiaoHongShu have already been handled above.
+    # 3.4 大陆视频：平台专属来源 + 专用视频分类统一归入 video。
+    # 仅保留当前 CN 域名全集中存在的候选域名；宽泛 ChinaMedia 仍只进入 CN。
     build_domain_bucket(
-        "merged-chinamedia",
-        [],
+        "merged-video",
+        list(CHINA_VIDEO_MCX_CATEGORIES),
         list(CHINA_VIDEO_EXTRA_BM7_CATEGORIES),
         cn_domains=cn_domain_universe,
     )

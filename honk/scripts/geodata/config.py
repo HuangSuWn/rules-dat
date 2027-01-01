@@ -188,7 +188,7 @@ def validate_video_geosite_count(
     mapping: dict[str, list[tuple]],
     category_aliases: dict[str, str] | None = None,
 ) -> int:
-    """Validate the logical video category, including native rename sources."""
+    """Validate the canonical video category, with compatibility aliases supported."""
     aliases = {
         output_category_code(source): output_category_code(target)
         for source, target in (category_aliases or {}).items()
@@ -210,7 +210,7 @@ def validate_video_geosite_samples(
     mapping: dict[str, list[tuple]],
     category_aliases: dict[str, str] | None = None,
 ) -> int:
-    """Require explicit CN-derived domain rules across all sources renamed to video."""
+    """Require explicit domain rules selected from the current CN inventory."""
     aliases = {
         output_category_code(source): output_category_code(target)
         for source, target in (category_aliases or {}).items()

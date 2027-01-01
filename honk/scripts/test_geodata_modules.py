@@ -55,27 +55,13 @@ class GeodataFacadeTests(unittest.TestCase):
 
         self.assertEqual(
             config.validate_video_geosite_samples(
-                {
-                    "bilibili": current_video,
-                    "douyin": [(constants.T_FULL, "current-douyin.example.cn", [])],
-                    "chinamedia": [],
-                },
-                {
-                    "bilibili": "video",
-                    "douyin": "video",
-                    "chinamedia": "video",
-                },
+                {"video": current_video + [(constants.T_FULL, "current-platform.example.cn", [])]}
             ),
             2,
         )
-        self.assertEqual(
-            config.validate_assets_geosite_samples({"assets": current_assets}),
-            1,
-        )
+        self.assertEqual(config.validate_assets_geosite_samples({"assets": current_assets}), 1)
         with self.assertRaisesRegex(ValueError, "CN-derived"):
-            config.validate_video_geosite_samples(
-                {"bilibili": []}, {"bilibili": "video"}
-            )
+            config.validate_video_geosite_samples({"video": []})
         with self.assertRaisesRegex(ValueError, "CN-derived"):
             config.validate_assets_geosite_samples({"assets": []})
 
@@ -103,78 +89,45 @@ class GeodataFacadeTests(unittest.TestCase):
             return [(constants.T_DOMAIN, f"{code}.example")]
 
         source_entries = {
-            "MetaCubeX": [],
-            "Blackmatrix7": [],
-            "GitMetaio/Surfing": [],
-            "TG-Twilight/AWAvenue": [],
-            "Repository supplements": [],
+            "MetaCubeX": [], "Blackmatrix7": [], "GitMetaio/Surfing": [],
+            "TG-Twilight/AWAvenue": [], "Repository supplements": [],
         }
-        with patch.object(
-            domain_pipeline,
-            "build_domain_bucket_impl",
-            side_effect=fake_build_domain_bucket,
-        ):
+        with patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_build_domain_bucket):
             domain_pipeline.build_domain_pipeline(
-                mcx_sites={},
-                bm7_clash_dir=Path("."),
-                domain_source_entries=source_entries,
-                surfing_custom_doms=[],
-                surfing_custom_ips=[],
-                surfing_webrtc_doms=[],
-                surfing_webrtc_ips=[],
-                aw_doms=[],
-                aw_ips=[],
+                mcx_sites={}, bm7_clash_dir=Path("."), domain_source_entries=source_entries,
+                surfing_custom_doms=[], surfing_custom_ips=[], surfing_webrtc_doms=[],
+                surfing_webrtc_ips=[], aw_doms=[], aw_ips=[],
             )
 
         cn_domains = [
             (constants.T_DOMAIN, "merged-cn-mirror.example"),
             (constants.T_DOMAIN, "merged-cn.example"),
         ]
-        self.assertLess(
-            list(captured).index("merged-cn"),
-            list(captured).index("merged-bilibili"),
-        )
-        for code in (
-            "merged-bilibili",
-            "merged-douyin",
-            "merged-xiaohongshu",
-            "merged-chinamedia",
-            "merged-assets",
-        ):
-            self.assertEqual(
-                captured[code].get("cn_domains"),
-                cn_domains,
-                f"{code} must be restricted to the current CN domain set",
-            )
+        self.assertLess(list(captured).index("merged-cn"), list(captured).index("merged-video"))
+        for code in ("merged-video", "merged-assets"):
+            self.assertEqual(captured[code].get("cn_domains"), cn_domains)
 
-        video_bucket = captured["merged-chinamedia"]
-        self.assertEqual(video_bucket["args"][0], [])
-        self.assertIn("CCTV", video_bucket["args"][1])
-        self.assertTrue(
-            set(constants.CHINA_VIDEO_EXTRA_BM7_CATEGORIES).issubset(
-                set(video_bucket["args"][1])
-            )
-        )
+        video_bucket = captured["merged-video"]
+        self.assertEqual(video_bucket["args"][0], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
+        self.assertTrue(set(constants.CHINA_VIDEO_EXTRA_BM7_CATEGORIES).issubset(set(video_bucket["args"][1])))
+        self.assertIn("BiliBili", video_bucket["args"][1])
+        self.assertIn("DouYin", video_bucket["args"][1])
+        self.assertIn("XiaoHongShu", video_bucket["args"][1])
         self.assertNotIn("ChinaMedia", video_bucket["args"][1])
+        self.assertNotIn("category-media-cn", video_bucket["args"][0])
 
         asset_bucket = captured["merged-assets"]
         self.assertNotIn("category-cdn-!cn", asset_bucket["args"][0])
         for category in (
-            "category-cdn-cn",
-            "category-games-cn",
-            "category-games@cn",
-            "category-game-platforms-download",
-            "category-android-app-download",
+            "category-cdn-cn", "category-games-cn", "category-games@cn",
+            "category-game-platforms-download", "category-android-app-download",
         ):
             self.assertIn(category, asset_bucket["args"][0])
         self.assertIn("Download", asset_bucket["args"][1])
         self.assertNotIn("extra_domains", asset_bucket)
 
         games_other = captured["merged-games-other"]
-        self.assertIn(
-            (constants.T_DOMAIN, "merged-assets.example"),
-            games_other["excl_domains"],
-        )
+        self.assertIn((constants.T_DOMAIN, "merged-assets.example"), games_other["excl_domains"])
 
     def test_format_helpers_are_reexported(self):
         self.assertIs(geo.output_category_code, codec.output_category_code)
@@ -496,8 +449,7 @@ class GeodataFacadeTests(unittest.TestCase):
         mcx_ips = {"CN": []}
         bm7_bucket_ips = {
             "merged-cn": ["bucket-cn"],
-            "merged-chinamedia": ["bucket-media"],
-            "merged-bilibili": ["bucket-bilibili"],
+            "merged-video": ["bucket-video"],
             "merged-cn-mirror": ["bucket-mirror"],
         }
         source_domains = []
@@ -544,8 +496,7 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertEqual(result.source_entries, {
             "MetaCubeX": ["mcx-cn"],
             "Blackmatrix7": [
-                "bm7-chinaips", "bucket-cn", "bucket-media",
-                "bucket-bilibili", "bucket-mirror",
+                "bm7-chinaips", "bucket-cn", "bucket-video", "bucket-mirror",
             ],
             "Hackl0us/GeoIP2-CN": ["hackl0us"],
             "ispip.clang.cn": ["clang-v6"],
@@ -562,9 +513,7 @@ class GeodataFacadeTests(unittest.TestCase):
             "ipinfo",
             "bm7-chinaips",
             "bucket-cn",
-            "bucket-media",
-            "bucket-bilibili",
-            "bucket-mirror",
+            "bucket-video", "bucket-mirror",
         ])
         self.assertEqual(result.ipinfo_cn_cidrs, ["ipinfo"])
         self.assertEqual(result.hackl0us_cn_cidrs, ["hackl0us"])
@@ -1088,8 +1037,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
 
         expected_order = [
             "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
-            "merged-webrtc", "merged-cn", "merged-bilibili", "merged-douyin",
-            "merged-xiaohongshu", "merged-chinamedia", "merged-assets", "merged-openai",
+            "merged-webrtc", "merged-cn", "merged-video", "merged-assets", "merged-openai",
             "merged-ai", "merged-github", "merged-emby", "merged-ehentai",
             "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
             "merged-telegram", "merged-googlefcm", "merged-youtube",
@@ -1107,10 +1055,12 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
             (constants.T_DOMAIN, "merged-cn-mirror.example"),
             (constants.T_DOMAIN, "merged-cn.example"),
         ]
-        video_call = next(item for item in calls if item["code"] == "merged-chinamedia")
+        video_call = next(item for item in calls if item["code"] == "merged-video")
         self.assertEqual(video_call["cn_domains"], cn_domains)
-        self.assertEqual(video_call["mcx_codes"], [])
-        self.assertIn("CCTV", video_call["bm7_cats"])
+        self.assertEqual(video_call["mcx_codes"], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
+        self.assertIn("BiliBili", video_call["bm7_cats"])
+        self.assertIn("DouYin", video_call["bm7_cats"])
+        self.assertIn("XiaoHongShu", video_call["bm7_cats"])
         self.assertNotIn("ChinaMedia", video_call["bm7_cats"])
         self.assertIn("CETV", video_call["bm7_cats"])
         self.assertIn("Funshion", video_call["bm7_cats"])

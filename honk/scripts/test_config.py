@@ -14,7 +14,14 @@ VALID_CONFIG = {
     "exclude": {"all": ["fakeip-filter"], "geosite": []},
     "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
     "native": {
-        "geosite": {"include": ["cn", "lan", "assets"], "rename": {"chinamedia": "video"}},
+        "geosite": {
+            "include": ["cn", "lan", "video", "assets"],
+            "rename": {
+                "overseas": "geolocation-!cn",
+                "surfing-direct": "lan",
+                "cn-mirror": "cn",
+            },
+        },
         "geoip": {"include": ["cn"], "rename": {"lan": "private"}},
     },
 }
@@ -35,7 +42,14 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_valid_grouped_config_and_mode_are_returned(self):
         result = validate_honk_config(VALID_CONFIG)
         self.assertEqual(result["source_mode"], "hybrid")
-        self.assertEqual(result["geosite_aliases"], {"chinamedia": "video"})
+        self.assertEqual(
+            result["geosite_aliases"],
+            {
+                "overseas": "geolocation-!cn",
+                "surfing-direct": "lan",
+                "cn-mirror": "cn",
+            },
+        )
 
     def test_each_supported_source_mode_passes_preflight(self):
         for mode in ("native", "sing-box", "hybrid"):
@@ -101,13 +115,13 @@ class HonkConfigValidationTests(unittest.TestCase):
             "source_mode": "native",
             "priority": {"geosite": ["private", "lan", "video", "assets", "cn"]},
             "native": {
-                "geosite": {"chinamedia": "video"},
+                "geosite": {"legacy-media": "video"},
                 "geoip": {"lan": "private"},
             },
         }
         result = validate_honk_config(config)
         self.assertEqual(result["source_mode"], "native")
-        self.assertEqual(result["geosite_aliases"], {"chinamedia": "video"})
+        self.assertEqual(result["geosite_aliases"], {"legacy-media": "video"})
 
     def test_rejects_invalid_source_mode(self):
         config = dict(VALID_CONFIG, source_mode="Hybrid")
@@ -151,7 +165,7 @@ class HonkConfigValidationTests(unittest.TestCase):
     def test_rejects_grouped_native_rename_without_include(self):
         config = dict(VALID_CONFIG)
         config["native"] = {
-            "geosite": {"rename": {"chinamedia": "video"}},
+            "geosite": {"rename": {"legacy-media": "video"}},
             "geoip": {"include": ["cn"]},
         }
         with self.assertRaisesRegex(ValueError, "include is required"):

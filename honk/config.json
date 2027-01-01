@@ -23,6 +23,7 @@
       "include": [
         "cn",
         "lan",
+        "video",
         "assets",
         "openai",
         "github",
@@ -32,11 +33,7 @@
       "rename": {
         "overseas": "geolocation-!cn",
         "surfing-direct": "lan",
-        "cn-mirror": "cn",
-        "chinamedia": "video",
-        "douyin": "video",
-        "bilibili": "video",
-        "xiaohongshu": "video"
+        "cn-mirror": "cn"
       }
     },
     "geoip": {

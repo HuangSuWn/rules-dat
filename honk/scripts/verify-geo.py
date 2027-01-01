@@ -35,8 +35,8 @@ ips = bg.read_geoip(gi_path)
 # using exactly the same normalization function as the native builder.
 required_site_sources = [
     "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
-    "merged-webrtc", "merged-bilibili", "merged-douyin", "merged-xiaohongshu",
-    "merged-chinamedia", "merged-assets", "merged-openai", "merged-ai", "merged-github",
+    "merged-webrtc", "merged-video", "merged-assets",
+    "merged-openai", "merged-ai", "merged-github",
     "merged-emby", "merged-ehentai", "merged-pixiv", "merged-discord",
     "merged-tiktok", "merged-twitter", "merged-telegram", "merged-googlefcm",
     "merged-youtube", "merged-google", "merged-instagram", "merged-netflix",
