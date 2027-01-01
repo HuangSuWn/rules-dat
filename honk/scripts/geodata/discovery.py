@@ -15,7 +15,7 @@ _ASSET_CATEGORY_TOKENS = frozenset({
     "resources", "res", "static", "storage", "update", "upload", "uploads", "yun",
 })
 _GAME_DOMAIN_PREFIXES = ("game", "games", "gaming")
-_ASSET_DOMAIN_PREFIXES = tuple(sorted(_ASSET_CATEGORY_TOKENS, key=len, reverse=True))
+_ASSET_DOMAIN_PREFIXES = tuple(sorted(_ASSET_CATEGORY_TOKENS - {"res", "file", "files", "pic", "photo", "css", "js", "font", "fonts"}, key=len, reverse=True))
 _ASSET_HEADING_RE = re.compile(r"(?:cdn|静态|图片|图床|资源|云|存储|下载|文件|加速)", re.I)
 _GAME_HEADING_RE = re.compile(r"(?:游戏|手游|网游|游戏平台|游戏中心)", re.I)
 _SUPPORTED_BM7_SUFFIXES = (
@@ -31,7 +31,7 @@ def _name_tokens(value: str) -> set[str]:
     """Split category names such as QiNiuYun or GameDownload into semantic words."""
     return {
         token.lower()
-        for token in re.findall(r"[A-Z]+(?=[A-Z][a-z]|\\d|$)|[A-Z]?[a-z]+|\\d+", value)
+        for token in re.findall(r"[A-Z]+(?=[A-Z][a-z]|\d|$)|[A-Z]?[a-z]+|\d+", value)
     }
 
 
@@ -134,7 +134,15 @@ def _matches_asset_domain(value: str) -> bool:
         tokens = set(re.split(r"[^a-z0-9]+", label))
         if tokens & _ASSET_CATEGORY_TOKENS:
             return True
-        if any(label.startswith(prefix) for prefix in _ASSET_DOMAIN_PREFIXES):
+        if any(
+            label.startswith(prefix)
+            and (
+                len(label) == len(prefix)
+                or label[len(prefix)].isdigit()
+                or label[len(prefix)] in "-_"
+            )
+            for prefix in _ASSET_DOMAIN_PREFIXES
+        ):
             return True
     return False
 
