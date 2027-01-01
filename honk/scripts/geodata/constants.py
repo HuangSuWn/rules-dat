@@ -62,16 +62,44 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
 )
 
 
-# Stable repository-owned selectors required in every native/hybrid video artifact.
-CHINA_VIDEO_REQUIRED_SELECTORS = (
-    (T_DOMAIN, "douyincdn.com"),
-    (T_DOMAIN, "kuaishou.com"),
-    (T_DOMAIN, "huajiao.com"),
-    (T_DOMAIN, "inke.com"),
-    (T_DOMAIN, "yangshipin.cn"),
-    (T_DOMAIN, "live.polyv.cn"),
-    (T_DOMAIN, "dcloudvod.com"),
-    (T_DOMAIN, "acfun.net"),
+# Every final native/hybrid video artifact must retain at least one selector per platform group.
+# Alternatives let an upstream merge change an individual host without silently losing a whole media type.
+CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS = (
+    ("长视频", (
+        (T_DOMAIN, "yangshipin.cn"),
+        (T_DOMAIN, "imgo.tv"),
+    )),
+    ("短视频", (
+        (T_DOMAIN, "douyincdn.com"),
+        (T_DOMAIN, "kuaishou.com"),
+        (T_DOMAIN, "weishi.qq.com"),
+    )),
+    ("短剧", (
+        (T_DOMAIN, "hongguoduanju.com"),
+        (T_DOMAIN, "qznovelvod.com"),
+        (T_DOMAIN, "fanqieopenvod.com"),
+    )),
+    ("直播", (
+        (T_DOMAIN, "huajiao.com"),
+        (T_DOMAIN, "inke.com"),
+        (T_DOMAIN, "live.polyv.cn"),
+        (T_DOMAIN, "yy.com"),
+    )),
+    ("动漫", (
+        (T_DOMAIN, "acfun.net"),
+        (T_DOMAIN, "mwcy.net"),
+    )),
+    ("视频 CDN", (
+        (T_DOMAIN, "dcloudvod.com"),
+        (T_DOMAIN, "tcdnvod.com"),
+        (T_DOMAIN, "tlivecdn.com"),
+    )),
+)
+
+# Keep one canonical selector per group for concise test fixtures and compatibility.
+CHINA_VIDEO_REQUIRED_SELECTORS = tuple(
+    selectors[0]
+    for _, selectors in CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS
 )
 
 

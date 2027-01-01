@@ -307,19 +307,45 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIn("category-media-cn", cn_bucket["args"][0])
         self.assertIn("ChinaMedia", cn_bucket["args"][1])
 
-    def test_video_final_artifact_requires_representative_platform_and_cdn_selectors(self):
+    def test_video_custom_domains_cover_every_platform_group(self):
+        video_file = Path(__file__).resolve().parents[1] / "geosite"
+        video_entries = set(sources.load_custom_geosite(video_file)["video"])
+
+        for group, selectors in constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS:
+            self.assertTrue(
+                any(selector in video_entries for selector in selectors),
+                f"video.txt has no selector for {group}",
+            )
+
+    def test_video_final_artifact_requires_coverage_for_every_platform_group(self):
+        # One canonical selector per group is enough to prove the coverage guard.
         entries = [
             (kind, value, [])
             for kind, value in constants.CHINA_VIDEO_REQUIRED_SELECTORS
         ]
         self.assertEqual(
             config.validate_video_geosite_samples({"video": entries}),
-            len(constants.CHINA_VIDEO_REQUIRED_SELECTORS),
+            len(constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS),
         )
 
-        missing = entries.pop()
-        with self.assertRaisesRegex(ValueError, missing[1]):
-            config.validate_video_geosite_samples({"video": entries})
+        # An alternative selector can satisfy a group when its canonical host is absent.
+        alternate_entries = [
+            (kind, value, [])
+            for _, selectors in constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS
+            for kind, value in selectors[1:2]
+        ]
+        self.assertEqual(
+            config.validate_video_geosite_samples({"video": alternate_entries}),
+            len(constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS),
+        )
+
+        # Removing every CDN sample must fail and identify the missing group.
+        cdn_selectors = set(constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS[-1][1])
+        without_cdn = [
+            entry for entry in entries if (entry[0], entry[1]) not in cdn_selectors
+        ]
+        with self.assertRaisesRegex(ValueError, "视频 CDN"):
+            config.validate_video_geosite_samples({"video": without_cdn})
 
     def test_video_custom_domains_include_additional_anime_streaming_sites(self):
         video_file = Path(__file__).resolve().parents[1] / "geosite"
