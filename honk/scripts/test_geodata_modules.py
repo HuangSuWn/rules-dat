@@ -30,7 +30,7 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_DOMAIN, "video.example.cn"),
             (constants.T_FULL, "vod.example.cn"),
             (constants.T_DOMAIN, "cdn.net"),
-            (constants.T_DOMAIN, "assets.cn"),
+            (constants.T_DOMAIN, "resource.cn"),
             (constants.T_DOMAIN, "exact.example"),
             (constants.T_DOMAIN, "not-in-cn.example"),
             (constants.T_REGEX, r"^img-[a-z]+\\.example\\.cn$"),
@@ -39,7 +39,7 @@ class GeodataFacadeTests(unittest.TestCase):
         cn_entries = [
             (constants.T_DOMAIN, "example.cn"),
             (constants.T_FULL, "img.cdn.net"),
-            (constants.T_DOMAIN, "download.assets.cn"),
+            (constants.T_DOMAIN, "download.resource.cn"),
             (constants.T_FULL, "exact.example"),
         ]
 
@@ -48,7 +48,7 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_DOMAIN, "video.example.cn"),
             (constants.T_FULL, "vod.example.cn"),
             (constants.T_FULL, "img.cdn.net"),
-            (constants.T_DOMAIN, "download.assets.cn"),
+            (constants.T_DOMAIN, "download.resource.cn"),
             (constants.T_FULL, "exact.example"),
         })
 
@@ -1028,7 +1028,7 @@ class GeodataFacadeTests(unittest.TestCase):
                 lines,
             )
             self.assertIn(
-                "GeoSite 优先级：private > lan > video > cn > 其他，移除 3 条低优先级重叠规则",
+                "GeoSite 优先级：private > lan > video > games > cn > 其他，移除 3 条低优先级重叠规则",
                 lines,
             )
             self.assertIn("GeoSite 排除分类：ads, test", lines)
@@ -1106,6 +1106,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         cn_call = next(item for item in calls if item["code"] == "merged-cn")
         self.assertIn("category-media-cn", cn_call["mcx_codes"])
         self.assertIn("ChinaMedia", cn_call["bm7_cats"])
+        self.assertIn("Cloud/CloudCN", cn_call["bm7_cats"])
         cn_domains = [(constants.T_DOMAIN, "merged-cn-mirror.example"), (constants.T_DOMAIN, "merged-cn.example")]
         video = next(item for item in calls if item["code"] == "merged-video")
         self.assertEqual(video["cn_domains"], cn_domains)
