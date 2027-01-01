@@ -96,6 +96,31 @@ CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS = (
     )),
 )
 
+# Curated non-video resource sources. These BM7 lists contain download hosts, not process-name rules.
+ASSETS_EXTRA_BM7_CATEGORIES = (
+    "Game/GameDownload",
+    "Game/GameDownloadCN",
+)
+
+ASSETS_REQUIRED_SELECTOR_GROUPS = (
+    ("图片/静态资源", (
+        (T_DOMAIN, "byteimg.com"),
+        (T_DOMAIN, "bdxiguaimg.com"),
+    )),
+    ("共享 CDN", (
+        (T_DOMAIN, "baomitu.com"),
+        (T_DOMAIN, "b-cdn.net"),
+    )),
+    ("游戏/下载 CDN", (
+        (T_FULL, "download.epicgames.com"),
+        (T_DOMAIN, "steamcontent.com"),
+    )),
+    ("通用 API", (
+        (T_DOMAIN, "zijieapi.com"),
+        (T_DOMAIN, "dcarapi.com"),
+    )),
+)
+
 # Keep one canonical selector per group for concise test fixtures and compatibility.
 CHINA_VIDEO_REQUIRED_SELECTORS = tuple(
     selectors[0]
@@ -109,13 +134,15 @@ EXTRA_NON_PUBLIC_V4 = [
     ipaddress.IPv4Network("198.18.0.0/15"),
 ]
 
-GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "cn")
+GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "assets", "cn")
 
 # Guard against silently publishing incomplete mainland China rule categories.
 MIN_CN_GEOSITE_ENTRIES = 100_000
 MIN_CN_GEOIP_ENTRIES = 8_001
 # The logical video group combines multiple platform and CDN buckets; 500 catches major upstream loss.
 MIN_VIDEO_GEOSITE_ENTRIES = 500
+# Curated resources include image/static, shared CDN, download and generic API hosts.
+MIN_ASSETS_GEOSITE_ENTRIES = 30
 # IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
 MIN_IPINFO_LITE_CN_CIDRS = 10_000
 

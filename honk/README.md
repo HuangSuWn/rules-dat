@@ -24,11 +24,11 @@
     "geosite": []
   },
   "priority": {
-    "geosite": ["private", "lan", "video", "cn"]
+    "geosite": ["private", "lan", "video", "assets", "cn"]
   },
   "native": {
     "geosite": {
-      "include": ["cn", "lan"],
+      "include": ["cn", "lan", "assets"],
       "rename": {
         "bilibili": "video"
       }
@@ -50,7 +50,7 @@
 - `native.geosite.rename` / `native.geoip.rename`：需要改名的分类，左边填写上游原名称，右边填写输出名称；写在这里的原分类会自动导入，不要再重复填进 `include`。
 - 不需要改名的分类只放进 `include`，不要填写 `null`。以上 `native` 配置仅在 `hybrid` 模式生效；改名后与已有分类同名时会融合，不会覆盖。
 
-三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写。
+三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > assets > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写。
 
 ## 自定义 Geosite 分类
 
@@ -77,6 +77,12 @@ regex:^live[0-9]+\.example\.org$
 每行填写一条规则，类型名不区分大小写；域名规则会统一转换为小写 ASCII/Punycode，关键词会统一转小写，正则表达式保留原始大小写。正则表达式会进行语法检查，并拒绝 Rust regex 不支持的环视、反向引用等语法。空行和以 `#` 开头的注释会忽略；无效域名、空关键词、非法正则或未知类型会报错并指出文件行号，不会静默跳过。
 
 保留旧有 `suffix:` 格式，原有文件无需修改。新增 `app.txt`、`social.txt` 等文件即可自动生成对应分类。该目录中的分类在 `native` 和 `hybrid` 模式都会参与构建；`hybrid` 会自动将这些自定义分类与 sing-box 同名分类融合去重。
+
+### 资源分类（assets）
+
+`assets` 是独立的非视频资源分类，包含图片与静态文件、国内外共享 CDN、游戏/应用下载 CDN，以及通用 API。上游来源采用 MetaCubeX 的 CDN/下载分类和 Blackmatrix7 的游戏下载域名清单，并结合 `honk/geosite/assets.txt` 中的精选规则。
+
+`video` 仍只负责视频平台和视频专用 CDN，优先级高于 `assets`；`assets` 又高于 `cn`，因此国内图片、CDN、下载和 API 域名不会被宽泛的 CN 分类吞并。共享 CDN 只按域名分类，不会把 CloudCN / CloudGlobal 的大段云厂商 IP 网段整体导入。`assets` 只是规则分类，不会强制指定直连或代理策略，由使用方的路由规则决定。
 
 ## 自定义 GeoIP 分类
 

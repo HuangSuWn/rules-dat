@@ -59,6 +59,30 @@ class NativeMergeTests(unittest.TestCase):
             self.assertEqual(len(ips["cn"]), 1)
             self.assertEqual(ips["cn"][0][1], 24)
 
+    def test_assets_category_is_imported_and_takes_priority_over_cn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.dat"
+            native = root / "native.dat"
+            selector = (builder.geo.T_DOMAIN, "static.asset.example")
+            builder.geo.write_geosite(base, {
+                "cn": [(builder.geo.T_DOMAIN, "static.asset.example", [])],
+            })
+            builder.geo.write_geosite(native, {
+                "assets": [selector],
+                "unused": [(builder.geo.T_DOMAIN, "ignored.example", [])],
+            })
+
+            builder.merge_geosite(base, native, {"assets"})
+            sites = builder.geo.read_geosite(base)
+
+            self.assertEqual(
+                {(kind, value) for kind, value, _ in sites["assets"]},
+                {selector},
+            )
+            self.assertEqual(sites["cn"], [])
+            self.assertNotIn("unused", sites)
+
     def test_hybrid_merge_keeps_cn_and_subtracts_geolocation_not_cn_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

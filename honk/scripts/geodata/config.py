@@ -6,11 +6,13 @@ from pathlib import Path
 
 from geodata.codec import output_category_code
 from geodata.constants import (
+    ASSETS_REQUIRED_SELECTOR_GROUPS,
     CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS,
     CONFIG_KEY_PATHS,
     GEOSITE_CATEGORY_PRIORITY,
     MIN_CN_GEOIP_ENTRIES,
     MIN_CN_GEOSITE_ENTRIES,
+    MIN_ASSETS_GEOSITE_ENTRIES,
     MIN_VIDEO_GEOSITE_ENTRIES,
 )
 
@@ -225,6 +227,38 @@ def validate_video_geosite_samples(
     return len(CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS)
 
 
+def validate_assets_geosite_count(mapping: dict[str, list[tuple]]) -> int:
+    """Reject an unexpectedly small final resources category."""
+    count = len(mapping.get("assets") or [])
+    if count < MIN_ASSETS_GEOSITE_ENTRIES:
+        raise ValueError(
+            f"geosite:assets unexpectedly small: {count:,} entries "
+            f"(minimum: {MIN_ASSETS_GEOSITE_ENTRIES:,})"
+        )
+    return count
+
+
+def validate_assets_geosite_samples(
+    mapping: dict[str, list[tuple]],
+) -> int:
+    """Require representative image, shared CDN, game-download and API selectors."""
+    present = {
+        (entry[0], entry[1])
+        for entry in mapping.get("assets", [])
+        if len(entry) >= 2
+    }
+    missing = []
+    for group, selectors in ASSETS_REQUIRED_SELECTOR_GROUPS:
+        if not any(selector in present for selector in selectors):
+            candidates = ", ".join(f"{kind}:{value}" for kind, value in selectors)
+            missing.append(f"{group} ({candidates})")
+    if missing:
+        raise ValueError(
+            "geosite:assets missing resource coverage: " + "; ".join(missing)
+        )
+    return len(ASSETS_REQUIRED_SELECTOR_GROUPS)
+
+
 def validate_cn_geoip_count(
     mapping: dict[str, list[tuple]],
 ) -> int:
@@ -241,7 +275,7 @@ def validate_cn_geoip_count(
 
 _CATEGORY_TOKEN_RE = re.compile(r"^[a-z0-9_.!-]+$")
 _VALID_SOURCE_MODES = {"native", "sing-box", "hybrid"}
-_REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "cn")
+_REQUIRED_GEOSITE_PRIORITY = ("private", "lan", "video", "assets", "cn")
 _ALLOWED_TOP_LEVEL_KEYS = frozenset({
     "source_mode", "exclude", "priority", "native", *CONFIG_KEY_PATHS,
 })
@@ -410,7 +444,7 @@ def validate_honk_config(config_source: Path | dict | None = None) -> dict:
     ]
     if missing_priority:
         raise ValueError(
-            "honk config priority.geosite must retain private > lan > video > cn; "
+            "honk config priority.geosite must retain private > lan > video > assets > cn; "
             f"missing: {', '.join(missing_priority)}"
         )
     positions = [normalized_priority.index(name) for name in _REQUIRED_GEOSITE_PRIORITY]

@@ -36,7 +36,7 @@ ips = bg.read_geoip(gi_path)
 required_site_sources = [
     "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
     "merged-webrtc", "merged-bilibili", "merged-douyin", "merged-xiaohongshu",
-    "merged-chinamedia", "merged-openai", "merged-ai", "merged-github",
+    "merged-chinamedia", "merged-assets", "merged-openai", "merged-ai", "merged-github",
     "merged-emby", "merged-ehentai", "merged-pixiv", "merged-discord",
     "merged-tiktok", "merged-twitter", "merged-telegram", "merged-googlefcm",
     "merged-youtube", "merged-google", "merged-instagram", "merged-netflix",
@@ -125,6 +125,9 @@ if "ads" not in excluded_geosite_categories:
 if "video" not in excluded_geosite_categories:
     bg.validate_video_geosite_count(sites, priority_aliases)
     bg.validate_video_geosite_samples(sites)
+if "assets" not in excluded_geosite_categories:
+    bg.validate_assets_geosite_count(sites)
+    bg.validate_assets_geosite_samples(sites)
 
 site_priority_probe = {
     code: list(entries) for code, entries in sites.items()

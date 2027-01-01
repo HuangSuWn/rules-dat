@@ -258,13 +258,63 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_FULL, "lf6-effectcdn-tos.byteeffecttos.com"),
         }.issubset(video_entries))
 
-    def test_video_pipeline_uses_dedicated_categories_and_keeps_broad_media_in_cn(self):
+    def test_assets_custom_domains_are_separate_from_video(self):
+        geosite_dir = Path(__file__).resolve().parents[1] / "geosite"
+        categories = sources.load_custom_geosite(geosite_dir)
+        assets = set(categories["assets"])
+        video = set(categories["video"])
+
+        self.assertTrue({
+            (constants.T_DOMAIN, "byteimg.com"),
+            (constants.T_DOMAIN, "bdxiguaimg.com"),
+            (constants.T_DOMAIN, "baomitu.com"),
+            (constants.T_DOMAIN, "zijieapi.com"),
+            (constants.T_DOMAIN, "dcarapi.com"),
+        }.issubset(assets))
+        self.assertTrue(assets.isdisjoint(video))
+        self.assertTrue({
+            (constants.T_DOMAIN, "pstatp.com"),
+            (constants.T_DOMAIN, "volcgslb.com"),
+            (constants.T_DOMAIN, "smg.cn"),
+        }.isdisjoint(assets))
+
+    def test_assets_final_artifact_requires_all_resource_groups(self):
+        entries = [
+            (kind, value, [])
+            for _, selectors in constants.ASSETS_REQUIRED_SELECTOR_GROUPS
+            for kind, value in selectors[:1]
+        ]
+        filler = [
+            (constants.T_FULL, f"resource-{index}.example", [])
+            for index in range(constants.MIN_ASSETS_GEOSITE_ENTRIES)
+        ]
+        self.assertEqual(
+            config.validate_assets_geosite_count({"assets": entries + filler}),
+            len(entries) + len(filler),
+        )
+        self.assertEqual(
+            config.validate_assets_geosite_samples({"assets": entries}),
+            len(constants.ASSETS_REQUIRED_SELECTOR_GROUPS),
+        )
+
+        api_selectors = set(constants.ASSETS_REQUIRED_SELECTOR_GROUPS[-1][1])
+        missing_api = [
+            entry for entry in entries
+            if (entry[0], entry[1]) not in api_selectors
+        ]
+        with self.assertRaisesRegex(ValueError, "通用 API"):
+            config.validate_assets_geosite_samples({"assets": missing_api})
+
+    def test_asset_pipeline_collects_resource_sources_and_excludes_them_from_other_buckets(self):
         from unittest.mock import patch
 
         captured = {}
+        custom_asset = (constants.T_DOMAIN, "manual-resource.example")
 
         def fake_build_domain_bucket(code, *args, **kwargs):
             captured[code] = {"args": args, **kwargs}
+            if code == "merged-assets":
+                return list(kwargs.get("extra_domains") or [])
             return []
 
         source_entries = {
@@ -289,6 +339,72 @@ class GeodataFacadeTests(unittest.TestCase):
                 surfing_webrtc_ips=[],
                 aw_doms=[],
                 aw_ips=[],
+                asset_extra_domains=[custom_asset],
+            )
+
+        asset_bucket = captured["merged-assets"]
+        for category in (
+            "category-cdn-!cn",
+            "category-cdn-cn",
+            "category-game-platforms-download",
+            "category-android-app-download",
+            "bilibili-cdn",
+        ):
+            self.assertIn(category, asset_bucket["args"][0])
+        self.assertEqual(
+            set(constants.ASSETS_EXTRA_BM7_CATEGORIES),
+            set(asset_bucket["args"][1]),
+        )
+        self.assertIn(custom_asset, asset_bucket["kwargs"]["extra_domains"])
+
+        for code in (
+            "merged-steam",
+            "merged-microsoft",
+            "merged-dev-other",
+            "merged-games-other",
+            "merged-tech-other",
+            "merged-overseas",
+        ):
+            self.assertIn(
+                custom_asset,
+                captured[code]["kwargs"]["excl_domains"],
+                f"{code} must not reclaim the assets selector",
+            )
+
+    def test_video_pipeline_uses_dedicated_categories_and_keeps_broad_media_in_cn(self):
+        from unittest.mock import patch
+
+        captured = {}
+
+        def fake_build_domain_bucket(code, *args, **kwargs):
+            captured[code] = {"args": args, **kwargs}
+            if code == "merged-assets":
+                return list(kwargs.get("extra_domains") or [])
+            return []
+
+        source_entries = {
+            "MetaCubeX": [],
+            "Blackmatrix7": [],
+            "GitMetaio/Surfing": [],
+            "TG-Twilight/AWAvenue": [],
+            "Repository supplements": [],
+        }
+        with patch.object(
+            domain_pipeline,
+            "build_domain_bucket_impl",
+            side_effect=fake_build_domain_bucket,
+        ):
+            domain_pipeline.build_domain_pipeline(
+                mcx_sites={},
+                bm7_clash_dir=Path("."),
+                domain_source_entries=source_entries,
+                surfing_custom_doms=[],
+                surfing_custom_ips=[],
+                surfing_webrtc_doms=[],
+                surfing_webrtc_ips=[],
+                aw_doms=[],
+                aw_ips=[],
+                asset_extra_domains=[(constants.T_DOMAIN, "pipeline-resource.example")],
             )
 
         video_bucket = captured["merged-chinamedia"]
@@ -301,6 +417,14 @@ class GeodataFacadeTests(unittest.TestCase):
         )
         self.assertNotIn("ChinaMedia", video_bucket["args"][1])
         self.assertNotIn("category-media-cn", video_bucket["args"][0])
+
+        asset_bucket = captured["merged-assets"]
+        self.assertIn("category-cdn-!cn", asset_bucket["args"][0])
+        self.assertIn("category-game-platforms-download", asset_bucket["args"][0])
+        self.assertIn(
+            (constants.T_DOMAIN, "pipeline-resource.example"),
+            asset_bucket["kwargs"]["extra_domains"],
+        )
 
         # The broad media sources remain in CN and therefore stay direct.
         cn_bucket = captured["merged-cn"]

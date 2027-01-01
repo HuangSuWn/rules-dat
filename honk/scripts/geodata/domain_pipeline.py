@@ -286,8 +286,8 @@ def build_domain_pipeline(
             "Scholar",
             "Cloud/CloudGlobal",
         ],
-        excl_domains=cn_mirror_set,
-        excl_trie=cn_mirror_trie,
+        excl_domains=resource_exclusions_set,
+        excl_trie=resource_exclusions_trie,
     )
     ov_social_other = build_domain_bucket(
         "merged-social-other",
