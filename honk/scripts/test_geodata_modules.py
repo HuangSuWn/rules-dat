@@ -127,6 +127,11 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertTrue(set(constants.CHINA_GAMES_MCX_CATEGORIES).issubset(set(game_bucket["args"][0])))
         self.assertTrue(set(constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES).issubset(set(game_bucket["args"][1])))
         self.assertIn("bilibili-game", game_bucket["args"][0])
+        self.assertIn("steam@cn", game_bucket["args"][0])
+        self.assertTrue(
+            {"17173", "4399", "BianFeng", "Majsoul", "SteamCN", "TapTap"}
+            .issubset(set(game_bucket["args"][1]))
+        )
         asset_bucket = captured["merged-assets"]
         self.assertNotIn("category-cdn-!cn", asset_bucket["args"][0])
         for category in ("category-games-cn", "category-games@cn", "category-game-platforms-download"):
@@ -135,6 +140,10 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIn("category-cdn-cn", asset_bucket["args"][0])
         self.assertIn("category-android-app-download", asset_bucket["args"][0])
         self.assertIn("Download", asset_bucket["args"][1])
+        self.assertTrue(
+            {"Akamai", "BaiShanYunKeJi", "Bootcss", "QiNiuYun", "UPYun", "WangSuKeJi", "Xunlei"}
+            .issubset(set(asset_bucket["args"][1]))
+        )
         self.assertNotIn("extra_domains", asset_bucket)
         games_other = captured["merged-games-other"]
         self.assertIn((constants.T_DOMAIN, "merged-games.example"), games_other["excl_domains"])
