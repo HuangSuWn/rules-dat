@@ -141,6 +141,9 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_DOMAIN, "bilibiligame.cn"),
             (constants.T_DOMAIN, "biligame.com"),
             (constants.T_DOMAIN, "dyhgames.com"),
+            (constants.T_DOMAIN, "tracker.example.cn"),
+            (constants.T_DOMAIN, "torrent.example.cn"),
+            (constants.T_DOMAIN, "bittorrent.example.cn"),
             (constants.T_DOMAIN, "ordinary.example.cn"),
             (constants.T_KEYWORD, "game"),
         ]
@@ -162,6 +165,9 @@ class GeodataFacadeTests(unittest.TestCase):
                 (constants.T_DOMAIN, "download.example.cn"),
             },
         )
+        self.assertFalse(discovery._matches_asset_domain("tracker.example.cn"))
+        self.assertFalse(discovery._matches_asset_domain("torrent.example.cn"))
+        self.assertFalse(discovery._matches_asset_domain("bittorrent.example.cn"))
         self.assertTrue(discovery.is_game_domain("bilibiligame.cn"))
         self.assertTrue(discovery.is_game_domain("biligame.com"))
         self.assertTrue(discovery.is_game_domain("dyhgames.com"))

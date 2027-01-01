@@ -16,6 +16,7 @@ _ASSET_CATEGORY_TOKENS = frozenset({
 })
 _ASSET_DOMAIN_TOKENS = _ASSET_CATEGORY_TOKENS | {"download", "downloads"}
 _ASSET_EXCLUDED_CATEGORY_TOKENS = frozenset({"bt", "pt", "private", "torrent", "tracker"})
+_ASSET_EXCLUDED_DOMAIN_MARKERS = ("bittorrent", "torrent", "tracker")
 _GAME_DOMAIN_PREFIXES = ("game", "games", "gaming")
 _ASSET_DOMAIN_PREFIXES = tuple(sorted(_ASSET_DOMAIN_TOKENS - {"res", "file", "files", "pic", "photo", "css", "js", "font", "fonts"}, key=len, reverse=True))
 _ASSET_HEADING_RE = re.compile(r"(?:cdn|静态|图片|图床|资源|云|存储|文件|加速)", re.I)
@@ -142,7 +143,11 @@ def _matches_asset_domain(value: str) -> bool:
     # Game-specific hosts (including game APIs/CDNs) belong only to Games.
     if _matches_game_domain(value):
         return False
-    for label in _domain_labels(value):
+    labels = _domain_labels(value)
+    # BT/PT trackers and torrent hosts are not CDN or static-resource assets.
+    if any(marker in label for label in labels for marker in _ASSET_EXCLUDED_DOMAIN_MARKERS):
+        return False
+    for label in labels:
         tokens = set(re.split(r"[^a-z0-9]+", label))
         if tokens & _ASSET_CATEGORY_TOKENS:
             return True
