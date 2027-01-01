@@ -111,7 +111,9 @@ class CategoryDiffTests(unittest.TestCase):
         self.assertEqual(removed_assets["change_type"], "removed")
         self.assertFalse(removed_assets["critical"])
         self.assertFalse(removed_assets["blocked"])
-        self.assertNotIn("assets", format_category_diff_report(changes))
+        report = format_category_diff_report(changes)
+        self.assertIn("geosite:assets", report)
+        self.assertNotIn("assets 30 条", report)
 
     def test_allows_reviewed_video_rebase_above_minimum_floor(self):
         current = {
