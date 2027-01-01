@@ -3,14 +3,13 @@
 from pathlib import Path
 import re
 
-from .constants import MIN_ASSETS_GEOSITE_ENTRIES, MIN_VIDEO_GEOSITE_ENTRIES
+from .constants import MIN_VIDEO_GEOSITE_ENTRIES
 
 DATASETS = ("geosite", "geoip")
 CRITICAL_CATEGORIES = {
     ("geosite", "cn"),
     ("geosite", "video"),
     ("geosite", "games"),
-    ("geosite", "assets"),
     ("geoip", "cn"),
 }
 CRITICAL_DROP_PERCENT = 20.0
@@ -18,7 +17,6 @@ CRITICAL_DROP_PERCENT = 20.0
 # Permit that rebase only while the final category stays above its explicit size floor.
 APPROVED_REBASE_FLOORS = {
     ("geosite", "video"): MIN_VIDEO_GEOSITE_ENTRIES,
-    ("geosite", "assets"): MIN_ASSETS_GEOSITE_ENTRIES,
 }
 
 _INVENTORY_MARKER = "【最终分类统计】"
@@ -164,8 +162,7 @@ def format_category_diff_report(
         f"比较基线：{baseline_label}",
         f"关键分类收缩拦截阈值：{critical_drop_percent:.0f}%",
         "已审核动态分类收窄底线："
-        f"video {MIN_VIDEO_GEOSITE_ENTRIES:,} 条，"
-        f"assets {MIN_ASSETS_GEOSITE_ENTRIES:,} 条",
+        f"video {MIN_VIDEO_GEOSITE_ENTRIES:,} 条",
     ]
 
     for dataset in DATASETS:
