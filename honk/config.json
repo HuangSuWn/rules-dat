@@ -32,7 +32,7 @@
       ],
       "rename": {
         "overseas": "geolocation-!cn",
-        "surfing-direct": "lan",
+        "surfing-direct": "cn",
         "cn-mirror": "cn"
       }
     },
