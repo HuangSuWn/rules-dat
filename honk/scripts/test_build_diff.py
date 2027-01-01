@@ -92,13 +92,37 @@ class CategoryDiffTests(unittest.TestCase):
             ],
         )
 
-    def test_blocks_assets_category_shrinkage(self):
+    def test_allows_reviewed_assets_rebase_above_minimum_floor(self):
         current = {
-            "geosite": {"assets": 70},
+            "geosite": {"assets": 396},
             "geoip": {"cn": 19380},
         }
         baseline = {
-            "geosite": {"assets": 100},
+            "geosite": {"assets": 740},
+            "geoip": {"cn": 19380},
+        }
+
+        changes, blocked = compare_category_inventories(current, baseline)
+        self.assertEqual(blocked, [])
+        assets_change = next(
+            item for item in changes
+            if item["dataset"] == "geosite" and item["category"] == "assets"
+        )
+        self.assertAlmostEqual(assets_change["drop_percent"], 46.4865, places=3)
+        self.assertTrue(assets_change["approved_rebase"])
+        self.assertEqual(assets_change["rebase_floor"], 30)
+
+        report = format_category_diff_report(changes)
+        self.assertIn("geosite:assets 【已审核收窄】", report)
+        self.assertIn("assets 30 条", report)
+
+    def test_blocks_assets_rebase_below_minimum_floor(self):
+        current = {
+            "geosite": {"assets": 29},
+            "geoip": {"cn": 19380},
+        }
+        baseline = {
+            "geosite": {"assets": 740},
             "geoip": {"cn": 19380},
         }
 
@@ -107,6 +131,12 @@ class CategoryDiffTests(unittest.TestCase):
             [(item["dataset"], item["category"]) for item in blocked],
             [("geosite", "assets")],
         )
+        assets_change = next(
+            item for item in changes
+            if item["dataset"] == "geosite" and item["category"] == "assets"
+        )
+        self.assertFalse(assets_change["approved_rebase"])
+        self.assertEqual(assets_change["rebase_floor"], 30)
 
     def test_allows_reviewed_video_rebase_above_minimum_floor(self):
         current = {
