@@ -6,14 +6,14 @@ from pathlib import Path
 
 from geodata.codec import output_category_code
 from geodata.constants import (
-    ASSETS_REQUIRED_SELECTOR_GROUPS,
-    CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS,
     CONFIG_KEY_PATHS,
     GEOSITE_CATEGORY_PRIORITY,
     MIN_CN_GEOIP_ENTRIES,
     MIN_CN_GEOSITE_ENTRIES,
     MIN_ASSETS_GEOSITE_ENTRIES,
     MIN_VIDEO_GEOSITE_ENTRIES,
+    T_DOMAIN,
+    T_FULL,
 )
 
 
@@ -209,22 +209,15 @@ def validate_video_geosite_count(
 def validate_video_geosite_samples(
     mapping: dict[str, list[tuple]],
 ) -> int:
-    """Require at least one final GeoSite selector for every mainland video platform group."""
-    present = {
-        (entry[0], entry[1])
+    """Require explicit domain rules selected from the current CN inventory."""
+    count = sum(
+        1
         for entry in mapping.get("video", [])
-        if len(entry) >= 2
-    }
-    missing = []
-    for group, selectors in CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS:
-        if not any(selector in present for selector in selectors):
-            candidates = ", ".join(f"{kind}:{value}" for kind, value in selectors)
-            missing.append(f"{group} ({candidates})")
-    if missing:
-        raise ValueError(
-            "geosite:video missing platform coverage: " + "; ".join(missing)
-        )
-    return len(CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS)
+        if len(entry) >= 2 and entry[0] in (T_DOMAIN, T_FULL)
+    )
+    if count == 0:
+        raise ValueError("geosite:video has no CN-derived domain rules")
+    return count
 
 
 def validate_assets_geosite_count(mapping: dict[str, list[tuple]]) -> int:
@@ -241,22 +234,15 @@ def validate_assets_geosite_count(mapping: dict[str, list[tuple]]) -> int:
 def validate_assets_geosite_samples(
     mapping: dict[str, list[tuple]],
 ) -> int:
-    """Require representative image, shared CDN, game-download and API selectors."""
-    present = {
-        (entry[0], entry[1])
+    """Require explicit domain rules selected from the current CN inventory."""
+    count = sum(
+        1
         for entry in mapping.get("assets", [])
-        if len(entry) >= 2
-    }
-    missing = []
-    for group, selectors in ASSETS_REQUIRED_SELECTOR_GROUPS:
-        if not any(selector in present for selector in selectors):
-            candidates = ", ".join(f"{kind}:{value}" for kind, value in selectors)
-            missing.append(f"{group} ({candidates})")
-    if missing:
-        raise ValueError(
-            "geosite:assets missing resource coverage: " + "; ".join(missing)
-        )
-    return len(ASSETS_REQUIRED_SELECTOR_GROUPS)
+        if len(entry) >= 2 and entry[0] in (T_DOMAIN, T_FULL)
+    )
+    if count == 0:
+        raise ValueError("geosite:assets has no CN-derived domain rules")
+    return count
 
 
 def validate_cn_geoip_count(

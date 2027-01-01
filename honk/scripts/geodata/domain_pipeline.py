@@ -43,7 +43,6 @@ def build_domain_pipeline(
     surfing_webrtc_ips: list[str],
     aw_doms: list[tuple[int, str]],
     aw_ips: list[str],
-    asset_extra_domains: list[tuple[int, str]] | None = None,
 ) -> DomainPipelineResult:
     """Build all semantic GeoSite buckets in their established priority-safe order."""
     bm7_cache: dict[str, tuple[list[tuple[int, str]], list[str]]] = {}
@@ -138,11 +137,19 @@ def build_domain_pipeline(
         extra_cidrs=surfing_webrtc_ips,
         extra_domain_source="GitMetaio/Surfing",
     )
-    
+
+    # Collect the current CN domain inventory before classifying video/resources.
+    merged_cn = build_domain_bucket(
+        "merged-cn",
+        ["cn", "geolocation-cn", "category-media-cn"],
+        ["ChinaMax", "Direct", "Cloud/CloudCN", "ChinaMedia"],
+    )
+    cn_domain_universe = cn_mirror + merged_cn
+
     # 3.4 大陆短视频、影视、短剧与直播
-    build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"])
-    build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"])
-    build_domain_bucket("merged-xiaohongshu", ["xiaohongshu"], ["XiaoHongShu"])
+    build_domain_bucket("merged-bilibili", ["bilibili", "bilibili-game"], ["BiliBili"], cn_domains=cn_domain_universe)
+    build_domain_bucket("merged-douyin", ["douyin"], ["DouYin"], cn_domains=cn_domain_universe)
+    build_domain_bucket("merged-xiaohongshu", ["xiaohongshu"], ["XiaoHongShu"], cn_domains=cn_domain_universe)
     # Use dedicated video sources only; broad media collections contain many
     # news, portal and music domains. They remain in merged-cn for direct routing.
     # BiliBili, DouYin and XiaoHongShu have already been handled above.
@@ -150,23 +157,22 @@ def build_domain_pipeline(
         "merged-chinamedia",
         [],
         list(CHINA_VIDEO_EXTRA_BM7_CATEGORIES),
+        cn_domains=cn_domain_universe,
     )
 
-    # 3.5 非视频资源：图片/静态文件、共享 CDN、游戏与应用下载、通用 API。
-    # 视频桶优先于 assets；assets 又优先于 cn，避免资源被宽泛 CN 分类吞并。
+    # 3.5 非视频资源：图片/静态文件、共享 CDN、游戏与应用下载。
+    # 候选来自上游分类，并限制在当次构建的 CN 域名集合内。
     asset_domains = build_domain_bucket(
         "merged-assets",
         [
-            "category-cdn-!cn",
             "category-cdn-cn",
-            # Mainland game domains, including the current CN list and legacy @cn selectors.
             "category-games-cn",
             "category-games@cn",
             "category-game-platforms-download",
             "category-android-app-download",
         ],
         list(ASSETS_EXTRA_BM7_CATEGORIES),
-        extra_domains=asset_extra_domains or [],
+        cn_domains=cn_domain_universe,
     )
     resource_exclusions = cn_mirror + asset_domains
     resource_exclusions_set = set(resource_exclusions)
@@ -384,15 +390,6 @@ def build_domain_pipeline(
     protected_core_overseas_entries = build_core_overseas_protection(
         core_overseas_category_entries,
         list(CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS),
-    )
-    
-    # 3.7 大陆全量域名（MetaCubeX cn + geolocation-cn + bm7 ChinaMax + Direct + CloudCN + ChinaMedia）
-    # CN 是核心大陆直连分类。先完整收集大陆来源，再按
-    # honk/config.json 中的 geosite_category_priority 统一扣减低优先级分类。
-    merged_cn = build_domain_bucket(
-        "merged-cn",
-        ["cn", "geolocation-cn", "category-media-cn"],
-        ["ChinaMax", "Direct", "Cloud/CloudCN", "ChinaMedia"],
     )
     
     # 3.8 海外全量兜底域名（MetaCubeX geolocation-!cn + bm7 Global + Proxy）

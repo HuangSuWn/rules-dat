@@ -197,7 +197,6 @@ def main() -> None:
 
     finish_stage("阶段 2/5")
     print("[3/5] 融合并深度去重各语义域名桶...", flush=True)
-    asset_extra_domains = load_custom_geosite(HERE.parent / "geosite").get("assets", [])
     domain_pipeline = build_domain_pipeline(
         mcx_sites=mcx_sites,
         bm7_clash_dir=args.bm7_clash_dir,
@@ -208,7 +207,6 @@ def main() -> None:
         surfing_webrtc_ips=surfing_webrtc_ips,
         aw_doms=aw_doms,
         aw_ips=aw_ips,
-        asset_extra_domains=asset_extra_domains,
     )
     bm7_cache = domain_pipeline.bm7_cache
     merged_sites = domain_pipeline.merged_sites

@@ -13,9 +13,8 @@ CRITICAL_CATEGORIES = {
     ("geoip", "cn"),
 }
 CRITICAL_DROP_PERCENT = 20.0
-# The broad mixed-media sources were intentionally removed from geosite:video.
-# Permit that reviewed rebase only while the final video category still meets
-# the same minimum enforced by the generated-artifact and sample validators.
+# video now uses upstream semantic categories intersected with the current CN set.
+# Permit that rebase only while the final category stays above its explicit size floor.
 APPROVED_REBASE_FLOORS = {
     ("geosite", "video"): MIN_VIDEO_GEOSITE_ENTRIES,
 }

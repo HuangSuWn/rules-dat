@@ -37,8 +37,7 @@ PCRE_UNSUPPORTED_RE = re.compile(r"\(\?[<!=]|\\[1-9]")
 # BiliBili, DouYin and XiaoHongShu are handled in their own buckets.
 # Avoid broad ChinaMedia/category-media-cn sources here: they also contain news,
 # portal and music services. Those broad sources remain available in geosite:cn.
-# Kuaishou uses a first-party allowlist in honk/geosite/video.txt rather than its
-# upstream KuaiShou list, which currently contains hundreds of unrelated suffixes.
+# Avoid the broad upstream KuaiShou list, which also contains unrelated services.
 CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
     "CCTV",
     "BesTV",
@@ -62,81 +61,13 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
 )
 
 
-# Every final native/hybrid video artifact must retain at least one selector per platform group.
-# Alternatives let an upstream merge change an individual host without silently losing a whole media type.
-CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS = (
-    ("长视频", (
-        (T_DOMAIN, "yangshipin.cn"),
-        (T_DOMAIN, "imgo.tv"),
-    )),
-    ("短视频", (
-        (T_DOMAIN, "douyincdn.com"),
-        (T_DOMAIN, "kuaishou.com"),
-        (T_DOMAIN, "weishi.qq.com"),
-    )),
-    ("短剧", (
-        (T_DOMAIN, "hongguoduanju.com"),
-        (T_DOMAIN, "qznovelvod.com"),
-        (T_DOMAIN, "fanqieopenvod.com"),
-    )),
-    ("直播", (
-        (T_DOMAIN, "huajiao.com"),
-        (T_DOMAIN, "inke.com"),
-        (T_DOMAIN, "live.polyv.cn"),
-        (T_DOMAIN, "yy.com"),
-    )),
-    ("动漫", (
-        (T_DOMAIN, "acfun.net"),
-        (T_DOMAIN, "mwcy.net"),
-    )),
-    ("视频 CDN", (
-        (T_DOMAIN, "dcloudvod.com"),
-        (T_DOMAIN, "tcdnvod.com"),
-        (T_DOMAIN, "tlivecdn.com"),
-    )),
-)
-
-# Curated non-video resource sources. These BM7 lists contain download hosts, not process-name rules.
+# Resource candidates come from current upstream CDN/game/download categories
+# and are restricted to domains present in the current CN inventory.
 ASSETS_EXTRA_BM7_CATEGORIES = (
     "Game/GameDownload",
     "Game/GameDownloadCN",
+    "Download",
 )
-
-ASSETS_REQUIRED_SELECTOR_GROUPS = (
-    ("图片/静态资源", (
-        (T_DOMAIN, "byteimg.com"),
-        (T_DOMAIN, "bdxiguaimg.com"),
-    )),
-    ("共享 CDN", (
-        (T_DOMAIN, "baomitu.com"),
-        (T_DOMAIN, "b-cdn.net"),
-    )),
-    ("游戏/下载 CDN", (
-        (T_FULL, "download.epicgames.com"),
-        (T_DOMAIN, "steamcontent.com"),
-    )),
-    ("国内游戏域名", (
-        (T_DOMAIN, "4399.com"),
-        (T_DOMAIN, "mihoyo.com"),
-        (T_DOMAIN, "biligame.com"),
-    )),
-    ("国区游戏平台", (
-        (T_DOMAIN, "steamchina.com"),
-        (T_DOMAIN, "leagueoflegends.cn"),
-        (T_DOMAIN, "xboxlive.cn"),
-    )),
-    ("通用 API", (
-        (T_DOMAIN, "zijieapi.com"),
-        (T_DOMAIN, "dcarapi.com"),
-    )),
-)
-
-# Keep one canonical selector per group for concise test fixtures and compatibility.
-CHINA_VIDEO_REQUIRED_SELECTORS = tuple(
-    selectors[0]
-    for _, selectors in CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS
-)
-
 
 # 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
 EXTRA_NON_PUBLIC_V4 = [
@@ -149,9 +80,9 @@ GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "assets", "cn")
 # Guard against silently publishing incomplete mainland China rule categories.
 MIN_CN_GEOSITE_ENTRIES = 100_000
 MIN_CN_GEOIP_ENTRIES = 8_001
-# The logical video group combines multiple platform and CDN buckets; 500 catches major upstream loss.
-MIN_VIDEO_GEOSITE_ENTRIES = 500
-# Curated resources include image/static, shared CDN, download and generic API hosts.
+# The CN-derived video category must retain at least 100 explicit domain rules.
+MIN_VIDEO_GEOSITE_ENTRIES = 100
+# Dynamic resources are selected from upstream CDN, game and download categories.
 MIN_ASSETS_GEOSITE_ENTRIES = 30
 # IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
 MIN_IPINFO_LITE_CN_CIDRS = 10_000

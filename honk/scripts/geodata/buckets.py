@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from geodata.codec import output_category_code
-from geodata.domains import dedup_domains
+from geodata.domains import dedup_domains, intersect_domain_entries_with_cn
 from geodata.sources import collect_bucket
 from shared.rule_engine import SuffixTrie
 
@@ -42,6 +42,7 @@ def build_domain_bucket(
     *,
     context: DomainBucketContext,
     state: DomainBucketState,
+    cn_domains: list[tuple[int, str]] | None = None,
 ) -> list[tuple[int, str]]:
     """Build one bucket while preserving the original collection/reporting order."""
     doms, cidrs = collect_bucket(
@@ -59,6 +60,8 @@ def build_domain_bucket(
             else None
         ),
     )
+    if cn_domains is not None:
+        doms = intersect_domain_entries_with_cn(doms, cn_domains)
     deduped, stats = dedup_domains(doms, excl_domains, excl_trie)
     state.merged_sites[code] = deduped
     state.domain_bucket_stats[code] = stats

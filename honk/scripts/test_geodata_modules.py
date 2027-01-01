@@ -13,400 +13,125 @@ from geodata import buckets, build_reports, codec, config, constants, custom, do
 
 
 class GeodataFacadeTests(unittest.TestCase):
-    def test_video_custom_domains_include_kuaishou_owned_media_hosts(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "kuaishou.com",
-            "gifshow.com",
-            "kwimgs.com",
-            "yximgs.com",
-            "ksapisrv.com",
-            "hongguoduanju.com",
-            "novelquickapp.com",
-            "kuaikaw.cn",
-        }.issubset(video_domains))
-        # Do not import the unfiltered BM7 KuaiShou list's random domains.
-        self.assertNotIn("00y9334535.com", video_domains)
-
-    def test_video_custom_domains_include_live_and_ott_first_party_hosts(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "6.cn",
-            "6rooms.com",
-            "faceroom.cn",
-            "huanpeng.com",
-            "yizhibo.net",
-            "cibnlive.cn",
-            "cibnlive.com",
-            "cibnott.net",
-            "cibn-intl.com",
-            "cibn.cc",
-            "cibntv.net",
-            "nihaotv.net",
-            "cptn.tv",
-        }.issubset(video_domains))
-
-    def test_video_custom_domains_include_legacy_video_and_ott_cdns(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "56.com",
-            "56img.com",
-            "56imgs.com",
-            "icanvideo.com",
-            "v-56.com",
-            "ku6.cn",
-            "ku6.com",
-            "ku6.com.cn",
-            "ku6.net",
-            "ku6cdn.com",
-            "ku6img.com",
-            "ku6vms.com",
-            "bbtv.cn",
-            "bestv.com.cn",
-            "bestvcdn.cn",
-            "bestvcdn.com",
-            "bestvcdn.com.cn",
-            "bestvcdn.net",
-            "smgbb.cn",
-            "wasu.cn",
-            "wasu.tv",
-            "wasumedia.cn",
-            "gitv.cn",
-            "gitv.tv",
-            "hifuntv.com",
-            "hitv.com",
-            "hunaniptv.com",
-            "hunantv.com",
-            "imgo.tv",
-        }.issubset(video_domains))
-
-        # CIBN is deliberately curated: do not classify its radio/news group as video.
-        self.assertTrue({
-            "cri.cn",
-            "crinewsradio.cn",
-            "chinaradio.cn",
-            "chinaradio.com.cn",
-            "feedsp.com",
-            "weiguan.com",
-            "juchang.cn",
-        }.isdisjoint(video_domains))
-
-    def test_video_custom_domains_include_video_delivery_and_live_cdns(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "bdxigualive.com",
-            "bdxiguavod.com",
-            "bytevcloudvod.com",
-            "huoshanvideo.cn",
-            "huoshanvod.com",
-            "ixgvideo.com",
-            "fanqieopenvod.com",
-            "qznovelvod.com",
-            "volcvideo.com",
-            "volcvod.com",
-            "volcfcdnrd.com",
-            "volclivesaascdn.com",
-            "volcmcdn1.com",
-            "dcloudvod.com",
-            "dcloudlive.com",
-            "tcdnvod.com",
-            "tcdnvodbak.com",
-            "tlivecdn.com",
-            "txlivecdn.com",
-            "vcloudvod.com",
-            "bytefcdnrd.com",
-            "catuscdn.xyz",
-        }.issubset(video_domains))
-        self.assertIn(
-            (constants.T_FULL, "v1d.szbdyd.com"),
-            video_entries,
-        )
-
-        # Avoid broad shared CDN / PCDN suffixes which are not video-only.
-        self.assertTrue({
-            "onethingpcs.com",
-            "pcdn.xmcdn.com",
-            "qcloudcdn.com",
-            "cdntips.net",
-            "bytecdn.com",
-            "volccdn.com",
-            "szbdyd.com",
-        }.isdisjoint(video_domains))
-
-    def test_video_custom_domains_include_cn_video_sites(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "haokan.baidu.com",
-            "v.ifeng.com",
-            "tv.ifeng.com",
-            "v.jstv.com",
-            "weishi.qq.com",
-            "youku.cdn2-youku.com",
-        }.issubset(video_domains))
-
-        # Broad parent domains would capture non-video services; keep these rules scoped.
-        self.assertTrue({
-            "baidu.com",
-            "ifeng.com",
-            "jstv.com",
-            "qq.com",
-            "youku.com",
-        }.isdisjoint(video_domains))
-        self.assertIn(
-            (constants.T_FULL, "youku.cdn2-youku.com"),
-            video_entries,
-        )
-
-    def test_video_custom_domains_include_netease_ugc_and_heimuer_video_hosts(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        # Only the exact NetEase UGC video host is imported, not its music or parent domains.
-        self.assertIn(
-            (constants.T_FULL, "netease.ugcvideoss.ourdvs.com"),
-            video_entries,
-        )
-
-        self.assertIn("heimuer.tv", video_domains)
-        self.assertTrue({
-            (constants.T_FULL, "json02.heimuer.xyz"),
-            (constants.T_FULL, "xml02.heimuer.xyz"),
-            (constants.T_FULL, "json.heimuer.xyz"),
-            (constants.T_FULL, "xml.heimuer.xyz"),
-        }.issubset(set(video_entries)))
-
-        # Do not widen video routing to generic NetEase, cloud, or unverified mirrors.
-        self.assertTrue({
-            "netease.com",
-            "163yun.com",
-            "ourdvs.com",
-            "heimuer.xyz",
-            "ddys.pro",
-            "anfuns.org",
-            "agedm.org",
-            "libvio.cloud",
-            "wogg.net",
-            "thehanju.com",
-            "aliyuncs.com",
-            "akamaized.net",
-        }.isdisjoint(video_domains))
-
-    def test_video_custom_domains_include_inke_and_huajiao_live_platforms(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "inke.com",
-            "inke.cn",
-            "huajiao.com",
-        }.issubset(video_domains))
-
-        # Keep the additions scoped to the live platforms; do not widen to unrelated parents.
-        self.assertTrue({
-            "com",
-            "cn",
-            "tv",
-        }.isdisjoint(video_domains))
-
-    def test_video_custom_domains_exclude_shared_assets_and_scope_mixed_hosts(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = set(sources.load_custom_geosite(video_file)["video"])
-
-        # Broad image/API/hosting/CDN roots must not classify every subdomain as video.
-        excluded_suffixes = {
-            "byteimg.com",
-            "byte008.com",
-            "bytednsdoc.com",
-            "bytecdn.cn",
-            "zijieapi.com",
-            "volcgslb.com",
-            "vegslb.com",
-            "smtcdns.com",
-            "bdurl.net",
-            "starrydyn.com",
-            "sjxydc.com",
-            "pstatp.com",
-            "byteeffecttos.com",
-            "hzcnc.com",
-            "smg.cn",
-            "smg.sh.cn",
-        }
-        for domain in excluded_suffixes:
-            self.assertNotIn((constants.T_DOMAIN, domain), video_entries, domain)
-
-        # Preserve verified video-file hosts without taking over their parent zones.
-        self.assertTrue({
-            (constants.T_FULL, "lf6-douyin-ckv-tos.pstatp.com"),
-            (constants.T_FULL, "lf3-effectcdn-tos.byteeffecttos.com"),
-            (constants.T_FULL, "lf6-effectcdn-tos.byteeffecttos.com"),
-        }.issubset(video_entries))
-
-    def test_assets_custom_domains_are_separate_from_video(self):
+    def test_video_and_assets_are_not_repository_custom_domain_lists(self):
         geosite_dir = Path(__file__).resolve().parents[1] / "geosite"
         categories = sources.load_custom_geosite(geosite_dir)
-        assets = set(categories["assets"])
-        video = set(categories["video"])
 
-        self.assertTrue({
-            (constants.T_DOMAIN, "byteimg.com"),
-            (constants.T_DOMAIN, "bdxiguaimg.com"),
-            (constants.T_DOMAIN, "biliimg.com"),
-            (constants.T_DOMAIN, "baomitu.com"),
-            (constants.T_DOMAIN, "zijieapi.com"),
-            (constants.T_DOMAIN, "dcarapi.com"),
-        }.issubset(assets))
-        self.assertTrue(assets.isdisjoint(video))
-        self.assertTrue({
-            (constants.T_DOMAIN, "pstatp.com"),
-            (constants.T_DOMAIN, "volcgslb.com"),
-            (constants.T_DOMAIN, "smg.cn"),
-        }.isdisjoint(assets))
+        self.assertNotIn("video", categories)
+        self.assertNotIn("assets", categories)
+        self.assertFalse((geosite_dir / "video.txt").exists())
+        self.assertFalse((geosite_dir / "assets.txt").exists())
 
-    def test_assets_final_artifact_requires_all_resource_groups(self):
-        entries = [
-            (kind, value, [])
-            for _, selectors in constants.ASSETS_REQUIRED_SELECTOR_GROUPS
-            for kind, value in selectors[:1]
+    def test_cn_intersection_keeps_only_current_cn_domain_space(self):
+        candidates = [
+            (constants.T_DOMAIN, "video.example.cn"),
+            (constants.T_FULL, "vod.example.cn"),
+            (constants.T_DOMAIN, "cdn.net"),
+            (constants.T_DOMAIN, "assets.cn"),
+            (constants.T_DOMAIN, "exact.example"),
+            (constants.T_DOMAIN, "not-in-cn.example"),
+            (constants.T_REGEX, r"^img-[a-z]+\\.example\\.cn$"),
+            (constants.T_KEYWORD, "video"),
         ]
-        filler = [
-            (constants.T_FULL, f"resource-{index}.example", [])
+        cn_entries = [
+            (constants.T_DOMAIN, "example.cn"),
+            (constants.T_FULL, "img.cdn.net"),
+            (constants.T_DOMAIN, "download.assets.cn"),
+            (constants.T_FULL, "exact.example"),
+        ]
+
+        result = set(domains.intersect_domain_entries_with_cn(candidates, cn_entries))
+        self.assertEqual(result, {
+            (constants.T_DOMAIN, "video.example.cn"),
+            (constants.T_FULL, "vod.example.cn"),
+            (constants.T_FULL, "img.cdn.net"),
+            (constants.T_DOMAIN, "download.assets.cn"),
+            (constants.T_FULL, "exact.example"),
+        })
+
+    def test_dynamic_video_and_assets_sample_checks_do_not_pin_domains(self):
+        current_video = [(constants.T_DOMAIN, "latest-video.example.cn", [])]
+        current_assets = [(constants.T_FULL, "cdn-latest.example.cn", [])]
+
+        self.assertEqual(
+            config.validate_video_geosite_samples({"video": current_video}),
+            1,
+        )
+        self.assertEqual(
+            config.validate_assets_geosite_samples({"assets": current_assets}),
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "CN-derived"):
+            config.validate_video_geosite_samples({"video": []})
+        with self.assertRaisesRegex(ValueError, "CN-derived"):
+            config.validate_assets_geosite_samples({"assets": []})
+
+    def test_assets_count_guard_remains_enabled_for_dynamic_results(self):
+        entries = [
+            (constants.T_FULL, f"resource-{index}.example.cn", [])
             for index in range(constants.MIN_ASSETS_GEOSITE_ENTRIES)
         ]
         self.assertEqual(
-            config.validate_assets_geosite_count({"assets": entries + filler}),
-            len(entries) + len(filler),
-        )
-        self.assertEqual(
-            config.validate_assets_geosite_samples({"assets": entries}),
-            len(constants.ASSETS_REQUIRED_SELECTOR_GROUPS),
+            config.validate_assets_geosite_count({"assets": entries}),
+            len(entries),
         )
 
-        api_selectors = set(constants.ASSETS_REQUIRED_SELECTOR_GROUPS[-1][1])
-        missing_api = [
-            entry for entry in entries
-            if (entry[0], entry[1]) not in api_selectors
+    def test_video_and_assets_pipeline_candidates_are_intersected_with_cn(self):
+        from unittest.mock import patch
+
+        captured = {}
+
+        def fake_build_domain_bucket(code, *args, **kwargs):
+            captured[code] = {"args": args, **kwargs}
+            if code == "merged-cn":
+                return [(constants.T_DOMAIN, "merged-cn.example")]
+            if code == "surfing-direct":
+                return list(kwargs.get("extra_domains") or [])
+            return [(constants.T_DOMAIN, f"{code}.example")]
+
+        source_entries = {
+            "MetaCubeX": [],
+            "Blackmatrix7": [],
+            "GitMetaio/Surfing": [],
+            "TG-Twilight/AWAvenue": [],
+            "Repository supplements": [],
+        }
+        with patch.object(
+            domain_pipeline,
+            "build_domain_bucket_impl",
+            side_effect=fake_build_domain_bucket,
+        ):
+            domain_pipeline.build_domain_pipeline(
+                mcx_sites={},
+                bm7_clash_dir=Path("."),
+                domain_source_entries=source_entries,
+                surfing_custom_doms=[],
+                surfing_custom_ips=[],
+                surfing_webrtc_doms=[],
+                surfing_webrtc_ips=[],
+                aw_doms=[],
+                aw_ips=[],
+            )
+
+        cn_domains = [
+            (constants.T_DOMAIN, "merged-cn-mirror.example"),
+            (constants.T_DOMAIN, "merged-cn.example"),
         ]
-        with self.assertRaisesRegex(ValueError, "通用 API"):
-            config.validate_assets_geosite_samples({"assets": missing_api})
-
-    def test_asset_pipeline_collects_resource_sources_and_excludes_them_from_other_buckets(self):
-        from unittest.mock import patch
-
-        captured = {}
-        custom_asset = (constants.T_DOMAIN, "manual-resource.example")
-
-        def fake_build_domain_bucket(code, *args, **kwargs):
-            captured[code] = {"args": args, **kwargs}
-            if code == "merged-assets":
-                return list(kwargs.get("extra_domains") or [])
-            return []
-
-        source_entries = {
-            "MetaCubeX": [],
-            "Blackmatrix7": [],
-            "GitMetaio/Surfing": [],
-            "TG-Twilight/AWAvenue": [],
-            "Repository supplements": [],
-        }
-        with patch.object(
-            domain_pipeline,
-            "build_domain_bucket_impl",
-            side_effect=fake_build_domain_bucket,
-        ):
-            domain_pipeline.build_domain_pipeline(
-                mcx_sites={},
-                bm7_clash_dir=Path("."),
-                domain_source_entries=source_entries,
-                surfing_custom_doms=[],
-                surfing_custom_ips=[],
-                surfing_webrtc_doms=[],
-                surfing_webrtc_ips=[],
-                aw_doms=[],
-                aw_ips=[],
-                asset_extra_domains=[custom_asset],
-            )
-
-        asset_bucket = captured["merged-assets"]
-        for category in (
-            "category-cdn-!cn",
-            "category-cdn-cn",
-            "category-games-cn",
-            "category-games@cn",
-            "category-game-platforms-download",
-            "category-android-app-download",
-        ):
-            self.assertIn(category, asset_bucket["args"][0])
-        self.assertEqual(
-            set(constants.ASSETS_EXTRA_BM7_CATEGORIES),
-            set(asset_bucket["args"][1]),
+        self.assertLess(
+            list(captured).index("merged-cn"),
+            list(captured).index("merged-bilibili"),
         )
-        self.assertIn(custom_asset, asset_bucket["extra_domains"])
-
         for code in (
-            "merged-steam",
-            "merged-microsoft",
-            "merged-dev-other",
-            "merged-games-other",
-            "merged-tech-other",
-            "merged-overseas",
+            "merged-bilibili",
+            "merged-douyin",
+            "merged-xiaohongshu",
+            "merged-chinamedia",
+            "merged-assets",
         ):
-            self.assertIn(
-                custom_asset,
-                captured[code]["excl_domains"],
-                f"{code} must not reclaim the assets selector",
-            )
-
-    def test_video_pipeline_uses_dedicated_categories_and_keeps_broad_media_in_cn(self):
-        from unittest.mock import patch
-
-        captured = {}
-
-        def fake_build_domain_bucket(code, *args, **kwargs):
-            captured[code] = {"args": args, **kwargs}
-            if code == "merged-assets":
-                return list(kwargs.get("extra_domains") or [])
-            return []
-
-        source_entries = {
-            "MetaCubeX": [],
-            "Blackmatrix7": [],
-            "GitMetaio/Surfing": [],
-            "TG-Twilight/AWAvenue": [],
-            "Repository supplements": [],
-        }
-        with patch.object(
-            domain_pipeline,
-            "build_domain_bucket_impl",
-            side_effect=fake_build_domain_bucket,
-        ):
-            domain_pipeline.build_domain_pipeline(
-                mcx_sites={},
-                bm7_clash_dir=Path("."),
-                domain_source_entries=source_entries,
-                surfing_custom_doms=[],
-                surfing_custom_ips=[],
-                surfing_webrtc_doms=[],
-                surfing_webrtc_ips=[],
-                aw_doms=[],
-                aw_ips=[],
-                asset_extra_domains=[(constants.T_DOMAIN, "pipeline-resource.example")],
+            self.assertEqual(
+                captured[code].get("cn_domains"),
+                cn_domains,
+                f"{code} must be restricted to the current CN domain set",
             )
 
         video_bucket = captured["merged-chinamedia"]
@@ -418,145 +143,25 @@ class GeodataFacadeTests(unittest.TestCase):
             )
         )
         self.assertNotIn("ChinaMedia", video_bucket["args"][1])
-        self.assertNotIn("category-media-cn", video_bucket["args"][0])
 
         asset_bucket = captured["merged-assets"]
-        self.assertIn("category-cdn-!cn", asset_bucket["args"][0])
-        self.assertIn("category-game-platforms-download", asset_bucket["args"][0])
+        self.assertNotIn("category-cdn-!cn", asset_bucket["args"][0])
+        for category in (
+            "category-cdn-cn",
+            "category-games-cn",
+            "category-games@cn",
+            "category-game-platforms-download",
+            "category-android-app-download",
+        ):
+            self.assertIn(category, asset_bucket["args"][0])
+        self.assertIn("Download", asset_bucket["args"][1])
+        self.assertNotIn("extra_domains", asset_bucket)
+
+        games_other = captured["merged-games-other"]
         self.assertIn(
-            (constants.T_DOMAIN, "pipeline-resource.example"),
-            asset_bucket["extra_domains"],
+            (constants.T_DOMAIN, "merged-assets.example"),
+            games_other["excl_domains"],
         )
-
-        # The broad media sources remain in CN and therefore stay direct.
-        cn_bucket = captured["merged-cn"]
-        self.assertIn("category-media-cn", cn_bucket["args"][0])
-        self.assertIn("ChinaMedia", cn_bucket["args"][1])
-
-    def test_video_custom_domains_cover_every_platform_group(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = set(sources.load_custom_geosite(video_file)["video"])
-
-        for group, selectors in constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS:
-            self.assertTrue(
-                any(selector in video_entries for selector in selectors),
-                f"video.txt has no selector for {group}",
-            )
-
-    def test_video_final_artifact_requires_coverage_for_every_platform_group(self):
-        # One canonical selector per group is enough to prove the coverage guard.
-        entries = [
-            (kind, value, [])
-            for kind, value in constants.CHINA_VIDEO_REQUIRED_SELECTORS
-        ]
-        self.assertEqual(
-            config.validate_video_geosite_samples({"video": entries}),
-            len(constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS),
-        )
-
-        # An alternative selector can satisfy a group when its canonical host is absent.
-        alternate_entries = [
-            (kind, value, [])
-            for _, selectors in constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS
-            for kind, value in selectors[1:2]
-        ]
-        self.assertEqual(
-            config.validate_video_geosite_samples({"video": alternate_entries}),
-            len(constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS),
-        )
-
-        # Removing every CDN sample must fail and identify the missing group.
-        cdn_selectors = set(constants.CHINA_VIDEO_REQUIRED_SELECTOR_GROUPS[-1][1])
-        without_cdn = [
-            entry for entry in entries if (entry[0], entry[1]) not in cdn_selectors
-        ]
-        with self.assertRaisesRegex(ValueError, "视频 CDN"):
-            config.validate_video_geosite_samples({"video": without_cdn})
-
-    def test_video_custom_domains_include_additional_anime_streaming_sites(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "mwcy.net",
-            "acfuns.net",
-            "acg.pekolove.net",
-            "gxdm.me",
-            "nicohub.cc",
-            "clicli.wang",
-            "nyafun.net",
-            "bgm.girigirilove.com",
-            "piliacg.cn",
-        }.issubset(video_domains))
-
-        # Keep manga reading and anime catalog/community sites out of video.
-        self.assertTrue({
-            "1kkk.com",
-            "dm5.cn",
-            "dm5.com",
-            "gmanhua.com",
-            "manhuaren.com",
-            "bangumi.tv",
-        }.isdisjoint(video_domains))
-
-    def test_video_custom_domains_include_acfun_anime_video_domains(self):
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "ac.fun",
-            "acfun.cn",
-            "acfun.net",
-            "acfunchina.cn",
-            "acfunchina.com",
-            "acfunchina.net",
-            "aixifan.com",
-        }.issubset(video_domains))
-
-        # Anime reading/catalog domains are not video-streaming hosts.
-        self.assertTrue({
-            "1kkk.com",
-            "dm5.cn",
-            "dm5.com",
-            "gmanhua.com",
-            "manhuaren.com",
-            "bangumi.tv",
-        }.isdisjoint(video_domains))
-
-    def test_video_custom_domains_include_polyv_and_xiaohongshu_video_hosts(self):
-        import re
-
-        video_file = Path(__file__).resolve().parents[1] / "geosite"
-        video_entries = sources.load_custom_geosite(video_file)["video"]
-        video_domains = {domain for _, domain in video_entries}
-
-        self.assertTrue({
-            "live.polyv.cn",
-            "hls.videocc.net",
-            "prtas.videocc.net",
-            "rtas.videocc.net",
-            "player.polyv.net",
-        }.issubset(video_domains))
-
-        regex_rules = [
-            domain for kind, domain in video_entries
-            if kind == constants.T_REGEX
-        ]
-        xiaohongshu_video_rule = r"^sns-video-[a-z0-9-]+\.xhscdn\.com$"
-        self.assertIn(xiaohongshu_video_rule, regex_rules)
-        self.assertTrue(re.fullmatch(xiaohongshu_video_rule, "sns-video-qc.xhscdn.com"))
-        self.assertTrue(re.fullmatch(xiaohongshu_video_rule, "sns-video-v27.xhscdn.com"))
-        self.assertFalse(re.fullmatch(xiaohongshu_video_rule, "img.xhscdn.com"))
-        self.assertFalse(re.fullmatch(xiaohongshu_video_rule, "sns-video-qc.othercdn.com"))
-
-        # Do not classify shared service domains wholesale.
-        self.assertTrue({
-            "polyv.net",
-            "videocc.net",
-            "xhscdn.com",
-        }.isdisjoint(video_domains))
 
     def test_format_helpers_are_reexported(self):
         self.assertIs(geo.output_category_code, codec.output_category_code)
@@ -1425,13 +1030,14 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         def fake_bucket(
             code, mcx_codes, bm7_cats, extra_domains=None, extra_cidrs=None,
             excl_domains=None, excl_trie=None, exclusion_label=None,
-            extra_domain_source=None, *, context, state,
+            extra_domain_source=None, *, context, state, cn_domains=None,
         ):
             calls.append({
                 "code": code,
                 "mcx_codes": list(mcx_codes),
                 "bm7_cats": list(bm7_cats),
                 "extra_domains": list(extra_domains or []),
+                "cn_domains": list(cn_domains) if cn_domains is not None else None,
                 "excl_domains": set(excl_domains or []),
                 "excl_trie": excl_trie,
             })
@@ -1469,7 +1075,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
 
         expected_order = [
             "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
-            "merged-webrtc", "merged-bilibili", "merged-douyin",
+            "merged-webrtc", "merged-cn", "merged-bilibili", "merged-douyin",
             "merged-xiaohongshu", "merged-chinamedia", "merged-assets", "merged-openai",
             "merged-ai", "merged-github", "merged-emby", "merged-ehentai",
             "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
@@ -1478,10 +1084,18 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
             "merged-spotify", "merged-steam", "merged-apple", "merged-microsoft",
             "merged-facebook", "merged-pikpak", "merged-asianmedia",
             "merged-media-other", "merged-dev-other", "merged-social-other",
-            "merged-games-other", "merged-tech-other", "merged-cn", "merged-overseas",
+            "merged-games-other", "merged-tech-other", "merged-overseas",
         ]
         self.assertEqual([item["code"] for item in calls], expected_order)
+        cn_call = next(item for item in calls if item["code"] == "merged-cn")
+        self.assertIn("category-media-cn", cn_call["mcx_codes"])
+        self.assertIn("ChinaMedia", cn_call["bm7_cats"])
+        cn_domains = [
+            (constants.T_DOMAIN, "merged-cn-mirror.example"),
+            (constants.T_DOMAIN, "merged-cn.example"),
+        ]
         video_call = next(item for item in calls if item["code"] == "merged-chinamedia")
+        self.assertEqual(video_call["cn_domains"], cn_domains)
         self.assertEqual(video_call["mcx_codes"], [])
         self.assertIn("CCTV", video_call["bm7_cats"])
         self.assertNotIn("ChinaMedia", video_call["bm7_cats"])
@@ -1496,10 +1110,8 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         self.assertNotIn("Tencent", video_call["bm7_cats"])
         self.assertNotIn("Sohu", video_call["bm7_cats"])
         self.assertNotIn("IPTVMainland", video_call["bm7_cats"])
-        cn_call = next(item for item in calls if item["code"] == "merged-cn")
-        self.assertIn("category-media-cn", cn_call["mcx_codes"])
-        self.assertIn("ChinaMedia", cn_call["bm7_cats"])
         assets_call = next(item for item in calls if item["code"] == "merged-assets")
+        self.assertEqual(assets_call["cn_domains"], cn_domains)
         self.assertIn("category-games-cn", assets_call["mcx_codes"])
         self.assertIn("category-games@cn", assets_call["mcx_codes"])
         games_other_call = next(item for item in calls if item["code"] == "merged-games-other")

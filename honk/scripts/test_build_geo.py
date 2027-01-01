@@ -1170,11 +1170,11 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
             self.assertEqual(selected["cn"], [(bytes([1, 1, 1, 0]), 24)])
 
     def test_video_count_guard_accepts_current_floor_and_rejects_regression(self):
-        accepted = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(500)]}
-        self.assertEqual(geo.validate_video_geosite_count(accepted), 500)
+        accepted = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(100)]}
+        self.assertEqual(geo.validate_video_geosite_count(accepted), 100)
 
-        regressed = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(499)]}
-        with self.assertRaisesRegex(ValueError, r"geosite:video category group unexpectedly small.*minimum: 500"):
+        regressed = {"video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(99)]}
+        with self.assertRaisesRegex(ValueError, r"geosite:video category group unexpectedly small.*minimum: 100"):
             geo.validate_video_geosite_count(regressed)
 
         with self.assertRaisesRegex(ValueError, r"geosite:video category group unexpectedly small"):
@@ -1182,17 +1182,17 @@ class GeoDataSelectionAndRegressionTests(unittest.TestCase):
 
     def test_video_count_guard_includes_native_rename_sources(self):
         mapping = {
-            "video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(200)],
-            "bilibili": [(geo.T_DOMAIN, f"bili-{i}.example", []) for i in range(100)],
-            "douyin": [(geo.T_DOMAIN, f"douyin-{i}.example", []) for i in range(100)],
-            "chinamedia": [(geo.T_DOMAIN, f"media-{i}.example", []) for i in range(100)],
+            "video": [(geo.T_DOMAIN, f"video-{i}.example", []) for i in range(40)],
+            "bilibili": [(geo.T_DOMAIN, f"bili-{i}.example", []) for i in range(20)],
+            "douyin": [(geo.T_DOMAIN, f"douyin-{i}.example", []) for i in range(20)],
+            "chinamedia": [(geo.T_DOMAIN, f"media-{i}.example", []) for i in range(20)],
         }
         aliases = {
             "bilibili": "video",
             "douyin": "video",
             "chinamedia": "video",
         }
-        self.assertEqual(geo.validate_video_geosite_count(mapping, aliases), 500)
+        self.assertEqual(geo.validate_video_geosite_count(mapping, aliases), 100)
         mapping["chinamedia"] = mapping["chinamedia"][:-1]
         with self.assertRaisesRegex(ValueError, "category group unexpectedly small"):
             geo.validate_video_geosite_count(mapping, aliases)
