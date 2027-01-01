@@ -74,6 +74,7 @@ from geodata.network import collapse_cidrs, is_public_net, subtract_networks
 
 from geodata.sources import (
     collect_bucket,
+    load_custom_geosite,
     load_bm7_category,
     load_custom_geoip,
     load_mcx_ip,
