@@ -9,6 +9,7 @@ DATASETS = ("geosite", "geoip")
 CRITICAL_CATEGORIES = {
     ("geosite", "cn"),
     ("geosite", "video"),
+    ("geosite", "assets"),
     ("geoip", "cn"),
 }
 CRITICAL_DROP_PERCENT = 20.0

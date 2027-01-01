@@ -92,6 +92,22 @@ class CategoryDiffTests(unittest.TestCase):
             ],
         )
 
+    def test_blocks_assets_category_shrinkage(self):
+        current = {
+            "geosite": {"assets": 70},
+            "geoip": {"cn": 19380},
+        }
+        baseline = {
+            "geosite": {"assets": 100},
+            "geoip": {"cn": 19380},
+        }
+
+        changes, blocked = compare_category_inventories(current, baseline)
+        self.assertEqual(
+            [(item["dataset"], item["category"]) for item in blocked],
+            [("geosite", "assets")],
+        )
+
     def test_allows_reviewed_video_rebase_above_minimum_floor(self):
         current = {
             "geosite": {"cn": 113369, "video": 610},
