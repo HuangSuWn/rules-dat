@@ -130,6 +130,9 @@ def _matches_game_domain(value: str) -> bool:
 
 
 def _matches_asset_domain(value: str) -> bool:
+    # Game-specific hosts (including game APIs/CDNs) belong only to Games.
+    if _matches_game_domain(value):
+        return False
     for label in _domain_labels(value):
         tokens = set(re.split(r"[^a-z0-9]+", label))
         if tokens & _ASSET_CATEGORY_TOKENS:
