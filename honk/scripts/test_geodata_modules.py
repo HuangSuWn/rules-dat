@@ -779,7 +779,7 @@ class GeodataFacadeTests(unittest.TestCase):
         output = io.StringIO()
 
         with patch.object(
-            buckets, "collect_bucket", return_value=(raw_domains, cidrs)
+            buckets, "collect_bucket", return_value=(list(raw_domains), cidrs)
         ) as collector, patch.object(
             buckets, "dedup_domains", return_value=(deduped, stats)
         ) as deduper, redirect_stdout(output):
