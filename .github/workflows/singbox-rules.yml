@@ -309,7 +309,7 @@ jobs:
           PUBLISH_HONK: "true"
         run: bash .github/scripts/publish-rules.sh
 
-      - name: Keep only the latest Rules Build & Publish run
+      - name: Keep the latest 30 Rules Build & Publish runs
         if: success() && needs.prepare-honk-mode.outputs.mode == 'hybrid'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -461,7 +461,7 @@ jobs:
           PUBLISH_HONK: ${{ needs.build-honk-geodata.result == 'success' || needs.build-honk-from-singbox.result == 'success' }}
         run: bash .github/scripts/publish-rules.sh
 
-      - name: Keep only the latest Rules Build & Publish run
+      - name: Keep the latest 30 Rules Build & Publish runs
         if: success() && env.CAN_PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

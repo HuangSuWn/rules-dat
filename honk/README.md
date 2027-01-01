@@ -20,21 +20,48 @@
 {
   "source_mode": "hybrid",
   "exclude": {
-    "all": ["fakeip-filter"],
+    "all": [
+      "fakeip-filter",
+      "ai",
+      "pixiv",
+      "youtube"
+    ],
     "geosite": []
   },
   "priority": {
-    "geosite": ["private", "lan", "video", "assets", "cn"]
+    "geosite": [
+      "private",
+      "lan",
+      "video",
+      "games",
+      "cn"
+    ]
   },
   "native": {
     "geosite": {
-      "include": ["cn", "lan", "assets"],
+      "include": [
+        "cn",
+        "lan",
+        "video",
+        "games",
+        "openai",
+        "github",
+        "google",
+        "telegram"
+      ],
       "rename": {
-        "bilibili": "video"
+        "overseas": "geolocation-!cn",
+        "surfing-direct": "lan",
+        "cn-mirror": "cn"
       }
     },
     "geoip": {
-      "include": ["cn"],
+      "include": [
+        "cn",
+        "openai",
+        "google",
+        "telegram"
+      ],
       "rename": {
         "lan": "private"
       }
@@ -50,7 +77,7 @@
 - `native.geosite.rename` / `native.geoip.rename`：需要改名的分类，左边填写上游原名称，右边填写输出名称；写在这里的原分类会自动导入，不要再重复填进 `include`。
 - 不需要改名的分类只放进 `include`，不要填写 `null`。以上 `native` 配置仅在 `hybrid` 模式生效；改名后与已有分类同名时会融合，不会覆盖。
 
-三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > assets > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写。
+三种模式均使用 `priority.geosite` 设置的 GeoSite 优先级。默认顺序为 `private > lan > video > games > cn > 其他`。只有被高优先级规则完整覆盖的低优先级条目才会删除；部分重叠的父级后缀会保留，不同属性组也会分别匹配。最终 `.dat` 分类代码统一移除 `merged-` 前缀；`geoip.dat` 另外移除 `-ip` 后缀。分类代码统一转为小写。
 
 ## 自定义 Geosite 分类
 
@@ -65,7 +92,7 @@
 | `keyword:` | 域名包含指定关键词 | `keyword:example` |
 | `regex:` | 使用正则表达式匹配域名 | `regex:^api\.example\.com$` |
 
-例如 `honk/geosite/video.txt`：
+例如 `honk/geosite/app.txt`：
 
 ```text
 suffix:example.com
@@ -78,11 +105,9 @@ regex:^live[0-9]+\.example\.org$
 
 保留旧有 `suffix:` 格式，原有文件无需修改。新增 `app.txt`、`social.txt` 等文件即可自动生成对应分类。该目录中的分类在 `native` 和 `hybrid` 模式都会参与构建；`hybrid` 会自动将这些自定义分类与 sing-box 同名分类融合去重。
 
-### 资源分类（assets）
+### CN 资源域名
 
-`assets` 是独立的非视频资源分类，包含图片与静态文件、国内外共享 CDN、游戏/应用下载 CDN，以及通用 API。上游来源采用 MetaCubeX 的 CDN/下载分类和 Blackmatrix7 的游戏下载域名清单，并结合 `honk/geosite/assets.txt` 中的精选规则。
-
-`video` 仍只负责视频平台和视频专用 CDN，优先级高于 `assets`；`assets` 又高于 `cn`，因此国内图片、CDN、下载和 API 域名不会被宽泛的 CN 分类吞并。共享 CDN 只按域名分类，不会把 CloudCN / CloudGlobal 的大段云厂商 IP 网段整体导入。`assets` 只是规则分类，不会强制指定直连或代理策略，由使用方的路由规则决定。
+图片、静态文件、共享 CDN、下载 CDN 和通用 API 等国内资源域名继续保留在 `cn` 基础分类中，不再生成独立的 `assets` 规则分类。`video` 和 `games` 会在每次构建时从当次 CN 域名全集中动态筛选；未被识别为视频或游戏的其他国内资源仍留在 `cn`。
 
 ## 自定义 GeoIP 分类
 
@@ -118,6 +143,6 @@ regex:^live[0-9]+\.example\.org$
      - `geoip.dat`: `https://raw.githubusercontent.com/HuangSuWn/rules-dat/release/honk/geoip.dat`
      - jsDelivr CDN 镜像：`https://fastly.jsdelivr.net/gh/HuangSuWn/rules-dat@release/honk/{geosite,geoip}.dat`
      - 校验文件（`honk` 自动拉取验证）：同名 `.sha256sum`
-- 也可在 Actions 页面运行 **Rules Build & Publish** 工作流手动触发；该工作流会按 `honk/config.json` 中的模式构建并校验规则库，全部必需任务通过后统一更新 `release` 分支；Actions 运行记录仅保留最新 **1 次**。
+- 也可在 Actions 页面运行 **Rules Build & Publish** 工作流手动触发；该工作流会按 `honk/config.json` 中的模式构建并校验规则库，全部必需任务通过后统一更新 `release` 分支；Actions 运行记录保留最近 **30 次**；清理任务只删除超出范围且已完成的旧运行，不会删除正在运行的任务。
 
-> 注：`honk` 的 `geodata` 下载器刻意不跟随 HTTP 302 重定向，因此 `assets.geodata` 必须配置 `raw.githubusercontent.com/.../release/honk/...`（或 `fastly.jsdelivr.net`）直链，不能填写会 302 跳转的 GitHub Releases 下载地址。
+> 注：`assets.geodata` 是 Honk 客户端的 geodata 文件路径配置字段，不是独立的 `assets` 规则分类。`honk` 的 `geodata` 下载器刻意不跟随 HTTP 302 重定向，因此该字段必须配置 `raw.githubusercontent.com/.../release/honk/...`（或 `fastly.jsdelivr.net`）直链，不能填写会 302 跳转的 GitHub Releases 下载地址。

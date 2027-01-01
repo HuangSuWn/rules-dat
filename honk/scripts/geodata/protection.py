@@ -7,7 +7,6 @@ from geodata.codec import deduplicate_geosite_entries, output_category_code
 from geodata.config import load_geosite_category_priority
 from geodata.constants import (
     CORE_OVERSEAS_PROTECT_CATEGORIES,
-    CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS,
     CORE_OVERSEAS_PROTECT_GEOIP_CATEGORIES,
     T_DOMAIN,
     T_FULL,
