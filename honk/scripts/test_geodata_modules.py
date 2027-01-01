@@ -423,7 +423,7 @@ class GeodataFacadeTests(unittest.TestCase):
         self.assertIn("category-game-platforms-download", asset_bucket["args"][0])
         self.assertIn(
             (constants.T_DOMAIN, "pipeline-resource.example"),
-            asset_bucket["kwargs"]["extra_domains"],
+            asset_bucket["extra_domains"],
         )
 
         # The broad media sources remain in CN and therefore stay direct.
