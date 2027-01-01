@@ -671,6 +671,7 @@ class GeodataFacadeTests(unittest.TestCase):
         bm7_cidrs = ["192.0.2.0/24"]
         extras = [(1, "extra.example")]
         extra_cidrs = ["198.51.100.0/24"]
+        cn_derived = [(1, "cn-derived.example")]
 
         with patch.object(
             sources, "load_mcx_site", side_effect=[mcx_one, mcx_two]
@@ -793,6 +794,7 @@ class GeodataFacadeTests(unittest.TestCase):
                 extra_domain_source="Custom source",
                 context=context,
                 state=state,
+                cn_derived_domains=cn_derived,
             )
 
         self.assertIs(result, deduped)
@@ -807,7 +809,7 @@ class GeodataFacadeTests(unittest.TestCase):
             extra_cidrs,
             context.domain_source_entries["Custom source"],
         )
-        deduper.assert_called_once_with(raw_domains, exclusions, exclusion_trie)
+        deduper.assert_called_once_with(raw_domains + cn_derived, exclusions, exclusion_trie)
         self.assertIs(state.merged_sites["merged-test"], deduped)
         self.assertEqual(state.bm7_bucket_ips["merged-test"], cidrs)
         self.assertIs(state.domain_bucket_stats["merged-test"], stats)
