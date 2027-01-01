@@ -1,19 +1,19 @@
-built_at: 2027-01-01T16:15:55+08:00
-构建时间：2027-01-01T16:15:38+08:00
+built_at: 2027-01-01T16:44:48+08:00
+构建时间：2027-01-01T16:44:33+08:00
 构建模式：混合（sing-box 基础规则 + 原生分类）
 
 【混合合并统计】
 原生分类合并：GeoSite 13 个，GeoIP 5 个，自定义 GeoIP 1 个
 分类重命名：GeoSite 3 个，GeoIP 1 个
 大陆 IP 网段保护：调整 173 个网段
-CN 优先去重：geolocation-!cn 移除 129 条
+CN 优先去重：geolocation-!cn 移除 130 条
 核心海外保护：从 CN 移除 465 条重叠规则
-GeoSite 优先级：private > lan > video > games > assets > cn > 其他，移除 1401 条
+GeoSite 优先级：private > lan > video > games > assets > cn > 其他，移除 1962 条
 配置排除：GeoSite ai, fakeip-filter, pixiv, youtube；GeoIP ai, fakeip-filter, pixiv, youtube
 本次合并移除：GeoSite 0 个，GeoIP 0 个分类
 
 【原生来源贡献】
-- Blackmatrix7：234,318
+- Blackmatrix7：234,312
 - GitMetaio/Surfing：38
 - Hackl0us/GeoIP2-CN：7,066
 - IPinfo Lite：92,391
@@ -26,9 +26,9 @@ GeoSite 优先级：private > lan > video > games > assets > cn > 其他，移�
 
 【最终分类统计】
 geosite.dat：11 个分类
-  - assets：1,212
-  - cn：112,028
-  - games：536
+  - assets：970
+  - cn：111,687
+  - games：1,120
   - geolocation-!cn：29,668
   - github：50
   - google：927
@@ -36,7 +36,7 @@ geosite.dat：11 个分类
   - openai：48
   - private：141
   - telegram：28
-  - video：333
+  - video：325
 geoip.dat：5 个分类
   - cn：24,385
   - google：6,733
