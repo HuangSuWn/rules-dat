@@ -37,12 +37,7 @@ suffix:zijieimg.net
 suffix:douyinpic.com
 suffix:douyinstatic.com
 
-# Bilibili 图片 CDN（不导入混合了视频分发的 bilivideo / hdslb 主机）
-suffix:bilicdn1.com
-suffix:bilicdn2.com
-suffix:bilicdn3.com
-suffix:bilicdn4.com
-suffix:bilicdn5.com
+# Bilibili 图片 CDN（仅保留明确的图片域名）
 suffix:biliimg.com
 
 # ByteDance / Toutiao / Feishu CDN 与对象资源服务
