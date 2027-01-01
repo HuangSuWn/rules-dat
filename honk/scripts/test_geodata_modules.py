@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -1073,6 +1074,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
             code, mcx_codes, bm7_cats, extra_domains=None, extra_cidrs=None,
             excl_domains=None, excl_trie=None, exclusion_label=None,
             extra_domain_source=None, *, context, state, cn_domains=None,
+            cn_derived_domains=None,
         ):
             calls.append({
                 "code": code,
@@ -1080,6 +1082,7 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
                 "bm7_cats": list(bm7_cats),
                 "extra_domains": list(extra_domains or []),
                 "cn_domains": list(cn_domains) if cn_domains is not None else None,
+                "cn_derived_domains": list(cn_derived_domains or []),
                 "excl_domains": set(excl_domains or []),
                 "excl_trie": excl_trie,
             })
@@ -1102,7 +1105,19 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
             "Repository supplements": [],
             "MetaCubeX": [],
         }
-        with patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_bucket):
+        with (
+            patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_bucket),
+            patch.object(domain_pipeline.discovery, "discover_mcx_category_specs", side_effect=[
+                ["CATEGORY-GAMES-CN"], ["CATEGORY-CDN-CN"],
+            ]),
+            patch.object(domain_pipeline.discovery, "discover_bm7_category_paths", side_effect=[
+                ["Game/GameDownload"], ["Cloud/CloudCN"],
+            ]),
+            patch.object(domain_pipeline.discovery, "discover_cn_domain_candidates", side_effect=[
+                [(constants.T_DOMAIN, "game-derived.example")],
+                [(constants.T_DOMAIN, "asset-derived.example")],
+            ]),
+        ):
             result = domain_pipeline.build_domain_pipeline(
                 mcx_sites={},
                 bm7_clash_dir=Path("bm7"),
@@ -1155,17 +1170,20 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
         self.assertNotIn("IPTVMainland", video_call["bm7_cats"])
         game_call = next(item for item in calls if item["code"] == "merged-games")
         self.assertEqual(game_call["cn_domains"], cn_domains)
-        self.assertEqual(game_call["mcx_codes"], list(constants.CHINA_GAMES_MCX_CATEGORIES))
-        self.assertEqual(game_call["bm7_cats"], list(constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES))
+        self.assertEqual(game_call["mcx_codes"], ["CATEGORY-GAMES-CN"])
+        self.assertEqual(game_call["bm7_cats"], ["Game/GameDownload"])
+        self.assertEqual(
+            game_call["cn_derived_domains"],
+            [(constants.T_DOMAIN, "game-derived.example")],
+        )
         assets_call = next(item for item in calls if item["code"] == "merged-assets")
         self.assertEqual(assets_call["cn_domains"], cn_domains)
-        self.assertIn("category-cdn-cn", assets_call["mcx_codes"])
-        self.assertIn("category-android-app-download", assets_call["mcx_codes"])
-        for category in constants.CHINA_GAMES_MCX_CATEGORIES:
-            self.assertNotIn(category, assets_call["mcx_codes"])
-        for category in constants.CHINA_GAMES_EXTRA_BM7_CATEGORIES:
-            self.assertNotIn(category, assets_call["bm7_cats"])
-        self.assertIn("Download", assets_call["bm7_cats"])
+        self.assertEqual(assets_call["mcx_codes"], ["CATEGORY-CDN-CN"])
+        self.assertEqual(assets_call["bm7_cats"], ["Cloud/CloudCN"])
+        self.assertEqual(
+            assets_call["cn_derived_domains"],
+            [(constants.T_DOMAIN, "asset-derived.example")],
+        )
         games_other_call = next(item for item in calls if item["code"] == "merged-games-other")
         self.assertIn(
             (constants.T_DOMAIN, "merged-games.example"),
