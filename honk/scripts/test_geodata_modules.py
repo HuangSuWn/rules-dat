@@ -762,6 +762,7 @@ class GeodataFacadeTests(unittest.TestCase):
             domain_bucket_stats={},
         )
         raw_domains = [(1, "raw.example")]
+        cn_derived = [(1, "cn-derived.example")]
         deduped = [(1, "final.example")]
         cidrs = ["192.0.2.0/24"]
         extras = [(1, "extra.example")]
