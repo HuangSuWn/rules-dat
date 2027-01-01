@@ -501,7 +501,7 @@ class FinalCoreProtectionTests(unittest.TestCase):
         }
         removed = geo.apply_geosite_category_priority(
             mapping,
-            ("private", "lan", "video", "games", "assets", "cn"),
+            ("private", "lan", "video", "games", "cn"),
             {"cn-mirror": "cn"},
         )
         self.assertEqual(mapping["video"], [(geo.T_DOMAIN, "video.example", [])])
@@ -934,7 +934,7 @@ class BM7SourceValidationTests(unittest.TestCase):
                 "all": ["fakeip-filter", "ai"],
                 "geosite": ["video"],
             },
-            "priority": {"geosite": ["private", "lan", "video", "games", "assets", "cn"]},
+            "priority": {"geosite": ["private", "lan", "video", "games", "cn"]},
             "native": {
                 "geosite": {
                     "include": ["cn", "lan", "video"],
@@ -960,7 +960,7 @@ class BM7SourceValidationTests(unittest.TestCase):
         self.assertEqual(geo.get_config_value(config, "native_geoip_rename"), {"lan": "private"})
         self.assertEqual(
             geo.load_geosite_category_priority(config),
-            ("private", "lan", "video", "games", "assets", "cn"),
+            ("private", "lan", "video", "games", "cn"),
         )
 
     def test_legacy_native_mapping_layout_remains_supported(self):
@@ -982,7 +982,7 @@ class BM7SourceValidationTests(unittest.TestCase):
     def test_geosite_category_priority_is_loaded_from_config_and_controls_order(self):
         self.assertEqual(
             geo.load_geosite_category_priority(),
-            ("private", "lan", "video", "games", "assets", "cn"),
+            ("private", "lan", "video", "games", "cn"),
         )
         with tempfile.TemporaryDirectory() as tmp:
             config_path = Path(tmp) / "config.json"

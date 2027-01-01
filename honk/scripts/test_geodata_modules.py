@@ -52,10 +52,9 @@ class GeodataFacadeTests(unittest.TestCase):
             (constants.T_FULL, "exact.example"),
         })
 
-    def test_dynamic_video_games_and_assets_sample_checks_do_not_pin_domains(self):
+    def test_dynamic_video_and_games_sample_checks_do_not_pin_domains(self):
         current_video = [(constants.T_DOMAIN, "latest-video.example.cn", [])]
         current_games = [(constants.T_DOMAIN, "game-latest.example.cn", [])]
-        current_assets = [(constants.T_FULL, "cdn-latest.example.cn", [])]
 
         self.assertEqual(
             config.validate_video_geosite_samples(
@@ -64,32 +63,15 @@ class GeodataFacadeTests(unittest.TestCase):
             2,
         )
         self.assertEqual(config.validate_games_geosite_samples({"games": current_games}), 1)
-        self.assertEqual(config.validate_assets_geosite_samples({"assets": current_assets}), 1)
         with self.assertRaisesRegex(ValueError, "CN-derived"):
             config.validate_video_geosite_samples({"video": []})
         with self.assertRaisesRegex(ValueError, "CN-derived"):
             config.validate_games_geosite_samples({"games": []})
-        with self.assertRaisesRegex(ValueError, "CN-derived"):
-            config.validate_assets_geosite_samples({"assets": []})
-
-    def test_assets_count_guard_remains_enabled_for_dynamic_results(self):
-        entries = [
-            (constants.T_FULL, f"resource-{index}.example.cn", [])
-            for index in range(constants.MIN_ASSETS_GEOSITE_ENTRIES)
-        ]
-        self.assertEqual(
-            config.validate_assets_geosite_count({"assets": entries}),
-            len(entries),
-        )
 
     def test_semantic_discovery_uses_live_cn_and_upstream_catalogs(self):
         mcx_sites = {
             "CATEGORY-GAMES-CN": [],
             "CATEGORY-GAME-PLATFORMS-DOWNLOAD": [],
-            "CATEGORY-CDN-CN": [],
-            "CATEGORY-ANDROID-APP-DOWNLOAD": [],
-            "CATEGORY-BT-DOWNLOAD": [],
-            "CATEGORY-PRIVATE-TRACKER": [],
             "CATEGORY-ADS-ALL": [],
             "YOUTUBE": [],
         }
@@ -97,53 +79,31 @@ class GeodataFacadeTests(unittest.TestCase):
             discovery.discover_mcx_category_specs(mcx_sites, "games"),
             ["CATEGORY-GAME-PLATFORMS-DOWNLOAD", "CATEGORY-GAMES-CN"],
         )
-        self.assertEqual(
-            discovery.discover_mcx_category_specs(mcx_sites, "assets"),
-            ["CATEGORY-CDN-CN"],
-        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            fixtures = {
+            for relative, filename in {
                 "Game/GameDownload": "GameDownload_Classical.yaml",
-                "Cloud/CloudCN": "CloudCN_Classical.yaml",
-                "QiNiuYun": "QiNiuYun.yaml",
                 "PrivateTracker": "PrivateTracker.list",
-                "Download": "Download.list",
-                "DownloadCDN": "DownloadCDN.list",
                 "Unrelated": "Unrelated.yaml",
-            }
-            for relative, filename in fixtures.items():
+            }.items():
                 category_dir = root / relative
                 category_dir.mkdir(parents=True, exist_ok=True)
                 (category_dir / filename).write_text(
                     "payload:\n  - DOMAIN-SUFFIX,example.cn\n",
                     encoding="utf-8",
                 )
-            (root / "PrivateTracker" / "README.md").write_text("# PT下载\n", encoding="utf-8")
-            (root / "Download" / "README.md").write_text("# Download\n", encoding="utf-8")
-            (root / "DownloadCDN" / "README.md").write_text("# 下载 CDN\n", encoding="utf-8")
             self.assertEqual(
                 discovery.discover_bm7_category_paths(root, "games"),
                 ["Game/GameDownload"],
-            )
-            self.assertEqual(
-                discovery.discover_bm7_category_paths(root, "assets"),
-                ["Cloud/CloudCN", "DownloadCDN", "QiNiuYun"],
             )
 
         cn_entries = [
             (constants.T_DOMAIN, "gamecdn.example.cn"),
             (constants.T_FULL, "api.game.example.cn"),
-            (constants.T_DOMAIN, "static.example.cn"),
-            (constants.T_FULL, "img-01.example.cn"),
-            (constants.T_DOMAIN, "download.example.cn"),
             (constants.T_DOMAIN, "bilibiligame.cn"),
             (constants.T_DOMAIN, "biligame.com"),
             (constants.T_DOMAIN, "dyhgames.com"),
-            (constants.T_DOMAIN, "tracker.example.cn"),
-            (constants.T_DOMAIN, "torrent.example.cn"),
-            (constants.T_DOMAIN, "bittorrent.example.cn"),
             (constants.T_DOMAIN, "ordinary.example.cn"),
             (constants.T_KEYWORD, "game"),
         ]
@@ -157,31 +117,14 @@ class GeodataFacadeTests(unittest.TestCase):
                 (constants.T_DOMAIN, "dyhgames.com"),
             },
         )
-        self.assertEqual(
-            set(discovery.discover_cn_domain_candidates(cn_entries, "assets")),
-            {
-                (constants.T_DOMAIN, "static.example.cn"),
-                (constants.T_FULL, "img-01.example.cn"),
-                (constants.T_DOMAIN, "download.example.cn"),
-            },
-        )
-        self.assertFalse(discovery._matches_asset_domain("tracker.example.cn"))
-        self.assertFalse(discovery._matches_asset_domain("torrent.example.cn"))
-        self.assertFalse(discovery._matches_asset_domain("bittorrent.example.cn"))
-        self.assertTrue(discovery.is_excluded_asset_domain("api.game.example.cn"))
-        self.assertTrue(discovery.is_excluded_asset_domain("tracker.example.cn"))
-        self.assertTrue(discovery.is_excluded_asset_domain("torrent.example.cn"))
-        self.assertFalse(discovery.is_excluded_asset_domain("cdn.static.example.cn"))
         self.assertTrue(discovery.is_game_domain("bilibiligame.cn"))
         self.assertTrue(discovery.is_game_domain("biligame.com"))
         self.assertTrue(discovery.is_game_domain("dyhgames.com"))
         self.assertFalse(discovery.is_game_domain("uposdash-302-bilivideo.yfcdn.net"))
 
-    def test_video_games_and_assets_pipeline_candidates_are_intersected_with_cn(self):
+    def test_video_and_game_pipeline_candidates_are_intersected_with_cn(self):
         from unittest.mock import patch
-
         captured = {}
-
         def fake_build_domain_bucket(code, *args, **kwargs):
             captured[code] = {"args": args, **kwargs}
             if code == "merged-cn":
@@ -189,22 +132,14 @@ class GeodataFacadeTests(unittest.TestCase):
             if code == "surfing-direct":
                 return list(kwargs.get("extra_domains") or [])
             return [(constants.T_DOMAIN, f"{code}.example")]
-
-        source_entries = {
-            "MetaCubeX": [], "Blackmatrix7": [], "GitMetaio/Surfing": [],
-            "TG-Twilight/AWAvenue": [], "Repository supplements": [],
-        }
+        source_entries = {"MetaCubeX": [], "Blackmatrix7": [], "GitMetaio/Surfing": [],
+            "TG-Twilight/AWAvenue": [], "Repository supplements": []}
         with (
             patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_build_domain_bucket),
-            patch.object(domain_pipeline.discovery, "discover_mcx_category_specs", side_effect=[
-                ["CATEGORY-GAMES-CN"], ["CATEGORY-CDN-CN"],
-            ]),
-            patch.object(domain_pipeline.discovery, "discover_bm7_category_paths", side_effect=[
-                ["Game/GameDownload"], ["Cloud/CloudCN"],
-            ]),
-            patch.object(domain_pipeline.discovery, "discover_cn_domain_candidates", side_effect=[
-                [(constants.T_DOMAIN, "game-derived.example")],
-                [(constants.T_DOMAIN, "asset-derived.example")],
+            patch.object(domain_pipeline.discovery, "discover_mcx_category_specs", return_value=["CATEGORY-GAMES-CN"]),
+            patch.object(domain_pipeline.discovery, "discover_bm7_category_paths", return_value=["Game/GameDownload"]),
+            patch.object(domain_pipeline.discovery, "discover_cn_domain_candidates", return_value=[
+                (constants.T_DOMAIN, "game-derived.example"),
             ]),
         ):
             domain_pipeline.build_domain_pipeline(
@@ -212,36 +147,19 @@ class GeodataFacadeTests(unittest.TestCase):
                 surfing_custom_doms=[], surfing_custom_ips=[], surfing_webrtc_doms=[],
                 surfing_webrtc_ips=[], aw_doms=[], aw_ips=[],
             )
-
-        cn_domains = [
-            (constants.T_DOMAIN, "merged-cn-mirror.example"),
-            (constants.T_DOMAIN, "merged-cn.example"),
-        ]
+        cn_domains = [(constants.T_DOMAIN, "merged-cn-mirror.example"), (constants.T_DOMAIN, "merged-cn.example")]
         self.assertLess(list(captured).index("merged-cn"), list(captured).index("merged-video"))
-        for code in ("merged-video", "merged-games", "merged-assets"):
+        for code in ("merged-video", "merged-games"):
             self.assertEqual(captured[code].get("cn_domains"), cn_domains)
-        self.assertIs(
-            captured["merged-video"].get("exclude_domain_matcher"),
-            discovery.is_game_domain,
-        )
-
+        self.assertNotIn("merged-assets", captured)
+        self.assertIs(captured["merged-video"].get("exclude_domain_matcher"), discovery.is_game_domain)
         game_bucket = captured["merged-games"]
         self.assertEqual(game_bucket["args"][0], ["CATEGORY-GAMES-CN"])
         self.assertEqual(game_bucket["args"][1], ["Game/GameDownload"])
-        self.assertEqual(
-            game_bucket["cn_derived_domains"],
-            [(constants.T_DOMAIN, "game-derived.example")],
-        )
-        asset_bucket = captured["merged-assets"]
-        self.assertEqual(asset_bucket["args"][0], ["CATEGORY-CDN-CN"])
-        self.assertEqual(asset_bucket["args"][1], ["Cloud/CloudCN"])
-        self.assertEqual(
-            asset_bucket["cn_derived_domains"],
-            [(constants.T_DOMAIN, "asset-derived.example")],
-        )
+        self.assertEqual(game_bucket["cn_derived_domains"], [(constants.T_DOMAIN, "game-derived.example")])
         games_other = captured["merged-games-other"]
         self.assertIn((constants.T_DOMAIN, "merged-games.example"), games_other["excl_domains"])
-        self.assertIn((constants.T_DOMAIN, "merged-assets.example"), games_other["excl_domains"])
+        self.assertIn((constants.T_DOMAIN, "merged-cn-mirror.example"), games_other["excl_domains"])
 
     def test_format_helpers_are_reexported(self):
         self.assertIs(geo.output_category_code, codec.output_category_code)
@@ -473,11 +391,11 @@ class GeodataFacadeTests(unittest.TestCase):
 
         def load_priority():
             events.append("load_priority")
-            return ["private", "lan", "video", "games", "assets", "cn"]
+            return ["private", "lan", "video", "games", "cn"]
 
         def apply_priority(sites, priority, aliases):
             events.append("apply_priority")
-            self.assertEqual(priority, ["private", "lan", "video", "games", "assets", "cn"])
+            self.assertEqual(priority, ["private", "lan", "video", "games", "cn"])
             self.assertEqual(aliases, {"cn-mirror": "cn"})
             return 6
 
@@ -501,14 +419,14 @@ class GeodataFacadeTests(unittest.TestCase):
             "load_priority", "apply_priority",
         ])
         self.assertEqual(excluded, {"disabled"})
-        self.assertEqual(priority, ["private", "lan", "video", "games", "assets", "cn"])
+        self.assertEqual(priority, ["private", "lan", "video", "games", "cn"])
         self.assertEqual(removed, 6)
         self.assertEqual(totals, {"final": 88})
         self.assertEqual(report, [
             "geosite/cn: core overseas protection removed 3 overlapping entries",
             "geosite/cn: custom priority preserved 4 entries",
             "geosite/geolocation-!cn: CN-first overlap removed 5 entries",
-            "geosite priority (private > lan > video > games > assets > cn): lower categories removed 6 overlapping entries",
+            "geosite priority (private > lan > video > games > cn): lower categories removed 6 overlapping entries",
         ])
         self.assertEqual(
             output.getvalue(),
@@ -1073,7 +991,7 @@ class GeodataFacadeTests(unittest.TestCase):
                             "raw_v6": 6, "aggregated_v6": 5, "col_v6": 4,
                         },
                     },
-                    priority_categories=["private", "lan", "video", "assets", "cn"],
+                    priority_categories=["private", "lan", "video", "games", "cn"],
                     excluded_geosite_categories={"test", "ads"},
                     excluded_geoip_categories={"test-ip"},
                     priority_overlap_removed=3,
@@ -1110,7 +1028,7 @@ class GeodataFacadeTests(unittest.TestCase):
                 lines,
             )
             self.assertIn(
-                "GeoSite 优先级：private > lan > video > assets > cn > 其他，移除 3 条低优先级重叠规则",
+                "GeoSite 优先级：private > lan > video > cn > 其他，移除 3 条低优先级重叠规则",
                 lines,
             )
             self.assertIn("GeoSite 排除分类：ads, test", lines)
@@ -1144,159 +1062,83 @@ class GeodataPipelineOrchestrationTests(unittest.TestCase):
     def test_domain_pipeline_preserves_semantic_bucket_order_and_protection_inputs(self):
         from unittest.mock import patch
         from geodata import domain_pipeline
-
         calls = []
-
-        def fake_bucket(
-            code, mcx_codes, bm7_cats, extra_domains=None, extra_cidrs=None,
-            excl_domains=None, excl_trie=None, exclusion_label=None,
-            extra_domain_source=None, *, context, state, cn_domains=None,
-            cn_derived_domains=None, exclude_domain_matcher=None,
-        ):
-            calls.append({
-                "code": code,
-                "mcx_codes": list(mcx_codes),
-                "bm7_cats": list(bm7_cats),
-                "extra_domains": list(extra_domains or []),
-                "cn_domains": list(cn_domains) if cn_domains is not None else None,
-                "cn_derived_domains": list(cn_derived_domains or []),
-                "exclude_domain_matcher": exclude_domain_matcher,
-                "excl_domains": set(excl_domains or []),
-                "excl_trie": excl_trie,
-            })
-            entries = (
-                list(extra_domains or [])
-                if code == "surfing-direct"
-                else [(constants.T_DOMAIN, f"{code}.example")]
-            )
+        def fake_bucket(code, mcx_codes, bm7_cats, extra_domains=None, extra_cidrs=None,
+            excl_domains=None, excl_trie=None, exclusion_label=None, extra_domain_source=None,
+            *, context, state, cn_domains=None, cn_derived_domains=None, exclude_domain_matcher=None):
+            calls.append({"code": code, "mcx_codes": list(mcx_codes), "bm7_cats": list(bm7_cats),
+                "extra_domains": list(extra_domains or []), "cn_domains": list(cn_domains) if cn_domains is not None else None,
+                "cn_derived_domains": list(cn_derived_domains or []), "exclude_domain_matcher": exclude_domain_matcher,
+                "excl_domains": set(excl_domains or []), "excl_trie": excl_trie})
+            entries = list(extra_domains or []) if code == "surfing-direct" else [(constants.T_DOMAIN, f"{code}.example")]
             state.merged_sites[code] = entries
-            state.domain_bucket_stats[code] = {
-                "raw": 1, "exact": 1, "excluded": 0, "subsumed": 0, "final": 1,
-            }
+            state.domain_bucket_stats[code] = {"raw": 1, "exact": 1, "excluded": 0, "subsumed": 0, "final": 1}
             state.domain_report.append(code)
             return entries
-
-        sources = {
-            "Blackmatrix7": [],
-            "GitMetaio/Surfing": [],
-            "TG-Twilight/AWAvenue": [],
-            "Repository supplements": [],
-            "MetaCubeX": [],
-        }
+        sources = {"Blackmatrix7": [], "GitMetaio/Surfing": [], "TG-Twilight/AWAvenue": [],
+            "Repository supplements": [], "MetaCubeX": []}
         with (
             patch.object(domain_pipeline, "build_domain_bucket_impl", side_effect=fake_bucket),
-            patch.object(domain_pipeline.discovery, "discover_mcx_category_specs", side_effect=[
-                ["CATEGORY-GAMES-CN"], ["CATEGORY-CDN-CN"],
-            ]),
-            patch.object(domain_pipeline.discovery, "discover_bm7_category_paths", side_effect=[
-                ["Game/GameDownload"], ["Cloud/CloudCN"],
-            ]),
-            patch.object(domain_pipeline.discovery, "discover_cn_domain_candidates", side_effect=[
-                [(constants.T_DOMAIN, "game-derived.example")],
-                [(constants.T_DOMAIN, "asset-derived.example")],
+            patch.object(domain_pipeline.discovery, "discover_mcx_category_specs", return_value=["CATEGORY-GAMES-CN"]),
+            patch.object(domain_pipeline.discovery, "discover_bm7_category_paths", return_value=["Game/GameDownload"]),
+            patch.object(domain_pipeline.discovery, "discover_cn_domain_candidates", return_value=[
+                (constants.T_DOMAIN, "game-derived.example"),
             ]),
         ):
             result = domain_pipeline.build_domain_pipeline(
-                mcx_sites={},
-                bm7_clash_dir=Path("bm7"),
-                domain_source_entries=sources,
-                surfing_custom_doms=[(constants.T_DOMAIN, "allow.example")],
-                surfing_custom_ips=["192.0.2.0/24"],
-                surfing_webrtc_doms=[(constants.T_DOMAIN, "stun.example")],
-                surfing_webrtc_ips=[],
-                aw_doms=[(constants.T_DOMAIN, "ads.example")],
-                aw_ips=[],
+                mcx_sites={}, bm7_clash_dir=Path("bm7"), domain_source_entries=sources,
+                surfing_custom_doms=[(constants.T_DOMAIN, "allow.example")], surfing_custom_ips=["192.0.2.0/24"],
+                surfing_webrtc_doms=[(constants.T_DOMAIN, "stun.example")], surfing_webrtc_ips=[],
+                aw_doms=[(constants.T_DOMAIN, "ads.example")], aw_ips=[],
             )
-
         expected_order = [
-            "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads",
-            "merged-webrtc", "merged-cn", "merged-video", "merged-games", "merged-assets", "merged-openai",
-            "merged-ai", "merged-github", "merged-emby", "merged-ehentai",
-            "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
-            "merged-telegram", "merged-googlefcm", "merged-youtube",
-            "merged-google", "merged-instagram", "merged-netflix",
-            "merged-spotify", "merged-steam", "merged-apple", "merged-microsoft",
-            "merged-facebook", "merged-pikpak", "merged-asianmedia",
-            "merged-media-other", "merged-dev-other", "merged-social-other",
-            "merged-games-other", "merged-tech-other", "merged-overseas",
+            "merged-lan", "surfing-direct", "merged-cn-mirror", "merged-ads", "merged-webrtc",
+            "merged-cn", "merged-video", "merged-games", "merged-openai", "merged-ai",
+            "merged-github", "merged-emby", "merged-ehentai", "merged-pixiv", "merged-discord",
+            "merged-tiktok", "merged-twitter", "merged-telegram", "merged-googlefcm", "merged-youtube",
+            "merged-google", "merged-instagram", "merged-netflix", "merged-spotify", "merged-steam",
+            "merged-apple", "merged-microsoft", "merged-facebook", "merged-pikpak", "merged-asianmedia",
+            "merged-media-other", "merged-dev-other", "merged-social-other", "merged-games-other",
+            "merged-tech-other", "merged-overseas",
         ]
         self.assertEqual([item["code"] for item in calls], expected_order)
+        self.assertNotIn("merged-assets", [item["code"] for item in calls])
         cn_call = next(item for item in calls if item["code"] == "merged-cn")
         self.assertIn("category-media-cn", cn_call["mcx_codes"])
         self.assertIn("ChinaMedia", cn_call["bm7_cats"])
-        cn_domains = [
-            (constants.T_DOMAIN, "merged-cn-mirror.example"),
-            (constants.T_DOMAIN, "merged-cn.example"),
-        ]
-        video_call = next(item for item in calls if item["code"] == "merged-video")
-        self.assertEqual(video_call["cn_domains"], cn_domains)
-        self.assertIs(video_call["exclude_domain_matcher"], domain_pipeline.discovery.is_game_domain)
-        self.assertEqual(video_call["mcx_codes"], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
-        self.assertIn("BiliBili", video_call["bm7_cats"])
-        self.assertIn("DouYin", video_call["bm7_cats"])
-        self.assertIn("XiaoHongShu", video_call["bm7_cats"])
-        self.assertNotIn("ChinaMedia", video_call["bm7_cats"])
-        self.assertIn("CETV", video_call["bm7_cats"])
-        self.assertIn("Funshion", video_call["bm7_cats"])
-        self.assertIn("Ku6", video_call["bm7_cats"])
-        self.assertIn("56", video_call["bm7_cats"])
-        self.assertIn("YiZhiBo", video_call["bm7_cats"])
-        self.assertIn("zhanqi", video_call["bm7_cats"])
-        self.assertNotIn("KuaiShou", video_call["bm7_cats"])
-        self.assertNotIn("CIBN", video_call["bm7_cats"])
-        self.assertNotIn("Tencent", video_call["bm7_cats"])
-        self.assertNotIn("Sohu", video_call["bm7_cats"])
-        self.assertNotIn("IPTVMainland", video_call["bm7_cats"])
-        game_call = next(item for item in calls if item["code"] == "merged-games")
-        self.assertEqual(game_call["cn_domains"], cn_domains)
-        self.assertEqual(game_call["mcx_codes"], ["CATEGORY-GAMES-CN"])
-        self.assertEqual(game_call["bm7_cats"], ["Game/GameDownload"])
-        self.assertEqual(
-            game_call["cn_derived_domains"],
-            [(constants.T_DOMAIN, "game-derived.example")],
-        )
-        assets_call = next(item for item in calls if item["code"] == "merged-assets")
-        self.assertEqual(assets_call["cn_domains"], cn_domains)
-        self.assertEqual(assets_call["mcx_codes"], ["CATEGORY-CDN-CN"])
-        self.assertEqual(assets_call["bm7_cats"], ["Cloud/CloudCN"])
-        self.assertEqual(
-            assets_call["cn_derived_domains"],
-            [(constants.T_DOMAIN, "asset-derived.example")],
-        )
-        self.assertIs(
-            assets_call["exclude_domain_matcher"],
-            domain_pipeline.discovery.is_excluded_asset_domain,
-        )
-        games_other_call = next(item for item in calls if item["code"] == "merged-games-other")
-        self.assertIn(
-            (constants.T_DOMAIN, "merged-games.example"),
-            games_other_call["excl_domains"],
-            "domestic game domains already classified as games must not be reclaimed by games-other",
-        )
-        self.assertIn(
-            (constants.T_DOMAIN, "merged-assets.example"),
-            games_other_call["excl_domains"],
-        )
+        cn_domains = [(constants.T_DOMAIN, "merged-cn-mirror.example"), (constants.T_DOMAIN, "merged-cn.example")]
+        video = next(item for item in calls if item["code"] == "merged-video")
+        self.assertEqual(video["cn_domains"], cn_domains)
+        self.assertIs(video["exclude_domain_matcher"], domain_pipeline.discovery.is_game_domain)
+        self.assertEqual(video["mcx_codes"], list(constants.CHINA_VIDEO_MCX_CATEGORIES))
+        for category in ("BiliBili", "DouYin", "XiaoHongShu", "CETV", "Funshion", "Ku6", "56", "YiZhiBo", "zhanqi"):
+            self.assertIn(category, video["bm7_cats"])
+        for category in ("ChinaMedia", "KuaiShou", "CIBN", "Tencent", "Sohu", "IPTVMainland"):
+            self.assertNotIn(category, video["bm7_cats"])
+        games = next(item for item in calls if item["code"] == "merged-games")
+        self.assertEqual(games["cn_domains"], cn_domains)
+        self.assertEqual(games["mcx_codes"], ["CATEGORY-GAMES-CN"])
+        self.assertEqual(games["bm7_cats"], ["Game/GameDownload"])
+        self.assertEqual(games["cn_derived_domains"], [(constants.T_DOMAIN, "game-derived.example")])
+        games_other = next(item for item in calls if item["code"] == "merged-games-other")
+        self.assertIn((constants.T_DOMAIN, "merged-games.example"), games_other["excl_domains"])
+        self.assertIn((constants.T_DOMAIN, "merged-cn-mirror.example"), games_other["excl_domains"])
         self.assertEqual(list(result.merged_sites), expected_order)
         self.assertEqual(result.domain_report, expected_order)
         self.assertEqual(len(result.domain_bucket_stats), len(expected_order))
         self.assertEqual(result.protected_core_overseas_entries, [
-            (constants.T_DOMAIN, f"{category_bucket}.example")
-            for category_bucket in (
-                "merged-openai", "merged-ai", "merged-github", "merged-ehentai",
-                "merged-pixiv", "merged-discord", "merged-tiktok", "merged-twitter",
-                "merged-telegram", "merged-youtube", "merged-google",
-                "merged-googlefcm", "merged-instagram", "merged-netflix",
-                "merged-spotify", "merged-facebook", "merged-pikpak",
-                "merged-steam", "merged-apple", "merged-microsoft",
+            (constants.T_DOMAIN, f"{c}.example") for c in (
+                "merged-openai", "merged-ai", "merged-github", "merged-ehentai", "merged-pixiv",
+                "merged-discord", "merged-tiktok", "merged-twitter", "merged-telegram", "merged-youtube",
+                "merged-google", "merged-googlefcm", "merged-instagram", "merged-netflix", "merged-spotify",
+                "merged-facebook", "merged-pikpak", "merged-steam", "merged-apple", "merged-microsoft",
             )
         ] + list(domain_pipeline.CORE_OVERSEAS_PROTECT_EXTRA_DOMAINS))
-        ads_call = next(item for item in calls if item["code"] == "merged-ads")
-        self.assertIn((constants.T_DOMAIN, "allow.example"), ads_call["excl_domains"])
-        self.assertTrue(ads_call["excl_trie"] is not None)
-        overseas_call = calls[-1]
-        self.assertEqual(overseas_call["code"], "merged-overseas")
-        self.assertTrue(overseas_call["excl_trie"] is not None)
+        ads = next(item for item in calls if item["code"] == "merged-ads")
+        self.assertIn((constants.T_DOMAIN, "allow.example"), ads["excl_domains"])
+        self.assertIsNotNone(ads["excl_trie"])
+        self.assertEqual(calls[-1]["code"], "merged-overseas")
+        self.assertIsNotNone(calls[-1]["excl_trie"])
         self.assertEqual(result.bm7_cache, {})
 
     def test_ip_pipeline_preserves_service_first_cn_seven_source_and_overseas_order(self):

@@ -71,7 +71,7 @@ CHINA_VIDEO_EXTRA_BM7_CATEGORIES = (
 )
 
 
-# Games and Assets sources are discovered dynamically at build time from current CN data and upstream catalogs.
+# Game sources are discovered dynamically at build time from current CN data and upstream catalogs.
 
 
 # 公共集合需剔除的特殊网段（除了标准 is_private 等之外额外显式排除 CGNAT / FakeIP）
@@ -80,15 +80,13 @@ EXTRA_NON_PUBLIC_V4 = [
     ipaddress.IPv4Network("198.18.0.0/15"),
 ]
 
-GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "games", "assets", "cn")
+GEOSITE_CATEGORY_PRIORITY = ("private", "lan", "video", "games", "cn")
 
 # Guard against silently publishing incomplete mainland China rule categories.
 MIN_CN_GEOSITE_ENTRIES = 100_000
 MIN_CN_GEOIP_ENTRIES = 8_001
 # The CN-derived video category must retain at least 100 explicit domain rules.
 MIN_VIDEO_GEOSITE_ENTRIES = 100
-# Dynamic resources are selected from upstream CDN, game and download categories.
-MIN_ASSETS_GEOSITE_ENTRIES = 30
 # IPinfo Lite is optional, but a successful download must contain a meaningful CN subset.
 MIN_IPINFO_LITE_CN_CIDRS = 10_000
 

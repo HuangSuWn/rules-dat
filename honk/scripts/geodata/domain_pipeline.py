@@ -165,18 +165,11 @@ def build_domain_pipeline(
         cn_domains=cn_domain_universe,
         cn_derived_domains=discovery.discover_cn_domain_candidates(cn_domain_universe, "games"),
     )
-    # 3.6 Assets：从当次 CN 域名中自动识别，并动态发现 CDN/资源/下载/API 分类。
-    asset_domains = build_domain_bucket(
-        "merged-assets",
-        discovery.discover_mcx_category_specs(mcx_sites, "assets"),
-        discovery.discover_bm7_category_paths(bm7_clash_dir, "assets"),
-        cn_domains=cn_domain_universe,
-        cn_derived_domains=discovery.discover_cn_domain_candidates(cn_domain_universe, "assets"),
-        exclude_domain_matcher=discovery.is_excluded_asset_domain,
-    )
-    resource_exclusions = cn_mirror + game_domains + asset_domains
-    resource_exclusions_set = set(resource_exclusions)
-    resource_exclusions_trie = build_trie_from_entries(resource_exclusions)
+    # CDN/static/API resource domains remain in merged-cn; no separate Assets category.
+    # Keep CN mirrors and the dedicated Games bucket out of overseas fallback sources.
+    domestic_exclusions = cn_mirror + game_domains
+    domestic_exclusions_set = set(domestic_exclusions)
+    domestic_exclusions_trie = build_trie_from_entries(domestic_exclusions)
 
     
     # 3.6 海外专属服务（各桶内部去重；对含国内镜像的大厂扣减 cn_mirror）
@@ -230,8 +223,8 @@ def build_domain_pipeline(
         "merged-steam",
         ["steam"],
         ["Steam"],
-        excl_domains=resource_exclusions_set,
-        excl_trie=resource_exclusions_trie,
+        excl_domains=domestic_exclusions_set,
+        excl_trie=domestic_exclusions_trie,
     )
     ov_apple = build_domain_bucket(
         "merged-apple",
@@ -244,8 +237,8 @@ def build_domain_pipeline(
         "merged-microsoft",
         ["microsoft"],
         ["Microsoft", "OneDrive", "Teams", "MicrosoftEdge", "Bing"],
-        excl_domains=resource_exclusions_set,
-        excl_trie=resource_exclusions_trie,
+        excl_domains=domestic_exclusions_set,
+        excl_trie=domestic_exclusions_trie,
     )
     ov_fb = build_domain_bucket("merged-facebook", ["facebook"], ["Facebook"])
     ov_pikpak = build_domain_bucket(
@@ -315,8 +308,8 @@ def build_domain_pipeline(
             "Scholar",
             "Cloud/CloudGlobal",
         ],
-        excl_domains=resource_exclusions_set,
-        excl_trie=resource_exclusions_trie,
+        excl_domains=domestic_exclusions_set,
+        excl_trie=domestic_exclusions_trie,
     )
     ov_social_other = build_domain_bucket(
         "merged-social-other",
@@ -342,8 +335,8 @@ def build_domain_pipeline(
             "HoYoverse",
             "Game",
         ],
-        excl_domains=resource_exclusions_set,
-        excl_trie=resource_exclusions_trie,
+        excl_domains=domestic_exclusions_set,
+        excl_trie=domestic_exclusions_trie,
     )
     ov_tech_other = build_domain_bucket(
         "merged-tech-other",
@@ -361,8 +354,8 @@ def build_domain_pipeline(
             "Cloudflare",
         ],
         extra_domains=[(T_DOMAIN, "v2ex.com")],
-        excl_domains=resource_exclusions_set,
-        excl_trie=resource_exclusions_trie,
+        excl_domains=domestic_exclusions_set,
+        excl_trie=domestic_exclusions_trie,
     )
     
     core_overseas_category_entries = {
@@ -397,7 +390,6 @@ def build_domain_pipeline(
     all_already_classified = (
         cn_mirror
         + game_domains
-        + asset_domains
         + merged_cn
         + ov_openai
         + ov_ai

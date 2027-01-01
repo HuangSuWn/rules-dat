@@ -15,7 +15,6 @@
       "lan",
       "video",
       "games",
-      "assets",
       "cn"
     ]
   },
@@ -26,7 +25,6 @@
         "lan",
         "video",
         "games",
-        "assets",
         "openai",
         "github",
         "google",

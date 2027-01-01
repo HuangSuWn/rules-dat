@@ -100,8 +100,6 @@ from geodata.config import (
     validate_video_geosite_count,
     validate_video_geosite_samples,
     validate_games_geosite_samples,
-    validate_assets_geosite_count,
-    validate_assets_geosite_samples,
 )
 from geodata.protection import (
     _compile_geosite_regex,
