@@ -513,7 +513,7 @@ class GeodataFacadeTests(unittest.TestCase):
             "ipinfo",
             "bm7-chinaips",
             "bucket-cn",
-            "bucket-video", "bucket-mirror",
+            "bucket-mirror",
         ])
         self.assertEqual(result.ipinfo_cn_cidrs, ["ipinfo"])
         self.assertEqual(result.hackl0us_cn_cidrs, ["hackl0us"])
